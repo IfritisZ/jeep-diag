@@ -37,7 +37,7 @@ auto viven en la central, no en cada computador.
 - Con la llave en ON y el motor apagado. Sin número de chasis o sin respaldo en el disco, no escribe.
 - La primera configuración leída queda en `autos/CHASIS.txt` y no se pisa. Cada lectura deja `configuracion_TIPM_N.txt` con lo que cambió.
 - La llave y el inmovilizador no se ofrecen, a propósito. Tampoco lo que no está ubicado con certeza.
-- Contorno de rueda y diferencial solo se muestran: la caja guarda otra copia y falta saber cambiar las dos.
+- «Ruedas y diferencial», en Fusibles y central y en la Caja: qué altura de rueda y qué diferencial cree tener el auto. También van acotados en el plano; sin conexión, los del último auto leído. Escribiendo la medida del costado dice si calzan; si no, la caja puede marcar P0731 o P0732 sin patinar. Solo se muestran: la caja guarda otra copia y falta saber cambiar las dos.
 - Necesita un adaptador con órdenes ST (vLinker FS, OBDLink). No está en el Wrangler JL.
 
 ### Enseñarle una opción nueva

@@ -191,6 +191,50 @@ impl Drivetrain {
             && (1_900..3_600).contains(&found.tire);
         sensible.then_some(found)
     }
+
+    /// La altura de la rueda, en centímetros.
+    pub fn height(&self) -> f64 {
+        f64::from(self.tire) / std::f64::consts::PI / 10.0
+    }
+
+    /// Cuánto más grande es una rueda que la configurada, en por ciento.
+    pub fn difference(&self, tire: Tire) -> f64 {
+        (tire.height / self.height() - 1.0) * 100.0
+    }
+}
+
+/// Más que esto ya no es la forma de medir: en los dos JK leídos, lo de fábrica queda a menos de 2 %.
+pub const TIRE_TOLERANCE: f64 = 3.0;
+
+/// Una medida de las que van escritas en el costado de la rueda.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tire {
+    /// Sin aplastar, en centímetros.
+    pub height: f64,
+}
+
+impl Tire {
+    /// Entiende «255/75R17», «LT255/75 R17» y las de pulgadas, «33x12.50R15».
+    pub fn parse(text: &str) -> Option<Self> {
+        let text = text.trim().to_uppercase().replace(',', ".");
+        let numbers: Vec<f64> = text
+            .split(|c: char| !c.is_ascii_digit() && c != '.')
+            .filter(|t| !t.is_empty())
+            .map(|t| t.parse().ok())
+            .collect::<Option<_>>()?;
+        let height = match numbers[..] {
+            [width, profile, rim, ..] if text.contains('/') => {
+                let real = (125.0..=405.0).contains(&width) && (25.0..=95.0).contains(&profile) && (13.0..=24.0).contains(&rim);
+                real.then_some(rim * 2.54 + 2.0 * width * profile / 1000.0)?
+            }
+            [height, width, rim, ..] if text.contains('X') => {
+                let real = (24.0..=44.0).contains(&height) && (7.0..=16.0).contains(&width) && (13.0..=24.0).contains(&rim);
+                real.then_some(height * 2.54)?
+            }
+            _ => return None,
+        };
+        Some(Self { height })
+    }
 }
 
 /// ¿El auto dice traer sensores de presión? `None` si no lo dice con claridad.
@@ -400,6 +444,25 @@ mod tests {
         // La van del foro no trae diferencial ahí.
         let van = Config::from([(0x0C, vec![0, 0, 3, 0xE8, 3, 0xE8, 8, 0xA7, 8, 0xA7, 0, 4, 8, 0x12, 0xB4, 0xC0, 0, 2, 0])]);
         assert_eq!(Drivetrain::from_config(&van), None);
+    }
+
+    #[test]
+    fn tires_are_compared_with_the_configured_one() {
+        let configured = Drivetrain::from_config(&real()).unwrap();
+        assert_eq!(configured.height().round(), 80.0);
+        let off = |text| Tire::parse(text).map(|t| configured.difference(t).round());
+        // La de fábrica calza; la chica y las de 35 pulgadas, no.
+        assert_eq!(off("255/75R17"), Some(1.0));
+        assert_eq!(off(" lt255/75 r17 "), off("255/75R17"));
+        assert_eq!(off("225/75R16"), Some(-7.0));
+        assert_eq!(off("35x12.50R17"), Some(11.0));
+        assert_eq!(off("35x12,50R17LT"), Some(11.0));
+        for wrong in ["", "255", "255/75", "9/75R17", "255/750R17", "hola", "33x99R15", "1.2.3/4R5"] {
+            assert_eq!(Tire::parse(wrong), None, "{wrong}");
+        }
+        // El otro JK leído, con ruedas de 16.
+        let other = Drivetrain { tire: 2357, ..configured };
+        assert!(other.difference(Tire::parse("225/75R16").unwrap()).abs() < TIRE_TOLERANCE);
     }
 
     #[test]

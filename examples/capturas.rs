@@ -252,10 +252,12 @@ fn light_screens(rig: &mut Rig) {
     rig.app.connect(Target::Simulator);
     rig.wait_until(JeepApp::is_connected);
     rig.wait(0.6);
+    rig.app.configure(None);
+    rig.wait(0.3);
+    rig.wait_until(JeepApp::is_idle);
+    rig.save("18_plano");
     rig.app.select(part("TIPM"));
     rig.app.show_tab(1);
-    rig.app.configure(None);
-    rig.wait_until(JeepApp::is_idle);
     rig.save("18_luces_leidas");
     rig.app.ask_setting(Choice::Known(&SETTINGS[3]), false);
     rig.save("18_luces_pregunta");
@@ -268,6 +270,9 @@ fn light_screens(rig: &mut Rig) {
     rig.app.select(part("CCN"));
     rig.app.show_tab(1);
     rig.save("18_tablero");
+    rig.app.select(part("TCM"));
+    rig.app.type_tire("225/75R16");
+    rig.save("18_ruedas");
 }
 
 /// Los datos del auto: recién conectado, buscando el odómetro y cuando lo encuentra.

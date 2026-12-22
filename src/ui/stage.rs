@@ -14,7 +14,7 @@ use super::hover::{Zone, nearest};
 use super::look::{self, BODY, FAINT, HAIRLINE, ICE, INK, RAISED};
 use super::{Activity, JeepApp, Status, title_block};
 use crate::dtc;
-use crate::jeep::{Camera, Doors, HOME, Jeep, Point, Segment, View};
+use crate::jeep::{Camera, Doors, HOME, Jeep, Point, Segment, TIRE_RADIUS, View};
 use crate::raster::{Canvas, Trace, outline};
 use crate::vehicle::MODULES;
 
@@ -144,6 +144,7 @@ pub fn car(app: &mut JeepApp, ctx: &mut Context, area: Rect) {
         paint(app, ui, id, &camera, area);
         failed_lamps(app, ui, area, &camera);
         wheelbase_mark(app, ui, &camera);
+        drivetrain_marks(app, ui, area, &camera);
         callouts(app, ui, id, area, &camera);
         title_block::show(app, ui, area);
         hint(app, ui, area);
@@ -332,6 +333,52 @@ fn wheelbase_mark(app: &JeepApp, ui: &mut Ui, camera: &Camera) {
     let falls_right = (front.x - rear.x) * (front.y - rear.y) >= 0.0;
     let side = if falls_right { -label.size.x - 10.0 } else { 10.0 };
     p.text(rear.lerp(front, 0.5) + vec2(side, 6.0), &label, ink);
+}
+
+/// La altura de rueda y el diferencial que el auto tiene configurados, acotados en su lugar.
+/// Es lo que él cree, no una medida: por eso dice «según el auto».
+fn drivetrain_marks(app: &JeepApp, ui: &mut Ui, area: Rect, camera: &Camera) {
+    if app.selected.is_some() {
+        return;
+    }
+    let Some(d) = app.drivetrain() else { return };
+    let decimal = |v: f64, places: usize| format!("{v:.places$}").replace('.', ",");
+    let style = TextStyle::new(11.5).mono();
+    let half = app.jeep.wheelbase / 2.0;
+    let ink = ICE.alpha(0.6);
+    let inside = |at: Vec2, size: Vec2| {
+        let most = (area.max.x - 12.0 - size.x).max(area.min.x + 12.0);
+        vec2(at.x.clamp(area.min.x + 12.0, most), at.y)
+    };
+
+    // Pegada a la cara de afuera de la rueda delantera, con una línea de referencia desde lo
+    // más alto y otra desde donde toca el suelo.
+    let (x, y, top) = (half + TIRE_RADIUS + 0.25, -1.02, 2.0 * TIRE_RADIUS);
+    let (low, high) = (camera.project([x, y, 0.0]).0, camera.project([x, y, top]).0);
+    let tall = ui.layout_text(&format!("{} cm de rueda", decimal(d.height(), 1)), &style);
+    let source = ui.layout_text("según el auto", &style);
+    let mut p = ui.painter();
+    p.line(low, high, 1.0, ink);
+    for z in [0.0, top] {
+        p.line(camera.project([half, y, z]).0, camera.project([x + 0.05, y, z]).0, 1.0, ICE.alpha(0.4));
+    }
+    let at = inside(low + vec2(8.0, 4.0), tall.size);
+    p.text(at, &tall, ink);
+    p.text(at + vec2(0.0, tall.size.y + 1.0), &source, ICE.alpha(0.4));
+
+    // El eje trasero: un punto en la maza y una línea hasta su texto.
+    let hub = camera.project([-half, -0.98, TIRE_RADIUS]).0;
+    let ground = camera.project([-half, -1.30, 0.0]).0;
+    // En dos renglones, para no cruzar la cota entre ejes.
+    let name = ui.layout_text("diferencial", &style);
+    let ratio = ui.layout_text(&decimal(f64::from(d.axle) / 1000.0, 2), &style);
+    let at = inside(vec2(ground.x - name.size.x - 12.0, ground.y + 2.0), name.size);
+    let mut p = ui.painter();
+    p.fill(Rect::from_center_size(hub, vec2(5.0, 5.0)), Corner::Capsule, ink);
+    let bend = vec2(at.x + name.size.x * 0.5, at.y - 3.0);
+    p.line(hub, bend, 1.0, ICE.alpha(0.4));
+    p.text(at, &name, ink);
+    p.text(at + vec2(0.0, name.size.y + 1.0), &ratio, ink);
 }
 
 /// Etiquetas arriba, unidas con una línea a su pieza: las que tienen códigos, o la

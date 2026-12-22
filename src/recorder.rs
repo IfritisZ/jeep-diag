@@ -13,7 +13,7 @@ use crate::knowledge::Named;
 use crate::live::{BLOCKS, CHANNELS, Sample};
 use crate::pids::Group;
 use crate::request::hex;
-use crate::settings::Config;
+use crate::settings::{Config, Drivetrain};
 use crate::software::Program;
 use crate::vehicle::{EngineSnapshot, Module, ModuleReport, Outcome, TCM, model_year};
 
@@ -186,6 +186,16 @@ impl FullReport<'_> {
             line(&format!("{}: {}", fact.label(), self.car.get(fact).as_deref().unwrap_or("sin dato")));
         }
         line(&format!("Batería: {}", self.car.adapter.voltage.as_deref().unwrap_or("sin dato")));
+
+        if let Some(d) = Drivetrain::from_config(&self.car.known.config) {
+            line(&format!(
+                "Configurado: rueda de {:.1} cm de alto ({} mm de contorno), diferencial {:.2}, baja {:.2}",
+                d.height(),
+                d.tire,
+                f64::from(d.axle) / 1000.0,
+                f64::from(d.low_range) / 1000.0
+            ));
+        }
 
         for m in self.modules {
             line(&format!("\n== {} · {} ==", m.module.short, m.module.name));

@@ -10,7 +10,7 @@ use crate::knowledge::Named;
 use crate::live::CHANNELS;
 use crate::pids::{Group, number};
 use crate::learn;
-use crate::settings::{Drivetrain, SETTINGS};
+use crate::settings::{SETTINGS, TIRE_TOLERANCE, Tire};
 use crate::software::{Program, Verdict};
 use crate::vehicle::{EngineSnapshot, MODULES, ModuleReport, Outcome, PCM, TCM, model_year};
 use crate::worker::{Choice, Command, Target};
@@ -280,6 +280,7 @@ fn data(app: &mut JeepApp, ui: &mut Ui, i: usize) {
         }
     } else if short == TCM.short {
         gearbox(app, ui);
+        wheels(app, ui);
     }
     if learn::is_allowed(&MODULES[i]) || SETTINGS.iter().any(|s| s.about == short) {
         options(app, ui, i);
@@ -440,17 +441,47 @@ fn teach(app: &mut JeepApp, ui: &mut Ui, i: usize, ready: bool) {
     app.compared = Some((module, found, other));
 }
 
-/// Lo demás que se entiende de la configuración de la central.
-fn central(app: &JeepApp, ui: &mut Ui) {
-    let Some((config, changes)) = &app.config else { return };
-    if let Some(d) = Drivetrain::from_config(config) {
-        look::section(ui, "Ruedas y diferencial");
-        let thousandths = |v: u16| number(f64::from(v) / 1000.0);
-        look::row(ui, "Contorno de la rueda", &format!("{} mm", d.tire));
-        look::row(ui, "Diferencial", &thousandths(d.axle));
-        look::row(ui, "Tracción baja", &thousandths(d.low_range));
-        look::small(ui, "Lo que el auto cree tener; con eso calcula la velocidad. Por ahora solo se muestra: la caja guarda otra copia.");
+/// Con qué ruedas y diferencial cree el auto que anda, y si calza con las que tiene. Si no
+/// calzan, la caja puede marcar marchas equivocadas sin que haya nada roto.
+fn wheels(app: &mut JeepApp, ui: &mut Ui) {
+    look::section(ui, "Ruedas y diferencial");
+    let Some(d) = app.drivetrain() else {
+        look::note(ui, "Lo que el auto cree tener puesto. Se lee de la central.");
+        let ready = app.is_connected() && app.is_idle();
+        if Press::new("Leerlo").icon(Icon::Search).small().enabled(ready).show(ui) {
+            app.configure(None);
+        }
+        return;
+    };
+    let thousandths = |v: u16| format!("{:.2}", f64::from(v) / 1000.0).replace('.', ",");
+    look::row(ui, "Altura de la rueda", &format!("{} cm ({} pulgadas)", number((d.height() * 10.0).round() / 10.0), number((d.height() / 2.54 * 10.0).round() / 10.0)));
+    look::row(ui, "Contorno de la rueda", &format!("{} mm", d.tire));
+    look::row(ui, "Diferencial", &thousandths(d.axle));
+    look::row(ui, "Tracción baja", &thousandths(d.low_range));
+    ui.space(4.0);
+    look::small(ui, "¿Qué medida dice el costado de tus ruedas?");
+    let width = ui.available_width();
+    ui.add(TextEdit::new(&mut app.tire_typed).hint("Por ejemplo 255/75R17 o 33x12.50R15").width(width));
+    if let Some(tire) = Tire::parse(&app.tire_typed) {
+        let off = d.difference(tire);
+        let size = format!("La tuya mide {} cm", number((tire.height * 10.0).round() / 10.0));
+        if off.abs() <= TIRE_TOLERANCE {
+            look::status_line(ui, Icon::Check, look::GOOD, &format!("{size}: calza con lo configurado."), BODY);
+        } else {
+            let which = if off > 0.0 { "más grande" } else { "más chica" };
+            let text = format!("{size}, {} % {which} que lo configurado. El velocímetro marca mal, y la caja puede acusar marchas equivocadas sin estar rota.", number(off.abs().round()));
+            look::status_line(ui, Icon::Warning, look::WARNING, &text, BODY);
+        }
+    } else if !app.tire_typed.trim().is_empty() {
+        look::small(ui, "Escríbela completa, como sale en la rueda.");
     }
+    look::small(ui, "El diferencial real sale en una plaquita del eje trasero, o contando vueltas. Aquí solo se muestra: la caja guarda otra copia y la app no lo cambia.");
+}
+
+/// Lo demás que se entiende de la configuración de la central.
+fn central(app: &mut JeepApp, ui: &mut Ui) {
+    wheels(app, ui);
+    let Some((_, changes)) = &app.config else { return };
     if !changes.is_empty() {
         look::section(ui, "Cambiado desde la primera lectura");
         for change in changes {

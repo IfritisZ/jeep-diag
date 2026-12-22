@@ -347,6 +347,9 @@ impl Simulator {
                     [0x21, 0x03] => vec![[&[0x61, 0x03][..], &self.lights].concat()],
                     // Sin sensores de presión, como un JK 2012 real.
                     [0x21, 0x0B] => vec![[&[0x61, 0x0B][..], &self.equipment].concat()],
+                    [0x21, 0x0C] => {
+                        vec![vec![0x61, 0x0C, 0x0C, 0x8A, 3, 0xE8, 0x0A, 0xA0, 9, 0xDD, 0xFF, 0xFF, 0, 0, 0x11, 0x1B, 0, 0, 0, 0, 0]]
+                    }
                     [0x3B, ..] if !self.configuring => vec![refuse(0x80)],
                     [0x3B, ..] if self.lights_locked => vec![refuse(0x33)],
                     [0x3B, 0x03, data @ ..] if data.len() == 14 => {

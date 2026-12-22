@@ -338,6 +338,13 @@ impl Worker {
             self.tell(Event::Module(report.clone()));
             modules.push(report);
         }
+        // La primera vez, guarda cómo viene configurado: ruedas y diferencial van en el plano.
+        if store.vin.is_some() && store.known.config.is_empty() && adapter.generation != Some(vehicle::Generation::Jl) {
+            store.known.config = settings::read_config(adapter)?;
+            if !store.known.config.is_empty() {
+                self.keep(store);
+            }
+        }
         let engine = vehicle::engine_snapshot(adapter)?;
         self.tell(Event::Engine(engine.clone()));
 

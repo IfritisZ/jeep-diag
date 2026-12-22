@@ -36,7 +36,7 @@ use crate::knowledge::{Knowledge, Named};
 use crate::link::{self, PortInfo};
 use crate::live::{SPEED, Sample};
 use crate::learn::Learned;
-use crate::settings::{Config, SETTINGS};
+use crate::settings::{Config, Drivetrain, SETTINGS};
 use crate::vehicle::{self, EngineSnapshot, MODULES, Module, ModuleReport, Outcome, Version};
 use crate::worker::{self, Choice, Command, Event, Target};
 
@@ -229,6 +229,8 @@ pub struct JeepApp {
     setting_open: bool,
     /// Las opciones del auto, y qué cambió desde la primera lectura.
     config: Option<(Config, Vec<String>)>,
+    /// La medida de rueda que escribió la persona, para compararla.
+    tire_typed: String,
     /// Lo que cambió en un computador desde su foto, con el nombre que se le va escribiendo.
     compared: Option<(usize, Vec<Learned>, Vec<String>)>,
     /// La ventana que pide lo que marca el tablero, y lo que se ha escrito en ella.
@@ -248,6 +250,8 @@ pub struct JeepApp {
     /// Los que contestaron fuera de la lista de la app.
     others: Vec<ModuleReport>,
     known: Knowledge,
+    /// La configuración del último auto leído, para el plano mientras no hay conexión.
+    last_config: Config,
     naming: Option<Naming>,
     vin: Option<String>,
     /// Ya se le preguntó al auto, haya contestado o no.
@@ -285,6 +289,7 @@ impl JeepApp {
         let (notify, events) = mpsc::channel();
         let (update_notify, update_events) = mpsc::channel();
         let doors = load_doors(&root);
+        let last_config = last_car(&root);
         Self {
             root,
             events,
@@ -308,6 +313,7 @@ impl JeepApp {
             setting_wanted: (Choice::Known(&SETTINGS[0]), true),
             setting_open: false,
             config: None,
+            tire_typed: String::new(),
             compared: None,
             odometer_open: false,
             odometer_typed: String::new(),
@@ -321,6 +327,7 @@ impl JeepApp {
             reports: Default::default(),
             others: Vec::new(),
             known: Knowledge::default(),
+            last_config,
             naming: None,
             vin: None,
             vin_asked: false,
@@ -434,6 +441,18 @@ impl JeepApp {
     pub fn ask_setting(&mut self, choice: Choice, on: bool) {
         self.setting_wanted = (choice, on);
         self.setting_open = true;
+    }
+
+    /// Ruedas y diferencial configurados: lo recién leído, lo que ya se sabía de este auto o,
+    /// sin conexión, lo del último.
+    fn drivetrain(&self) -> Option<Drivetrain> {
+        let read = self.config.as_ref().map(|(config, _)| config);
+        let last = matches!(self.link, Link::Off).then_some(&self.last_config);
+        read.into_iter().chain([&self.known.config]).chain(last).find_map(Drivetrain::from_config)
+    }
+
+    pub fn type_tire(&mut self, text: &str) {
+        self.tire_typed = text.to_owned();
     }
 
     /// La foto de un computador, o qué cambió desde ella. Solo leen.
@@ -928,6 +947,18 @@ fn nearest_turn(from: f32, to: f32) -> f32 {
     from + (to - from + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI
 }
 
+/// La configuración del auto que se leyó más recientemente. El simulador no cuenta.
+fn last_car(root: &Path) -> Config {
+    let files = std::fs::read_dir(root.join("autos")).into_iter().flatten().flatten();
+    files
+        .filter(|f| f.path().extension().is_some_and(|e| e == "txt"))
+        .filter(|f| f.path().file_stem().is_some_and(|s| s != crate::sim::VIN))
+        .max_by_key(|f| f.metadata().and_then(|m| m.modified()).ok())
+        .and_then(|f| std::fs::read_to_string(f.path()).ok())
+        .map(|text| Knowledge::parse(&text).config)
+        .unwrap_or_default()
+}
+
 /// La forma del último auto conectado, para dibujarlo mientras no hay conexión.
 fn load_doors(root: &Path) -> Doors {
     let saved = std::fs::read_to_string(root.join("ajustes.txt")).unwrap_or_default();
@@ -972,6 +1003,23 @@ mod tests {
         assert_eq!(app.doors, Doors::Four);
         app.identify(Some("1C4BJWA50CL000000".into()));
         assert_eq!((app.doors, app.jeep.wheelbase), (Doors::Two, Doors::Two.wheelbase()));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn without_a_car_the_drawing_keeps_the_last_one_read() {
+        let root = std::env::temp_dir().join(format!("jeep-diag-ultimo-{}", std::process::id()));
+        let cars = root.join("autos");
+        std::fs::create_dir_all(&cars).unwrap();
+        let block = |tire: &str| format!("config;0C;0C8A03E80AA0{tire}FFFF0000111B0000000000\n");
+        std::fs::write(cars.join("1C4BJWA50CL000000.txt.viejo"), block("0935")).unwrap();
+        assert_eq!(JeepApp::new(root.clone()).drivetrain(), None);
+        std::fs::write(cars.join("1C4BJWDG0CL000000.txt"), block("09DD")).unwrap();
+        let mut app = JeepApp::new(root.clone());
+        assert_eq!(app.drivetrain().map(|d| d.tire), Some(2525));
+        // Al conectar otro auto, lo del anterior ya no vale.
+        app.link = Link::Connecting;
+        assert_eq!(app.drivetrain(), None);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
