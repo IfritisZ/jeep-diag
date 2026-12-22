@@ -2,12 +2,17 @@
 # Arma "Jeep Diag.app" en dist/. Firma local: sirve en este Mac, no para repartirla.
 set -eu
 cd "$(dirname "$0")"
-cargo build --release
+# Con PROGRAMA se empaqueta uno ya compilado.
+programa="${PROGRAMA:-}"
+if [ -z "$programa" ]; then
+  cargo build --release
+  programa=target/release/jeep-diag
+fi
 app="dist/Jeep Diag.app"
 iconos="$(mktemp -d)/jeep.iconset"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$iconos"
-cp target/release/jeep-diag "$app/Contents/MacOS/jeep-diag"
+cp "$programa" "$app/Contents/MacOS/jeep-diag"
 for lado in 16 32 128 256 512; do
   sips -z $lado $lado recursos/icono.png --out "$iconos/icon_${lado}x${lado}.png" >/dev/null
   doble=$((lado * 2))

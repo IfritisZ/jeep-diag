@@ -27,5 +27,6 @@ pub mod request;
 pub mod sim;
 pub mod software;
 pub mod ui;
+pub mod update;
 pub mod vehicle;
 pub mod worker;

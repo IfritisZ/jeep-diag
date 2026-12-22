@@ -98,12 +98,26 @@ Tampoco traduce los datos propios de cada computador, porque el fabricante no lo
 
 ## De dónde saca lo que sabe
 
-No baja nada de internet. Lo general está dentro del programa: la norma OBD, los códigos
+Del auto no baja ni sube nada a internet: solo se conecta para ver si hay una versión nueva de la app. Lo general está dentro del programa: la norma OBD, los códigos
 de `recursos/codigos.txt` y los propios del Wrangler JK de `recursos/codigos_jk.txt`. Lo propio de cada auto lo aprende leyéndolo y lo guarda en
 `JeepDiag/autos/CHASIS.txt`: qué datos entrega cada computador, los nombres que les
 pusiste y qué otros computadores tiene. Hay un archivo por chasis, así que dos autos no se
 mezclan, y se puede copiar a otro computador. Aunque alguien lo edite, el programa solo
 acepta de ahí preguntas de lectura.
+
+## Actualizaciones
+
+Al abrir, la app mira en GitHub si hay una versión más nueva y ofrece «Actualizar». Nunca instala
+sola, ni con el auto conectado. No envía ningún dato del auto ni de la persona.
+
+- Comprueba la firma y la huella de lo descargado; si no calzan, no instala.
+- La versión reemplazada queda al lado, como «(anterior)».
+- Usa el `curl` del sistema.
+
+Para publicar: subir el número en `Cargo.toml`, guardar en git, subir a `main` y correr
+`./publicar.sh "Qué cambió"`. GitHub prueba y compila; el Mac firma con la llave
+«Jeep Diag firma» de su llavero. **Esa llave no está en GitHub: si se pierde, las apps ya
+instaladas no aceptarán versiones nuevas** y habrá que reinstalarlas a mano.
 
 ## Uso
 
@@ -128,7 +142,7 @@ Todo queda en la carpeta `JeepDiag` del usuario, una subcarpeta por conexión:
 `dtc` códigos · `guide` qué significan y qué revisar ·
 `pids` sensores del motor · `live` grabación · `checks` pruebas guiadas ·
 `explore` explorador · `car` qué auto es · `odometer` odómetro · `knowledge` lo aprendido de cada auto · `sim` auto simulado · `worker` hilo que habla con
-el auto · `jeep` forma del auto · `raster` su volumen · `ui` ventana
+el auto · `jeep` forma del auto · `raster` su volumen · `update` versiones nuevas · `ui` ventana
 
 ## Créditos
 

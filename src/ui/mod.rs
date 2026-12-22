@@ -16,6 +16,7 @@ mod sidebar;
 mod stage;
 mod technical;
 mod title_block;
+mod update_dialog;
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -79,6 +80,15 @@ enum Activity {
     BackingUp { bytes: usize },
     /// Leyendo o cambiando la configuración de las luces.
     Lights,
+}
+
+/// Una versión nueva de la app.
+#[derive(Clone, Default)]
+enum Update {
+    #[default]
+    None,
+    Ready(crate::update::Release),
+    Installing,
 }
 
 /// Lo encontrado al explorar un computador.
@@ -191,6 +201,13 @@ pub struct JeepApp {
     commands: Option<Sender<Command>>,
     connect_first: Option<Target>,
 
+    /// Si al abrir se busca una versión nueva. Las imágenes y las pruebas no salen a internet.
+    seek_updates: bool,
+    update: Update,
+    update_open: bool,
+    update_events: Receiver<update_dialog::Event>,
+    update_notify: Sender<update_dialog::Event>,
+
     link: Link,
     activity: Activity,
     ports: Vec<PortInfo>,
@@ -258,6 +275,7 @@ pub struct JeepApp {
 impl JeepApp {
     pub fn new(root: PathBuf) -> Self {
         let (notify, events) = mpsc::channel();
+        let (update_notify, update_events) = mpsc::channel();
         let doors = load_doors(&root);
         Self {
             root,
@@ -265,6 +283,11 @@ impl JeepApp {
             notify,
             commands: None,
             connect_first: None,
+            seek_updates: false,
+            update: Update::None,
+            update_open: false,
+            update_events,
+            update_notify,
             link: Link::Off,
             activity: Activity::Idle,
             ports: Vec::new(),
@@ -332,6 +355,16 @@ impl JeepApp {
     /// Conecta apenas abra la ventana, sin pasar por el botón.
     pub fn connect_on_start(&mut self, target: Option<Target>) {
         self.connect_first = target;
+    }
+
+    /// Ofrece una versión ya comprobada y, si se pide, abre la pregunta.
+    pub fn offer(&mut self, release: crate::update::Release, ask: bool) {
+        self.update = Update::Ready(release);
+        self.update_open = ask;
+    }
+
+    pub fn check_for_updates(&mut self) {
+        self.seek_updates = true;
     }
 
     pub fn connect(&mut self, target: Target) {
@@ -790,6 +823,9 @@ impl App for JeepApp {
                 waker.wake();
             }
         }));
+        if self.seek_updates {
+            self.look_for_updates(ctx);
+        }
         if let Some(target) = self.connect_first.take() {
             self.connect(target);
         }
@@ -797,12 +833,13 @@ impl App for JeepApp {
 
     fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
         self.receive(ctx);
+        self.receive_updates(ctx);
         self.watch_ports(ctx);
         self.turn_wheels(ctx);
         if self.activity == Activity::Live && ctx.input.take_key(Key::Space) {
             self.mark_fault(ctx);
         }
-        let asking = self.error_open || self.clear_open || self.led_open || self.odometer_open;
+        let asking = self.error_open || self.clear_open || self.led_open || self.odometer_open || self.update_open;
         if self.page == Page::Car && self.selected.is_some() && !asking && ctx.input.take_key(Key::Escape) {
             // Primero se cierra lo que está encima.
             if self.naming.take().is_none() {
@@ -843,6 +880,7 @@ impl App for JeepApp {
         clear_dialog::show(self, ctx);
         lights_dialog::show(self, ctx);
         odometer_dialog::show(self, ctx);
+        update_dialog::show(self, ctx);
         alert(ctx, Id::new("error"), &mut self.error_open, "Atención", &self.error, &["Entendido"]);
     }
 }

@@ -1,0 +1,48 @@
+# Prueba y compila la app para los tres sistemas. Publicar lo hace `publicar.sh`, desde el
+# computador que tiene la llave de firma: aquí no hay ninguna clave.
+name: Compilar
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compilar:
+    strategy:
+      matrix:
+        include:
+          - { sistema: macos-latest, archivo: jeep-diag-mac.tar.gz }
+          - { sistema: windows-latest, archivo: jeep-diag-windows.exe }
+          # El más antiguo que ofrece GitHub, para que sirva en más versiones de Linux.
+          - { sistema: ubuntu-22.04, archivo: jeep-diag-linux }
+    runs-on: ${{ matrix.sistema }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup update stable --no-self-update && rustup default stable
+      - run: cargo test --locked
+      - name: Mac, para Apple Silicon e Intel
+        if: runner.os == 'macOS'
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          for t in aarch64 x86_64; do cargo build --release --locked --target $t-apple-darwin --bin jeep-diag; done
+          lipo -create target/{aarch64,x86_64}-apple-darwin/release/jeep-diag -output jeep-diag-universal
+          PROGRAMA=jeep-diag-universal ./empaquetar-mac.sh
+          COPYFILE_DISABLE=1 tar -czf ${{ matrix.archivo }} -C dist "Jeep Diag.app"
+      - name: Windows y Linux
+        if: runner.os != 'macOS'
+        run: |
+          cargo build --release --locked --bin jeep-diag
+          cp target/release/jeep-diag${{ runner.os == 'Windows' && '.exe' || '' }} ${{ matrix.archivo }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.archivo }}
+          path: ${{ matrix.archivo }}
+          if-no-files-found: error
+          retention-days: 7

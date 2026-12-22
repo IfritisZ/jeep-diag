@@ -3,7 +3,7 @@
 use rust_glass::prelude::*;
 
 use super::look::{self, FAINT, HAIRLINE, ICE, INK, Press, SMALL, SOFT};
-use super::{JeepApp, Link, Page, Status, index_of_short};
+use super::{JeepApp, Link, Page, Status, Update, index_of_short};
 use crate::vehicle::{MODULES, model_year};
 use crate::worker::Command;
 
@@ -23,10 +23,13 @@ const PAGES: [(Page, Icon, &str); 4] = [
 pub fn show(app: &mut JeepApp, ctx: &mut Context, area: Rect) {
     const FOOTER: f32 = 68.0;
     const PAD: f32 = 12.0;
+    // Solo se ofrece sin el auto conectado: instalar cierra la app.
+    let offered = matches!(app.link, Link::Off) && matches!(app.update, Update::Ready(_)) || matches!(app.update, Update::Installing);
+    let notice = if offered { 44.0 } else { 0.0 };
     region(ctx, "navegacion", area, |ui| {
         look::panel(ui, area);
         ui.painter().fill(rect(area.max.x - 1.0, area.min.y, 1.0, area.height()), 0.0, HAIRLINE);
-        let inside = Rect { min: area.min + vec2(PAD, look::headroom(app.top)), max: area.max - vec2(PAD, FOOTER) };
+        let inside = Rect { min: area.min + vec2(PAD, look::headroom(app.top)), max: area.max - vec2(PAD, FOOTER + notice) };
         ui.in_rect("arriba", inside, |ui| {
             ui.padded(vec2(8.0, 0.0), |ui| {
                 ui.spacing = 3.0;
@@ -53,6 +56,18 @@ pub fn show(app: &mut JeepApp, ctx: &mut Context, area: Rect) {
             });
         });
         let footer = rect(area.min.x + PAD, area.max.y - FOOTER, area.width() - 2.0 * PAD, FOOTER);
+        if offered {
+            let place = rect(footer.min.x, footer.min.y - notice, footer.width(), 32.0);
+            ui.in_rect("version", place, |ui| {
+                let (label, ready) = match &app.update {
+                    Update::Ready(release) => (format!("Actualizar a la {}", release.version), true),
+                    _ => ("Descargando la versión nueva…".to_owned(), false),
+                };
+                if Press::new(&label).icon(Icon::Download).small().enabled(ready).width(place.width()).show(ui) {
+                    app.update_open = true;
+                }
+            });
+        }
         ui.in_rect("pie", footer, |ui| connection(app, ui));
     });
 }
@@ -128,7 +143,7 @@ fn module_row(app: &mut JeepApp, ui: &mut Ui, i: usize) {
 fn connection(app: &mut JeepApp, ui: &mut Ui) {
     let r = ui.max_rect;
     let (color, title, detail) = match &app.link {
-        Link::Off => (FAINT, "Sin conexión", String::new()),
+        Link::Off => (FAINT, "Sin conexión", format!("Versión {}", env!("CARGO_PKG_VERSION"))),
         Link::Connecting => (look::WARNING, "Conectando…", String::new()),
         Link::On { adapter, simulated, .. } => {
             let title = if *simulated { "Simulador" } else { "Conectado" };
@@ -140,7 +155,7 @@ fn connection(app: &mut JeepApp, ui: &mut Ui) {
     let title = ui.layout_text(title, &TextStyle::new(13.0).weight(Weight::Medium));
     let detail = ui.layout_text(&detail, &TextStyle::new(SMALL));
     let middle = r.center().y;
-    let top = if connected { middle - 17.0 } else { middle - title.size.y / 2.0 };
+    let top = if !matches!(app.link, Link::Connecting) { middle - 17.0 } else { middle - title.size.y / 2.0 };
     let mut p = ui.painter();
     p.fill(rect(r.min.x, r.min.y, r.width(), 1.0), 0.0, HAIRLINE);
     p.fill(Rect::from_center_size(vec2(r.min.x + 13.0, top + title.size.y / 2.0), vec2(7.0, 7.0)), Corner::Capsule, color);

@@ -62,5 +62,6 @@ fn main() -> Result<(), String> {
     };
     let mut app = JeepApp::new(root);
     app.connect_on_start(target);
+    app.check_for_updates();
     run(options, app)
 }

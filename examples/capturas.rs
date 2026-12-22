@@ -88,6 +88,7 @@ fn main() -> Result<(), String> {
         "programa" => program_screens(&mut rig),
         "auto" => car_screens(&mut rig),
         "luces" => light_screens(&mut rig),
+        "version" => update_screens(&mut rig),
         _ => still_screens(&mut rig),
     }
     Ok(())
@@ -230,6 +231,20 @@ fn clearing_screens(rig: &mut Rig) {
         rig.save_now(&format!("15_{short}_listo"));
         rig.wait(1.0);
     }
+}
+
+/// El aviso de una versión nueva, firmada aquí mismo con una llave de mentira.
+fn update_screens(rig: &mut Rig) {
+    use ed25519_dalek::{Signer, SigningKey};
+    use jeep_diag::{request::hex, update::Release};
+    let list = "jeep-diag 1\nversion 9.0.0\nnota La app se actualiza sola desde GitHub\nnota Otra mejora con una explicación algo más larga\n";
+    let key = SigningKey::from_bytes(&[7; 32]);
+    let signature = hex(&key.sign(list.as_bytes()).to_bytes());
+    let release = Release::open(list.as_bytes(), &signature, &hex(key.verifying_key().as_bytes())).expect("listado de prueba");
+    rig.app.offer(release.clone(), false);
+    rig.save("19_version");
+    rig.app.offer(release, true);
+    rig.save("19_version_pregunta");
 }
 
 /// La opción de focos LED: leer, preguntar y cómo queda.
