@@ -1,0 +1,136 @@
+# Jeep Diag
+
+Diagnóstico para Jeep Wrangler JK (2007 a 2018) con un adaptador vLinker FS u otro
+compatible con ELM327. Funciona en Mac, Windows y Linux.
+
+**Lee, puede borrar códigos, guardar una copia del programa de la caja y cambiar la opción de
+focos LED.** Eso es todo lo que hace. No carga programas ni activa piezas: `src/request.rs`
+solo deja pasar su lista de lecturas y tres órdenes fijas para borrar, el respaldo
+(`src/backup.rs`) solo abre sesión, desbloquea y lee memoria, y `src/lights.rs` es lo único
+que configura. Hay tests que revisan cada mensaje enviado.
+
+## Borrar códigos
+
+En la pestaña Códigos de cada computador. En el motor, además apaga el check engine.
+
+- Con la llave en ON y el motor apagado. Si el motor no lo confirma, no se borra.
+- Antes guarda `antes_de_borrar_*.txt` con los códigos, y en el motor también la foto de la falla. Si no puede guardarlo, no borra.
+- Borra un computador a la vez y después lo vuelve a leer. Si la falla sigue, el código vuelve y la app lo dice.
+- Los airbags y los computadores que la app no conoce no se pueden borrar.
+- Al borrar el motor, sus revisiones internas parten de cero y se completan andando.
+
+## Focos LED
+
+En «Fusibles y central» (TIPM), pestaña Datos. «Leer configuración» solo lee y guarda; después
+aparecen «Activar LED» para luces bajas y para luces altas, y con los mismos botones se vuelve atrás.
+
+- **Leer (`21 03`) y escribir (`3B 03`) funcionaron en un JK 2012 real** (22-12-2026). La escritura está
+  [publicado para las van Chrysler](https://www.chryslerminivan.net/threads/what-you-never-thought-possible.168845/page-4).
+- **Bajas (bit 1, «HID Enable»): en ese JK dejaron de marcar falla.** Altas (bit 2, «Bi Xenon»): se guardó, pero B1634 y B1638 volvieron; en algunas van deja las bajas prendidas junto con las altas.
+- De dónde salen los bits: la lista de opciones publicada llena justo los 14 datos del bloque, y en
+  otro bloque ya resuelto su orden es el de los bits.
+- Bajas: códigos B162C y B1630. Altas: B1634 y B1638.
+- Cambia un bit del bloque recién leído de ese mismo auto, relee, y si quedó distinto de lo pedido repone el anterior.
+- Con la llave en ON y el motor apagado. Sin número de chasis o sin respaldo en el disco, no escribe.
+- La primera configuración leída queda en `autos/CHASIS.txt` y no se pisa. Cada lectura deja `configuracion_TIPM_N.txt` con lo que cambió.
+- Necesita un adaptador con órdenes ST (vLinker FS, OBDLink). No está en el Wrangler JL.
+
+## Copia del programa de la caja
+
+En la pestaña Ficha de la caja automática, "Guardar una copia del programa". Es el seguro de
+vida antes de que algún día se cargue otro programa: con esta copia se puede volver atrás.
+
+- **Solo lee.** Abre una sesión de diagnóstico, desbloquea la caja con la llave de la EGS53 y
+  copia su memoria de a bloques. No envía nada que escriba. El test lo comprueba mensaje por
+  mensaje.
+- La llave de la EGS53 (`key = M · (X ^ semilla)`) es pública: jglim/UnlockECU y
+  VladLupashevskyi/egs52-seed-key.
+- Guarda `copia_TCM_N.bin` y una nota `copia_TCM_N.txt`.
+- **Por confirmar en el auto real:** el nivel de desbloqueo, la sesión, y desde qué dirección y
+  cuánto se lee. Están puestos según lo público de la EGS53, no medidos en este Jeep. Si la
+  caja no acepta la llave o no abre la sesión, la app lo dice y no copia nada.
+- Cargar un programa nuevo **no** está hecho: eso necesita el archivo de Chrysler y se probaría
+  primero en una caja de repuesto, nunca en la única.
+
+## Qué está confirmado y qué no
+
+| Dato | Estado |
+|---|---|
+| Sensores del motor, RPM, velocidad, VIN | Norma OBD. **Probado en el JK 2012 real** (21-12-2026): contesta |
+| Dirección de motor y caja (`7E0`, `7E1`) | Norma OBD. **Confirmadas en el JK 2012 real**: contestan |
+| Dirección de `TIPM` (`620`/`504`) | **Confirmada en el JK 2012 real**: entrega su identificación. Rechazó la lectura de códigos `18 02` |
+| Direcciones de los demás 9 módulos | **Siete confirmadas en un JK 2012 real** (22-12-2026): ABS, ESM, CCN, ORC, HVAC, RADIO y WCM. No contestaron SAS ni TPM. Salen de una [tabla pública de Chrysler](https://carcoding.app/en/ecu/brand/fca/), de una sola fuente. A favor: el motor, la caja y el TIPM calzan con lo medido, y un [JK 2010](https://github.com/biggranger/canbus-vehicle-reverse-engineering) mostró una respuesta en `7B8`, que la tabla da a la barra estabilizadora. Las anteriores eran del Wrangler JL (2018) y no contestó ninguna |
+| Direcciones según el auto | El chasis dice si es un JK (2007–2018) o un JL (2018 en adelante), y cada uno tiene su juego. En un JK, si un computador no contesta, se prueba también la del JL. No encontramos nada publicado que muestre diferencias entre años del JK. La parte JK funcionó en un auto real; la del JL, solo en el simulador |
+| «Buscar otros» | Prueba 8 computadores más de esa tabla, `7E2`–`7E7` y `740`–`7BF`. Entre `600` y `6FF` solo usa direcciones de la tabla: ahí también van mensajes normales del auto |
+| Revisiones y mediciones internas del motor (servicios 01 y 06) | Norma OBD. Los nombres que no están en la norma salen como «del fabricante» |
+| Nombres de los códigos propios del Jeep | Índice del manual de taller 2012, traducido. En otros años alguno puede cambiar |
+| Orden de borrado del motor | Norma OBD. Las de los demás computadores son las habituales (KWP y UDS), y alguno podría rechazarlas |
+| Lectura de códigos KWP2000 | Norma de DaimlerChrysler: `18 00` para los de Chrysler y `18 02` para los de Mercedes. La caja real contestó `18 02`. El TIPM real aceptó `18 00`. Nunca se usan `18 01` ni `18 03`: entregan todos los códigos posibles, no los que fallaron |
+| Fechas y números del programa de la caja | Formato de Mercedes, tomado de un proyecto público, y norma UDS. **Sin confirmar en este auto**; si el largo no calza, se muestra en bruto |
+| Boletines del programa de la caja (2012 a 2015) | Publicados por la NHTSA, revisados en diciembre de 2026: 21-033-14, 21-035-15 y 21-026-15 |
+| Modelo, año y puertas según el chasis | Tablas de Chrysler |
+| Motor según el chasis | Decodificador público de la NHTSA, año por año. Si no concuerda, dice «sin reconocer» |
+| Security Gateway | Llegó en 2018 con el Wrangler JL. No se mide: sale del año |
+| Odómetro | Norma OBD solo en autos recientes. En los demás se ubica con lo que marca el tablero. **Sin confirmar en este auto** |
+| Datos en vivo de la caja (marcha, N2, N3, emergencia) | Orden de los bytes tomado de la caja Mercedes original. **Sin confirmar** |
+
+Las pruebas usan un auto simulado que parte de estas mismas suposiciones. Que pasen
+demuestra que el programa funciona, no que el Jeep conteste así.
+
+## Qué muestra y qué no
+
+- **El auto:** en el recuadro del plano, apenas se conecta: modelo, año, motor, chasis, odómetro, adaptador, si tiene Security Gateway y cuántos datos suyos conoce ya la app.
+- **Odómetro:** si el motor no lo entrega, «Buscarlo» pide lo que marca el tablero y revisa los datos de cada computador hasta dar con ese número. Se hace una vez por auto.
+- **Códigos** de los 12 computadores, activos, pendientes y permanentes, con la foto del momento de la falla. Los que apuntan a lo mismo van juntos, y los más comunes dicen qué significan y qué revisar primero.
+- **Luces:** sus fallas vienen de la caja de fusibles (TIPM). La que falla se ve en rojo en el dibujo, en su lugar.
+- **Motor:** cada sensor que informe, sus revisiones internas y sus mediciones contra el límite del fabricante.
+- **Ficha:** números de parte, programa y calibración de cada computador que los entregue.
+- **Programa de la caja:** su número, su versión, de cuándo es y cuándo lo cargaron. Compara esas fechas con el último boletín de Chrysler para ese año y dice si hay uno más nuevo. Si la caja no entrega fechas, dice que no se sabe.
+- **En vivo:** RPM, velocidad y su relación, con los posibles patinajes marcados solos.
+- **Pruebas guiadas:** patinaje, batería y alternador, ralentí y pedal. No mueven nada: la persona actúa y la app mide.
+- **2 o 4 puertas:** lo dice el número de chasis, que se lee al conectar. Mientras no hay conexión se dibuja el último auto.
+- **Explorar:** busca qué datos entrega un computador y muestra cuáles cambian. Solo con el auto detenido, y nunca en los airbags.
+- **Ponerle nombre a un dato:** toca el byte que cambió y dale nombre, unidad y escala. Desde ahí se ve con su nombre y se guarda en cada grabación.
+- **Otros computadores:** pregunta en las direcciones que la app no conoce, por si el auto tiene más.
+
+No hace: activar solenoides u otras piezas, configurar algo más que los focos LED, ni actualizar programas.
+Tampoco traduce los datos propios de cada computador, porque el fabricante no los publica.
+
+## De dónde saca lo que sabe
+
+No baja nada de internet. Lo general está dentro del programa: la norma OBD, los códigos
+de `recursos/codigos.txt` y los propios del Wrangler JK de `recursos/codigos_jk.txt`. Lo propio de cada auto lo aprende leyéndolo y lo guarda en
+`JeepDiag/autos/CHASIS.txt`: qué datos entrega cada computador, los nombres que les
+pusiste y qué otros computadores tiene. Hay un archivo por chasis, así que dos autos no se
+mezclan, y se puede copiar a otro computador. Aunque alguien lo edite, el programa solo
+acepta de ahí preguntas de lectura.
+
+## Uso
+
+    cargo run --release                          abre la ventana
+    cargo run --release -- --simulador           con datos inventados
+    cargo run --release -- --consola             lee todo sin ventana
+    cargo run --release -- --consola --segundos 30    y graba 30 segundos
+
+Todo queda en la carpeta `JeepDiag` del usuario, una subcarpeta por conexión:
+`informe_N.txt` (códigos y sensores), `antes_de_borrar_*.txt`, `datos_N.csv` (grabaciones), `explorar_*.txt`
+(datos en bruto y sus cambios) y `trafico.txt` (cada mensaje). Incluyen el número de chasis: ojo al compartirlos.
+
+## Compilar
+
+- **Mac:** `./empaquetar-mac.sh` deja `Jeep Diag.app` en `dist/`.
+- **Windows:** `cargo build --release` en Windows, o `cargo xwin build --release --target x86_64-pc-windows-msvc` desde el Mac.
+- **Linux:** `cargo build --release`. El usuario debe poder abrir el puerto serie (en Debian y Ubuntu, grupo `dialout`).
+
+## Partes
+
+`link` cable · `elm` adaptador · `request` lo que se puede enviar · `clear` borrar códigos · `backup` copia del programa de la caja · `lights` opción de focos LED · `software` programa de la caja y boletines · `vehicle` módulos ·
+`dtc` códigos · `guide` qué significan y qué revisar ·
+`pids` sensores del motor · `live` grabación · `checks` pruebas guiadas ·
+`explore` explorador · `car` qué auto es · `odometer` odómetro · `knowledge` lo aprendido de cada auto · `sim` auto simulado · `worker` hilo que habla con
+el auto · `jeep` forma del auto · `raster` su volumen · `ui` ventana
+
+## Créditos
+
+- Interfaz: [rust-glass](https://github.com/MasterKPG/rust-glass) (MIT o Apache 2.0).
+- Orden de los datos de la caja: documentado por [Ultimate-NAG52](https://github.com/rnd-ash/ultimate-nag52-fw). No se copió su código.

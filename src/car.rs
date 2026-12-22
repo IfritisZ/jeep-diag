@@ -1,0 +1,125 @@
+//! Qué auto es: lo que va en el recuadro del plano y al comienzo del informe.
+
+use crate::elm::AdapterInfo;
+use crate::knowledge::Knowledge;
+use crate::odometer;
+use crate::vehicle::{Generation, generation, model_year, version};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fact {
+    Model,
+    Year,
+    Engine,
+    Vin,
+    Odometer,
+    Adapter,
+    Gateway,
+    File,
+}
+
+impl Fact {
+    pub const ALL: [Self; 8] = [
+        Self::Model,
+        Self::Year,
+        Self::Engine,
+        Self::Vin,
+        Self::Odometer,
+        Self::Adapter,
+        Self::Gateway,
+        Self::File,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Model => "Modelo",
+            Self::Year => "Año",
+            Self::Engine => "Motor",
+            Self::Vin => "Chasis",
+            Self::Odometer => "Odómetro",
+            Self::Adapter => "Adaptador",
+            Self::Gateway => "Security Gateway",
+            Self::File => "Archivo del auto",
+        }
+    }
+}
+
+pub struct Car<'a> {
+    pub vin: Option<&'a str>,
+    pub adapter: &'a AdapterInfo,
+    pub odometer: Option<f64>,
+    pub known: &'a Knowledge,
+}
+
+impl Car<'_> {
+    /// `None` si no se sabe.
+    pub fn get(&self, fact: Fact) -> Option<String> {
+        let year = self.vin.and_then(model_year);
+        match fact {
+            Fact::Model => self.vin.and_then(version).map(|v| v.name.to_owned()),
+            Fact::Year => year.map(|y| y.to_string()),
+            Fact::Engine => self.vin.and_then(engine).map(str::to_owned),
+            Fact::Vin => self.vin.map(str::to_owned),
+            Fact::Odometer => self.odometer.map(odometer::text),
+            // «ELM327 v2.3 / vLinker FS»: el segundo es el nombre propio.
+            Fact::Adapter => self.adapter.name.rsplit(" / ").next().map(str::to_owned),
+            Fact::Gateway => match self.vin.and_then(generation) {
+                Some(Generation::Jl) => Some("tiene".to_owned()),
+                _ => year.map(gateway).map(str::to_owned),
+            },
+            Fact::File => Some(match self.known.questions.values().map(Vec::len).sum() {
+                0 => "nuevo".to_owned(),
+                1 => "1 dato".to_owned(),
+                n => format!("{n} datos"),
+            }),
+        }
+    }
+}
+
+/// El motor, según el octavo carácter del chasis. Solo los tres que llevó el JK,
+/// comprobados año por año en el decodificador de la NHTSA; en 2008 y 2009 no
+/// concuerda para el diésel, así que en esos años solo se acepta el que calza.
+pub fn engine(vin: &str) -> Option<&'static str> {
+    match (vin.chars().nth(7)?, model_year(vin)?) {
+        ('1', ..=2011) => Some("3.8 bencinero"),
+        ('G', 2012..) => Some("3.6 bencinero"),
+        ('5', 2007 | 2010..) | ('9', 2007..=2008) => Some("2.8 diésel"),
+        _ => None,
+    }
+}
+
+/// El filtro que Chrysler puso entre el conector y los computadores, y que impide
+/// borrar códigos con equipos ajenos. Llegó en 2018 con el Wrangler siguiente, el JL.
+fn gateway(year: u16) -> &'static str {
+    if year < 2018 { "no tiene" } else { "no debería tener" }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_chassis_number_says_which_engine() {
+        // Números inventados.
+        assert_eq!(engine("1C4BJWA50CL000000"), Some("2.8 diésel"));
+        assert_eq!(engine("1C4BJWDG0CL000000"), Some("3.6 bencinero"));
+        assert_eq!(engine("1J4BA5H10AL000000"), Some("3.8 bencinero"));
+        // Letras de otros autos, años que no concuerdan y basura.
+        for other in ["1C4BJWDT0CL000000", "1C4BJWD10CL000000", "1J4GA39508L000000", "S1MULAD0R00000000", "", "ñandú"] {
+            assert_eq!(engine(other), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn what_is_unknown_stays_unknown() {
+        let adapter = AdapterInfo { name: "ELM327 v2.3 / vLinker FS".into(), voltage: None };
+        let known = Knowledge::default();
+        let blank = Car { vin: None, adapter: &adapter, odometer: None, known: &known };
+        let told: Vec<_> = Fact::ALL.into_iter().filter(|f| blank.get(*f).is_some()).collect();
+        assert_eq!(told, [Fact::Adapter, Fact::File]);
+        assert_eq!(blank.get(Fact::Adapter).as_deref(), Some("vLinker FS"));
+        let known_car = Car { vin: Some("1C4BJWA50CL000000"), odometer: Some(148_213.4), ..blank };
+        assert!(Fact::ALL.into_iter().all(|f| known_car.get(f).is_some()));
+        assert_eq!(known_car.get(Fact::Model).as_deref(), Some("Wrangler Sport"));
+        assert_eq!(known_car.get(Fact::Gateway).as_deref(), Some("no tiene"));
+    }
+}

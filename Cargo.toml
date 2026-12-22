@@ -1,0 +1,39 @@
+[package]
+name = "jeep-diag"
+version = "0.11.2"
+edition = "2024"
+description = "Diagnóstico para Jeep Wrangler JK"
+publish = false
+
+[lib]
+name = "jeep_diag"
+path = "src/lib.rs"
+
+[[bin]]
+name = "jeep-diag"
+path = "src/main.rs"
+
+[dependencies]
+chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
+rust-glass = "=0.4.0"
+serialport = { version = "4.10.1", default-features = false }
+
+# El dibujo se calcula punto a punto: sin optimizar se arrastra.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+debug = false
+
+[profile.release]
+lto = "thin"
+strip = true
+
+[dev-dependencies]
+png = "0.18"
+
+# Las mismas versiones que ya trae rust-glass; solo para la barra de la ventana.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSView", "NSWindow"] }

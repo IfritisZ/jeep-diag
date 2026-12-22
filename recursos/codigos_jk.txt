@@ -1,0 +1,508 @@
+# Códigos propios del Wrangler JK: qué vigila cada uno según el índice del manual de
+# taller 2012, dicho en español. Mandan sobre los de codigos.txt.
+B1000;Botón del aire acondicionado: funciona mal
+B1009;Botón de recirculación: funciona mal
+B1015;Botón del desempañador trasero: funciona mal
+B105C;Compuerta de recirculación: recorre muy poco
+B105D;Compuerta de recirculación: recorre demasiado
+B1092;Asiento calefaccionado izquierdo: señal baja
+B1094;Asiento calefaccionado izquierdo: circuito cortado
+B1096;Asiento calefaccionado derecho: señal baja
+B1098;Asiento calefaccionado derecho: circuito cortado
+B10B2;El aire acondicionado no enfría lo que debería
+B10B4;Calefactor auxiliar 1: señal baja
+B10B5;Calefactor auxiliar 1: señal alta
+B10B8;Calefactor auxiliar 2: señal baja
+B10B9;Calefactor auxiliar 2: señal alta
+B10BB;Botón del asiento calefaccionado izquierdo: pegado
+B10BC;Botón del asiento calefaccionado derecho: pegado
+B10EC;Ventilador de la calefacción: consume más de lo normal
+B1107;Sensor de temperatura de la cabina
+B1138;Calefactor auxiliar 3: señal baja
+B1139;Calefactor auxiliar 3: señal alta
+B11C3;Compuerta de salida de aire: recorre muy poco
+B11C4;Compuerta de salida de aire: recorre demasiado
+B11CC;Compuerta de temperatura: recorre muy poco
+B11CD;Compuerta de temperatura: recorre demasiado
+B11D9;Perilla del ventilador: funciona mal
+B11EC;Ventilador del sensor de cabina
+B1204;Luz del airbag del pasajero: señal baja
+B1205;Luz del airbag del pasajero: señal alta
+B127A;Brújula: funciona mal
+B1286;Botón de brújula y temperatura: funciona mal
+B1287;Botón de reinicio del tablero: funciona mal
+B1288;Botón del cuentakilómetros parcial: funciona mal
+B1401;Parlante delantero izquierdo: señal baja
+B1402;Parlante delantero izquierdo: señal alta
+B1403;Parlante delantero izquierdo: circuito cortado
+B1405;Parlante delantero derecho: señal baja
+B1406;Parlante delantero derecho: señal alta
+B1407;Parlante delantero derecho: circuito cortado
+B1420;Radio: error del casete
+B1421;Radio: no lee el CD
+B1422;Radio: no lee el DVD
+B1424;Radio: DVD de otra región
+B1427;Botones de radio del volante: señal alta
+B1428;Botones de radio del volante: pegados
+B1429;Pantalla de la radio: muy caliente
+B142A;Radio: muy caliente
+B142D;Antena de la radio: desconectada
+B142E;Antena del GPS: desconectada
+B142F;Antena de radio satelital: desconectada
+B143A;Micrófono: funciona mal
+B1502;Botón abajo del volante: funciona mal
+B1503;Botón derecho del volante: funciona mal
+B1504;Botones del lado izquierdo del volante: circuito
+B156B;Antena de radio satelital: circuito
+B1607;Perilla de las luces: señal baja
+B1608;Perilla de las luces: señal alta
+B160A;Regulador del brillo del tablero: señal baja
+B160B;Regulador del brillo del tablero: señal alta
+B1613;Iluminación del tablero: señal baja
+B1615;Iluminación del tablero: circuito cortado
+B161B;Luz de cortesía: señal baja
+B161F;Luz de lectura: señal baja
+B162B;Luz baja izquierda: en corto
+B162C;Luz baja izquierda: cortada o ampolleta quemada
+B162F;Luz baja derecha: en corto
+B1630;Luz baja derecha: cortada o ampolleta quemada
+B1633;Luz alta izquierda: en corto
+B1634;Luz alta izquierda: cortada o ampolleta quemada
+B1637;Luz alta derecha: en corto
+B1638;Luz alta derecha: cortada o ampolleta quemada
+B163B;Luz de viraje delantera izquierda: en corto
+B163C;Luz de viraje delantera izquierda: cortada o ampolleta quemada
+B163F;Luz de viraje delantera derecha: en corto
+B1640;Luz de viraje delantera derecha: cortada o ampolleta quemada
+B1643;Luz de viraje trasera izquierda: en corto
+B1644;Luz de viraje trasera izquierda: cortada o ampolleta quemada
+B1647;Luz de viraje trasera derecha: en corto
+B1648;Luz de viraje trasera derecha: cortada o ampolleta quemada
+B1663;Neblinera trasera: en corto
+B1664;Neblinera trasera: cortada o ampolleta quemada
+B166C;Luz de remolque izquierda: cortada o ampolleta quemada
+B1670;Luz de remolque derecha: cortada o ampolleta quemada
+B168F;Botón de las neblineras: pegado
+B16B1;Luz de freno izquierda: cortada o ampolleta quemada
+B16B5;Luz de freno derecha: cortada o ampolleta quemada
+B16F8;Neblinera delantera izquierda: en corto
+B16F9;Neblinera delantera izquierda: cortada o ampolleta quemada
+B16FC;Neblinera delantera derecha: en corto
+B16FD;Neblinera delantera derecha: cortada o ampolleta quemada
+B1782;Botón de altura de los focos: pegado
+B17B8;Luz de freno izquierda: consume más de lo normal
+B17B9;Luz de freno derecha: consume más de lo normal
+B17BF;Luz lateral izquierda: consume más de lo normal
+B17C4;Luz lateral derecha: consume más de lo normal
+B17E3;Palanca de virajes: funciona mal
+B1801;Botón de cierre de la puerta del conductor: señal baja
+B1806;Botón de cierre de la puerta del pasajero: señal baja
+B1820;Aviso de capó abierto: señal alta
+B1934;Botón de cierre de la puerta del conductor: pegado
+B1935;Botón de cierre de la puerta del pasajero: pegado
+B1A08;Control remoto 1: funciona mal
+B1A09;Control remoto 2: funciona mal
+B1A0A;Control remoto 3: funciona mal
+B1A0B;Control remoto 4: funciona mal
+B1A0C;Control remoto 5: funciona mal
+B1A0D;Control remoto 6: funciona mal
+B1A0E;Control remoto 7: funciona mal
+B1A0F;Control remoto 8: funciona mal
+B1A10;Control remoto 1: pila baja
+B1A11;Control remoto 2: pila baja
+B1A12;Control remoto 3: pila baja
+B1A13;Control remoto 4: pila baja
+B1A14;Control remoto 5: pila baja
+B1A15;Control remoto 6: pila baja
+B1A16;Control remoto 7: pila baja
+B1A17;Control remoto 8: pila baja
+B1A23;Receptor del control remoto: funciona mal
+B1A24;Llave sin programar
+B1A25;Llave no válida
+B1A26;Ya hay el máximo de llaves programadas
+B1A27;Inmovilizador: falló la programación
+B1A28;Inmovilizador: el computador del motor es de otro auto
+B1A29;Inmovilizador: no coincide con su base
+B1B00;Airbag del conductor, etapa 1: señal baja
+B1B01;Airbag del conductor, etapa 1: señal alta
+B1B02;Airbag del conductor, etapa 1: circuito cortado
+B1B03;Airbag del conductor, etapa 1: cables en corto entre sí
+B1B04;Airbag del conductor, etapa 2: señal baja
+B1B05;Airbag del conductor, etapa 2: señal alta
+B1B06;Airbag del conductor, etapa 2: circuito cortado
+B1B07;Airbag del conductor, etapa 2: cables en corto entre sí
+B1B08;Airbag del pasajero, etapa 1: señal baja
+B1B09;Airbag del pasajero, etapa 1: señal alta
+B1B0A;Airbag del pasajero, etapa 1: circuito cortado
+B1B0B;Airbag del pasajero, etapa 1: cables en corto entre sí
+B1B0C;Airbag del pasajero, etapa 2: señal baja
+B1B0D;Airbag del pasajero, etapa 2: señal alta
+B1B0E;Airbag del pasajero, etapa 2: circuito cortado
+B1B0F;Airbag del pasajero, etapa 2: cables en corto entre sí
+B1B54;Sensor del cinturón del pasajero: señal baja
+B1B55;Sensor del cinturón del pasajero: señal alta
+B1B56;Sensor del cinturón del pasajero: circuito
+B1B70;Sensor de choque delantero izquierdo: falla interna
+B1B71;Sensor de choque delantero derecho: falla interna
+B1B72;Sensor de choque lateral izquierdo: falla interna
+B1B75;Sensor de choque lateral derecho: falla interna
+B1B8D;Sensor de posición del asiento del conductor: señal baja
+B1B8E;Sensor de posición del asiento del conductor: señal alta
+B1B8F;Sensor de posición del asiento del conductor: circuito cortado
+B1B93;Sensor de posición del asiento del pasajero: señal baja
+B1B94;Sensor de posición del asiento del pasajero: señal alta
+B1B95;Sensor de posición del asiento del pasajero: circuito cortado
+B1BA5;Airbags: la cantidad instalada no coincide
+B1BAA;Detector de ocupante: configuración distinta
+B1BC7;Airbags: registro de choque lleno
+B1C27;Airbag lateral izquierdo: señal baja
+B1C28;Airbag lateral izquierdo: señal alta
+B1C29;Airbag lateral izquierdo: circuito cortado
+B1C2A;Airbag lateral izquierdo: cables en corto entre sí
+B1C2B;Airbag lateral derecho: señal baja
+B1C2C;Airbag lateral derecho: señal alta
+B1C2D;Airbag lateral derecho: circuito cortado
+B1C2E;Airbag lateral derecho: cables en corto entre sí
+B1C38;Pretensor del cinturón del conductor: señal baja
+B1C39;Pretensor del cinturón del conductor: señal alta
+B1C3A;Pretensor del cinturón del conductor: circuito cortado
+B1C3B;Pretensor del cinturón del conductor: cables en corto entre sí
+B1C47;Pretensor del cinturón del pasajero: señal baja
+B1C48;Pretensor del cinturón del pasajero: señal alta
+B1C49;Pretensor del cinturón del pasajero: circuito cortado
+B1C4A;Pretensor del cinturón del pasajero: cables en corto entre sí
+B1C4C;Tensor de la hebilla del pasajero: señal baja
+B1C4D;Tensor de la hebilla del pasajero: señal alta
+B1C4E;Tensor de la hebilla del pasajero: circuito cortado
+B1C4F;Tensor de la hebilla del pasajero: cables en corto entre sí
+B1CDB;Detector de ocupante del pasajero: señal baja
+B1CDC;Detector de ocupante del pasajero: señal alta
+B2101;Señal de llave en ON o partida: señal baja
+B2102;Señal de llave en ON o partida: señal alta
+B212C;Airbags: señal de llave en ON o partida cortada
+B212D;Airbags: señal de llave en ON cortada
+B2142;Fusible IOD (consumo en reposo): no está puesto
+B2181;Asientos calefaccionados: alimentación baja
+B2182;Asientos calefaccionados: alimentación alta
+B219A;Salida de llave en ON o partida: consume más de lo normal
+B219F;Fusible IOD (consumo en reposo): quemado
+B2201;Airbags: calibración distinta
+B2204;Computador de la llave: configuración distinta
+B2207;Computador de airbags: falla interna 1
+B2208;Computador de airbags: falla interna 2
+B2209;Computador de airbags: falla interna 3
+B220A;Computador de airbags: falla interna 4
+B220B;Computador de airbags: falla de su energía de reserva
+B220C;Computador de airbags: sensor de choque interno 1
+B220D;Computador de airbags: sensor de choque interno 2
+B2214;Climatización: falla interna
+B2215;Caja de fusibles (TIPM): falla interna
+B2224;Computador de la llave: falla interna
+B2229;Inmovilizador: falla interna
+B222C;Configuración del auto sin programar
+B2254;Bloqueo de la columna: falla interna
+B2301;Palanca del limpiaparabrisas: señal baja
+B2304;Posición de reposo del limpiaparabrisas: señal baja
+B2305;Posición de reposo del limpiaparabrisas: señal alta
+B2307;Botón del lavaparabrisas: señal baja
+B230A;Limpiaparabrisas trasero: señal baja
+B230D;Posición de reposo del limpiaparabrisas trasero: señal baja
+B230E;Posición de reposo del limpiaparabrisas trasero: señal alta
+B2310;Lavaparabrisas trasero: señal baja
+B2339;Botón de la bocina: pegado
+B2376;Limpiaparabrisas trasero: circuito del botón
+B238E;Palanca de luz alta: señal baja
+B2390;Botón de pasada única del limpiaparabrisas: señal baja
+B2394;Cambio de luces (destello): pegado
+C0021;Servofreno: funciona mal
+C0077;Presión de un neumático baja
+C100A;Sensor de la rueda delantera izquierda: circuito
+C1011;Sensor de la rueda delantera izquierda: señal errática
+C1014;Velocidad de la rueda delantera izquierda: no coincide con las demás
+C1015;Sensor de la rueda delantera derecha: circuito
+C101C;Sensor de la rueda delantera derecha: señal errática
+C101F;Velocidad de la rueda delantera derecha: no coincide con las demás
+C1020;Sensor de la rueda trasera izquierda: circuito
+C1027;Sensor de la rueda trasera izquierda: señal errática
+C102A;Velocidad de la rueda trasera izquierda: no coincide con las demás
+C102B;Sensor de la rueda trasera derecha: circuito
+C1032;Sensor de la rueda trasera derecha: señal errática
+C1035;Velocidad de la rueda trasera derecha: no coincide con las demás
+C1041;Corona dentada de la rueda delantera izquierda
+C1042;Corona dentada de la rueda delantera derecha
+C1043;Corona dentada de la rueda trasera izquierda
+C1044;Corona dentada de la rueda trasera derecha
+C1046;Presión de freno de la rueda delantera izquierda
+C1047;Presión de freno de la rueda delantera derecha
+C1048;Presión de freno de la rueda trasera izquierda
+C1049;Presión de freno de la rueda trasera derecha
+C1073;Bomba del ABS: circuito del motor
+C1078;Medida de los neumáticos fuera de rango
+C107C;Interruptor del freno: pegado
+C107D;Interruptor del freno: sus dos señales no coinciden
+C1082;Sensor de vacío del servofreno: circuito
+C1083;Sensor de vacío del servofreno: funciona mal
+C1084;Sensor de vacío del servofreno: señal baja
+C1085;Sensor de vacío del servofreno: señal alta
+C1090;Luz de freno mandada por el ABS: señal baja
+C1091;Luz de freno mandada por el ABS: señal alta
+C1210;Sensor de aceleración: circuito
+C1219;Sensor de giro del volante: señal errática
+C121A;Sensor de giro del volante: sin inicializar
+C121C;El motor rechazó el pedido de torque de los frenos
+C121D;Sensor de presión de frenos: circuito
+C121E;Sensor de presión de frenos: no coincide con los demás
+C1231;Prueba en ruta: sensor de giro del volante
+C1232;Prueba en ruta: sensor de presión
+C1234;Prueba en ruta: montaje de los sensores
+C1238;Prueba en ruta: no se completó
+C1239;Modo de prueba de emisiones activo
+C123A;Control de estabilidad: sensores sin calibrar
+C123B;Control de estabilidad: actuó demasiado tiempo
+C123C;Sensor de estabilidad: mal montado
+C123F;Sensor de giro del volante: no coincide con los demás
+C1240;Sensor de giro del volante: pasó su límite
+C1242;Sensor de aceleración: señal rara
+C1243;Sensor de aceleración: sin inicializar
+C1404;Sensor de posición de la caja de transferencia: señal baja
+C1405;Sensor de posición de la caja de transferencia: señal alta
+C1417;Control del diferencial delantero: señal baja
+C1418;Control del diferencial delantero: señal alta
+C141D;Control del diferencial trasero: señal baja
+C141E;Control del diferencial trasero: señal alta
+C1471;Botón de bloqueo de los ejes: funciona mal
+C1501;Sensor de presión de neumático 1: falla interna
+C1502;Sensor de presión de neumático 2: falla interna
+C1503;Sensor de presión de neumático 3: falla interna
+C1504;Sensor de presión de neumático 4: falla interna
+C151C;Faltan sensores de presión de los neumáticos
+C1571;Botón de la barra estabilizadora: funciona mal
+C2102;Voltaje del auto bajo
+C2103;Voltaje del auto alto
+C2114;Sensor de estabilidad: alimentación baja
+C2115;Sensor de estabilidad: alimentación alta
+C2116;Bomba del ABS: alimentación baja
+C2200;Computador del ABS: falla interna
+C2202;Computador del ABS: número de chasis distinto o ausente
+C2204;Sensor de estabilidad: falla interna
+C2205;Sensor de giro del volante: falla interna
+C2206;Computador del ABS: configuración de otro auto
+C2207;Barra estabilizadora: falla interna de su computador
+C2312;Botón para apagar el control de tracción: pegado
+P0008;Sincronización del motor fuera de lo normal
+P0053;Sensor de oxígeno: resistencia del calentador
+P0069;Presión de admisión y barométrica: no coinciden
+P0130;Sensor de oxígeno: circuito cortado
+P0134;Sensor de oxígeno: sin actividad
+P0252;Bomba de inyección, control de volumen: rango o funcionamiento
+P0253;Bomba de inyección, control de volumen: señal baja
+P0254;Bomba de inyección, control de volumen: señal alta
+P0261;Inyector del cilindro 1: señal baja
+P0262;Inyector del cilindro 1: señal alta
+P0263;Cilindro 1: aporta distinto que los demás
+P0264;Inyector del cilindro 2: señal baja
+P0265;Inyector del cilindro 2: señal alta
+P0266;Cilindro 2: aporta distinto que los demás
+P0267;Inyector del cilindro 3: señal baja
+P0268;Inyector del cilindro 3: señal alta
+P0269;Cilindro 3: aporta distinto que los demás
+P0270;Inyector del cilindro 4: señal baja
+P0271;Inyector del cilindro 4: señal alta
+P0272;Cilindro 4: aporta distinto que los demás
+P034A;Sensor del cigüeñal: posición de partida incorrecta
+P0383;Módulo de bujías incandescentes: señal baja
+P0384;Módulo de bujías incandescentes: señal alta
+P046A;Temperatura del catalizador: sus sensores no coinciden
+P046B;Temperatura del catalizador 2: sus sensores no coinciden
+P049D;Válvula EGR: pasó el límite que tenía aprendido
+P0578;Botones del control crucero 1: pegados
+P0590;Botones del control crucero 2: pegados
+P0607;Computador de la palanca: falla interna
+P060A;Computador del motor: falla de su vigilancia interna
+P0613;Computador de la caja: falla del procesador
+P0614;Los computadores del motor y de la caja no son compatibles
+P061B;Computador del motor: falla en el cálculo del torque
+P061F;Computador del motor: falla del control de la mariposa
+P0628;Bomba de combustible: señal baja
+P0629;Bomba de combustible: señal alta
+P062B;Computador del motor: falla del control de inyectores
+P062F;Computador del motor: falla de la memoria
+P0646;Embrague del aire acondicionado: señal baja
+P0647;Embrague del aire acondicionado: señal alta
+P064C;Módulo de bujías incandescentes: falla
+P064F;Programa del computador del motor no autorizado
+P0657;Alimentación de los solenoides de la caja
+P066A;Bujía incandescente del cilindro 1: señal baja
+P066C;Bujía incandescente del cilindro 2: señal baja
+P066E;Bujía incandescente del cilindro 3: señal baja
+P067A;Bujía incandescente del cilindro 4: señal baja
+P068A;El computador del motor se quedó sin corriente antes de tiempo
+P0697;Voltaje de referencia de sensores 3
+P06EF;Falla al volver a partir el motor
+P0717;Sensor de velocidad de entrada 1 (N2): sin señal
+P0748;Solenoide de presión moduladora: falla eléctrica
+P0752;Solenoide de cambio 1-2/4-5
+P0753;Solenoide de cambio 1-2/4-5: falla eléctrica
+P0757;Solenoide de cambio 2-3
+P0758;Solenoide de cambio 2-3: falla eléctrica
+P0762;Solenoide de cambio 3-4
+P0763;Solenoide de cambio 3-4: falla eléctrica
+P0778;Solenoide de presión de cambio: falla eléctrica
+P0817;Bloqueo de partida (P/N): circuito
+P0853;Botón de sobremarcha o remolque: pegado
+P086B;Sensor de posición neutro: rango o funcionamiento
+P0928;Bloqueo de la palanca con el freno: circuito
+P0930;Bloqueo de la palanca con el freno: señal baja
+P0931;Bloqueo de la palanca con el freno: señal alta
+P0A0F;El motor no partió
+P1273;Embrague del aire acondicionado, circuito 2: señal alta
+P1275;Embrague del aire acondicionado, circuito 2: consume más de lo normal
+P129C;Inversor de corriente: señal alta
+P129E;Inversor de corriente: consume más de lo normal
+P152F;Interruptores del capó: no coinciden
+P1619;El motor giró sin que nadie lo pidiera
+P1629;Computador de la caja: alimentación de los solenoides o vigilancia interna
+P1631;Computador de la caja: falla del reloj interno
+P1632;Computador de la caja: falla de la vigilancia interna
+P1633;Computador de la caja: falla de la vigilancia externa
+P1634;Computador de la caja: vigilancia interna fuera de lo normal
+P1636;Computador de la caja: vigilancia externa fuera de lo normal
+P1637;Computador de la caja: falla de la memoria
+P1638;Computador de la caja: falla de la memoria de la red 1
+P1639;Computador de la caja: falla de la memoria de la red 2
+P1644;Computador de la caja: configuración equivocada para este auto
+P1649;Módulo de bujías incandescentes: alimentación
+P1704;Sensor de velocidad de entrada 1 (N2): marca demasiado
+P1705;Sensor de velocidad de entrada 2 (N3): marca demasiado
+P1731;Entró una marcha equivocada
+P1946;Motor detenido por un choque
+P1C58;Convertidor de voltaje 1: falla pasajera
+P1C59;Convertidor de voltaje 2: falla pasajera
+P1C5A;Convertidor de voltaje 1: falla interna
+P1C5B;Convertidor de voltaje 2: falla interna
+P1C5D;Sensor de la batería: falla interna
+P1C62;Interruptor de reversa: dato no válido
+P1C63;Interruptor de neutro: dato no válido
+P1C8D;Alimentación 1 del computador del motor: circuito cortado
+P1C8E;Alimentación 1 del computador del motor: voltaje bajo
+P1C8F;Alimentación 1 del computador del motor: voltaje alto
+P1C90;Alimentación 2 del computador del motor: circuito cortado
+P1C91;Alimentación 2 del computador del motor: voltaje bajo
+P1C92;Alimentación 2 del computador del motor: voltaje alto
+P1D37;Computador del motor: falló una revisión interna
+P1D38;Computador del motor: falló una revisión interna
+P1D39;Computador del motor: falló una revisión interna
+P1D3A;Computador del motor: falló una revisión interna
+P1D3B;Computador del motor: falló una revisión interna
+P1D3C;Computador del motor: falló una revisión interna
+P1D3D;Computador del motor: falló una revisión interna
+P1D3E;Computador del motor: falló una revisión interna
+P1D3F;Computador del motor: falló una revisión interna
+P1D40;Computador del motor: falló una revisión interna
+P1D41;Computador del motor: falló una revisión interna
+P1D42;Computador del motor: falló una revisión interna
+P1D43;Computador del motor: falló una revisión interna
+P1D44;Computador del motor: falló una revisión interna
+P1D45;Computador del motor: falló una revisión interna
+P1D46;Computador del motor: falló una revisión interna
+P1D47;Computador del motor: falló una revisión interna
+P1D49;Computador del motor: falló una revisión interna
+P1D4A;Computador del motor: falló una revisión interna
+P1D4B;Computador del motor: falló una revisión interna
+P1D4C;Computador del motor: falló una revisión interna
+P1D4D;Computador del motor: falló una revisión interna
+P1D4E;Computador del motor: falló una revisión interna
+P1D4F;Computador del motor: falló una revisión interna
+P1D50;Computador del motor: falló una revisión interna
+P1D51;Computador del motor: falló una revisión interna
+P1D52;Computador del motor: falló una revisión interna
+P1D53;Computador del motor: falló una revisión interna
+P1D54;Computador del motor: falló una revisión interna
+P1D55;Computador del motor: falló una revisión interna
+P1D56;Computador del motor: falló una revisión interna
+P1D57;Computador del motor: falló una revisión interna
+P1D58;Computador del motor: falló una revisión interna
+P2008;Aletas de admisión: circuito cortado
+P2009;Aletas de admisión: señal baja
+P2010;Aletas de admisión: señal alta
+P2014;Sensor de las aletas de admisión: circuito
+P2015;Sensor de las aletas de admisión: rango o funcionamiento
+P2016;Sensor de las aletas de admisión: señal baja
+P2017;Sensor de las aletas de admisión: señal alta
+P2031;Temperatura de escape, sensor 2: circuito
+P2032;Temperatura de escape, sensor 2: señal baja
+P2033;Temperatura de escape, sensor 2: señal alta
+P2080;Temperatura de escape: rango o funcionamiento
+P2102;Motor de la mariposa: señal baja
+P2103;Motor de la mariposa: señal alta
+P2148;Alimentación de inyectores, grupo 1: señal alta
+P2151;Alimentación de inyectores, grupo 2: señal alta
+P2231;Sensor de oxígeno: señal en corto con el calentador
+P2237;Sensor de oxígeno: corriente de bombeo cortada
+P2243;Sensor de oxígeno: referencia cortada
+P2244;Sensor de oxígeno: voltaje de referencia
+P2266;Sensor de agua en el combustible: señal baja
+P242F;Filtro de partículas: tapado con ceniza
+P245A;Desvío del enfriador EGR: circuito cortado
+P245B;Desvío del enfriador EGR: rango o funcionamiento
+P245C;Desvío del enfriador EGR: señal baja
+P245D;Desvío del enfriador EGR: señal alta
+P253F;Aceite del motor deteriorado
+P257F;Interruptor del capó: señal alta
+P2638;El motor no baja la fuerza cuando la caja lo pide
+P268A;Computador del motor: falla interna
+P2767;Sensor de velocidad de entrada 2 (N3): sin señal
+P2775;Botón para subir marcha: funciona mal
+P2779;Botón para bajar marcha: funciona mal
+P2783;Convertidor de torque: demasiado caliente
+P2784;Sensores de velocidad de entrada N2 y N3: no coinciden
+U0120;Sin comunicación con el motor de partida o generador
+U0122;Sin comunicación con el control de estabilidad
+U0125;Sin comunicación con el sensor de estabilidad
+U0161;Sin comunicación con la brújula
+U0166;Sin comunicación con el calefactor auxiliar
+U0170;Sin comunicación con el sensor de choque delantero izquierdo
+U0171;Sin comunicación con el sensor de choque delantero derecho
+U0172;Sin comunicación con el sensor de choque lateral izquierdo
+U0175;Sin comunicación con el sensor de choque lateral derecho
+U0208;Sin comunicación con los asientos calefaccionados
+U0404;Datos no válidos desde la palanca
+U0407;Datos no válidos desde las bujías incandescentes
+U0418;Datos no válidos desde los frenos
+U0423;Datos no válidos desde el tablero
+U0425;Datos no válidos desde el calefactor auxiliar
+U0429;Datos no válidos desde la columna de dirección
+U0452;Datos no válidos desde los airbags
+U1003;Control de estabilidad: falla en la red del auto
+U1104;Red del auto: mensajes con errores
+U1109;Sin comunicación con los botones del volante
+U110B;No llega la temperatura del motor
+U1118;No llegan los datos del motor
+U1119;No llegan los datos de la caja de fusibles
+U113B;Sin comunicación con el panel de botones
+U113E;Sin comunicación con el sensor de la batería
+U1149;Sin comunicación con la palanca de luces y limpiaparabrisas
+U1199;No llega el aviso de capó abierto
+U1400;Posición del acelerador: dato no válido
+U1401;Revoluciones del motor: dato no válido
+U1402;Temperatura del motor: dato no válido
+U1404;Torque del motor: dato no válido
+U1405;Torque mínimo del motor: dato no válido
+U1406;Torque máximo del motor: dato no válido
+U1407;Torque pedido al motor: dato no válido
+U1408;Señal de freno: dato no válido
+U1409;Velocidad de la rueda delantera izquierda: dato no válido
+U140A;Velocidad de la rueda delantera derecha: dato no válido
+U140B;Velocidad de la rueda trasera izquierda: dato no válido
+U140C;Velocidad de la rueda trasera derecha: dato no válido
+U140D;Velocidad de las ruedas: datos no válidos
+U140F;Versión del motor: dato no válido
+U1410;Versión de la caja de fusibles: dato no válido o ausente
+U1414;Falta la configuración del auto o no es válida
+U1501;Computador del motor: mensaje incompleto
+U1502;Computador de la caja: mensaje incompleto
+U1503;Caja de fusibles: mensaje incompleto
+U1507;Temperatura del motor: mensaje incompleto
+U1508;Palanca: mensaje incompleto
+U1509;Versión del motor: mensaje incompleto
+U150A;Versión de la caja de fusibles: mensaje incompleto

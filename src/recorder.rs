@@ -1,0 +1,255 @@
+//! Lo que queda guardado: tráfico, informe de códigos y grabaciones.
+
+use std::fs::{self, File};
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+
+use chrono::{DateTime, Local};
+
+use crate::car::{Car, Fact};
+use crate::dtc;
+use crate::explore::Finding;
+use crate::knowledge::Named;
+use crate::lights::Config;
+use crate::live::{BLOCKS, CHANNELS, Sample};
+use crate::pids::Group;
+use crate::request::hex;
+use crate::software::Program;
+use crate::vehicle::{EngineSnapshot, Module, ModuleReport, Outcome, TCM, model_year};
+
+pub fn default_root() -> PathBuf {
+    std::env::home_dir().unwrap_or_else(|| PathBuf::from(".")).join("JeepDiag")
+}
+
+/// Una carpeta por conexión.
+pub struct Session {
+    pub folder: PathBuf,
+    simulated: bool,
+    recordings: usize,
+    reports: usize,
+    explorations: usize,
+    backups: usize,
+    dumps: usize,
+    configs: usize,
+}
+
+impl Session {
+    pub fn create(root: &Path, simulated: bool, now: DateTime<Local>) -> io::Result<Self> {
+        let suffix = if simulated { "_SIMULADOR" } else { "" };
+        let name = format!("{}{suffix}", now.format("%Y-%m-%d_%H-%M-%S"));
+        let folder = root.join(name);
+        fs::create_dir_all(&folder)?;
+        Ok(Self { folder, simulated, recordings: 0, reports: 0, explorations: 0, backups: 0, dumps: 0, configs: 0 })
+    }
+
+    pub fn traffic_file(&self) -> io::Result<File> {
+        File::options().create(true).append(true).open(self.folder.join("trafico.txt"))
+    }
+
+    pub fn new_recording(&mut self, names: &[Named]) -> io::Result<Recording> {
+        self.recordings += 1;
+        Recording::create(self.folder.join(format!("datos_{}.csv", self.recordings)), names)
+    }
+
+    /// Lo que entregó un módulo, y debajo cada cambio con su hora.
+    pub fn exploration_file(&mut self, module: &Module, found: &[Finding]) -> io::Result<(PathBuf, File)> {
+        self.explorations += 1;
+        let path = self.folder.join(format!("explorar_{}_{}.txt", module.short, self.explorations));
+        let mut file = File::create(&path)?;
+        if self.simulated {
+            writeln!(file, "*** SIMULADOR: estos datos son inventados ***")?;
+        }
+        writeln!(file, "{} · {}\n\nDatos que entrega:", module.short, module.name)?;
+        for finding in found {
+            writeln!(file, "  {}  {}", finding.label(), hex(&finding.data))?;
+        }
+        writeln!(file, "\nCambios:")?;
+        Ok((path, file))
+    }
+
+    pub fn write_report(&mut self, report: &FullReport) -> io::Result<PathBuf> {
+        self.reports += 1;
+        let path = self.folder.join(format!("informe_{}.txt", self.reports));
+        fs::write(&path, report.text(self.simulated))?;
+        Ok(path)
+    }
+
+    /// Una copia del programa de la caja, con una nota al lado que explica qué es.
+    pub fn tcm_dump(&mut self, start: u32, bytes: &[u8]) -> io::Result<PathBuf> {
+        self.dumps += 1;
+        let path = self.folder.join(format!("copia_TCM_{}.bin", self.dumps));
+        fs::write(&path, bytes)?;
+        let note = self.folder.join(format!("copia_TCM_{}.txt", self.dumps));
+        let warning = if self.simulated { "*** SIMULADOR: datos inventados ***\n\n" } else { "" };
+        fs::write(
+            note,
+            format!(
+                "{warning}Copia del programa de la caja automática (TCM).\n\
+                 Desde 0x{start:06X}, {} bytes ({} KB).\n\n\
+                 Guárdala bien: si algún día se carga otro programa en la caja, con esta copia \
+                 se puede volver al que tiene ahora.\n",
+                bytes.len(),
+                bytes.len() / 1024
+            ),
+        )?;
+        Ok(path)
+    }
+
+    /// La configuración de la central, y en qué cambió desde la primera lectura de este auto.
+    pub fn config_file(&mut self, config: &Config, changes: &[String]) -> io::Result<()> {
+        self.configs += 1;
+        let mut file = File::create(self.folder.join(format!("configuracion_TIPM_{}.txt", self.configs)))?;
+        if self.simulated {
+            writeln!(file, "*** SIMULADOR: estos datos son inventados ***")?;
+        }
+        writeln!(file, "Configuración de la central (TIPM), {}\n", Local::now().format("%d-%m-%Y %H:%M:%S"))?;
+        for (block, data) in config {
+            writeln!(file, "  21{block:02X}  {}", hex(data))?;
+        }
+        writeln!(file, "\nCambios desde la primera lectura de este auto:")?;
+        if changes.is_empty() {
+            writeln!(file, "  ninguno")?;
+        }
+        for change in changes {
+            writeln!(file, "  {change}")?;
+        }
+        file.sync_all()
+    }
+
+    /// Lo que había antes de borrar. Debajo se anota cómo quedó.
+    pub fn backup(&mut self, module: &Module, report: &FullReport) -> io::Result<File> {
+        self.backups += 1;
+        let path = self.folder.join(format!("antes_de_borrar_{}_{}.txt", module.short, self.backups));
+        let mut file = File::create(path)?;
+        file.write_all(report.text(self.simulated).as_bytes())?;
+        file.sync_all()?;
+        Ok(file)
+    }
+}
+
+/// Se escribe línea a línea, sin guardar nada en memoria: si se corta la energía
+/// en plena falla, lo grabado hasta ahí sobrevive.
+pub struct Recording {
+    pub path: PathBuf,
+    pub rows: usize,
+    file: File,
+}
+
+impl Recording {
+    fn create(path: PathBuf, names: &[Named]) -> io::Result<Self> {
+        let mut file = File::create(&path)?;
+        let header: Vec<String> = ["segundos".to_owned(), "marca".to_owned()]
+            .into_iter()
+            .chain(CHANNELS.iter().map(|c| c.column.to_owned()))
+            .chain(BLOCKS.iter().map(|b| format!("tcm_bytes_{b:02X}")))
+            .chain(names.iter().map(|n| n.name.replace([';', '\n', '\r'], " ")))
+            .collect();
+        writeln!(file, "{}", header.join(";"))?;
+        Ok(Self { path, rows: 0, file })
+    }
+
+    /// Punto y coma, y coma decimal, para que Excel en español lo abra bien.
+    pub fn write(&mut self, sample: &Sample) -> io::Result<()> {
+        let decimal = |v: f64| format!("{v:.2}").replace('.', ",");
+        let row: Vec<String> = [decimal(sample.seconds), if sample.marked { "FALLA" } else { "" }.to_owned()]
+            .into_iter()
+            .chain(sample.values.iter().map(|v| v.map(decimal).unwrap_or_default()))
+            .chain(sample.raw_blocks.iter().map(|b| b.clone().unwrap_or_default()))
+            .chain(sample.named.iter().map(|v| v.map(decimal).unwrap_or_default()))
+            .collect();
+        self.rows += 1;
+        writeln!(self.file, "{}", row.join(";"))
+    }
+}
+
+pub struct FullReport<'a> {
+    pub when: DateTime<Local>,
+    pub car: Car<'a>,
+    pub engine: &'a EngineSnapshot,
+    pub modules: &'a [ModuleReport],
+}
+
+impl FullReport<'_> {
+    fn text(&self, simulated: bool) -> String {
+        let mut out = String::new();
+        let mut line = |text: &str| {
+            out.push_str(text);
+            out.push('\n');
+        };
+        if simulated {
+            line("*** SIMULADOR: estos datos son inventados ***\n");
+        }
+        line(&format!("Informe del {}", self.when.format("%d-%m-%Y %H:%M:%S")));
+        line(&format!("Programa: Jeep Diag {}", env!("CARGO_PKG_VERSION")));
+        line("\n== El auto ==");
+        for fact in Fact::ALL {
+            line(&format!("{}: {}", fact.label(), self.car.get(fact).as_deref().unwrap_or("sin dato")));
+        }
+        line(&format!("Batería: {}", self.car.adapter.voltage.as_deref().unwrap_or("sin dato")));
+
+        for m in self.modules {
+            line(&format!("\n== {} · {} ==", m.module.short, m.module.name));
+            line(&format!(
+                "Dirección {:03X}/{:03X} ({})",
+                m.address.tx,
+                m.address.rx,
+                m.basis()
+            ));
+            line(&m.summary());
+            for code in &m.codes {
+                let text = dtc::explain(&code.code);
+                let status = code.raw_status.map(|s| format!(", estado {s:02X}")).unwrap_or_default();
+                line(&format!("  {}  {text}  [{}{status}]", code.display_code(), code.states_text()));
+            }
+            if m.never_failed > 0 {
+                line(&format!("  ({} códigos más que nunca han fallado)", m.never_failed));
+            }
+            for id in &m.identification {
+                let text = id.text.as_deref().unwrap_or("(no es texto)");
+                line(&format!("  {}: {text}  [{}]", id.label, hex(&id.data)));
+            }
+            if m.module == TCM && m.outcome != Outcome::Silent {
+                let year = self.car.vin.and_then(model_year);
+                let verdict = Program::of(m).verdict(year);
+                line(&format!("  Programa de la caja: {}. {}", verdict.title(), verdict.text(year)));
+            }
+            for detail in &m.details {
+                line(&format!("    · {detail}"));
+            }
+        }
+
+        if !self.engine.values.is_empty() {
+            line("\n== Sensores del motor ==");
+        }
+        for group in Group::ALL {
+            let mut values = self.engine.values.iter().filter(|v| v.group == group).peekable();
+            if values.peek().is_some() {
+                line(&format!("{}:", group.name()));
+            }
+            for value in values {
+                line(&format!("  {}: {}", value.name, value.text()));
+            }
+        }
+        for (id, bytes) in &self.engine.untranslated {
+            line(&format!("  Sin traducir, sensor {id:02X}: {bytes}"));
+        }
+        if !self.engine.self_checks.is_empty() {
+            line("\n== Revisiones internas del motor ==");
+        }
+        for check in &self.engine.self_checks {
+            line(&format!("  {}: {}", check.name, if check.complete { "completa" } else { "pendiente" }));
+        }
+        for t in &self.engine.test_results {
+            let result = if t.passed() { "dentro del límite" } else { "FUERA DEL LÍMITE" };
+            let (name, test) = (t.name(), t.test);
+            line(&format!("  {name}, prueba {test:02X}: {result} ({}; límite {} a {})", t.value, t.min, t.max));
+        }
+        if let Some(frame) = &self.engine.freeze_frame {
+            line(&format!("\n== Foto del momento de la falla {} ==", frame.code));
+            for value in &frame.values {
+                line(&format!("  {}: {}", value.name, value.text()));
+            }
+        }
+        out
+    }
+}

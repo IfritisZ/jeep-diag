@@ -1,0 +1,296 @@
+# Códigos de la norma SAE J2012, explicados en español. Una línea por código.
+P0001;Regulador de volumen de combustible: circuito abierto
+P0002;Regulador de volumen de combustible: rango o funcionamiento
+P0003;Regulador de volumen de combustible: señal baja
+P0004;Regulador de volumen de combustible: señal alta
+P0016;Cigüeñal y árbol de levas no coinciden
+P0045;Control del turbo: circuito abierto
+P0046;Control del turbo: rango o funcionamiento
+P0047;Control del turbo: señal baja
+P0048;Control del turbo: señal alta
+P0070;Sensor de temperatura ambiente: circuito
+P0071;Sensor de temperatura ambiente: rango o funcionamiento
+P0072;Sensor de temperatura ambiente: señal baja
+P0073;Sensor de temperatura ambiente: señal alta
+P0087;Presión del riel de combustible demasiado baja
+P0088;Presión del riel de combustible demasiado alta
+P0089;Regulador de presión de combustible: funcionamiento
+P0090;Regulador de presión de combustible: circuito
+P0091;Regulador de presión de combustible: señal baja
+P0092;Regulador de presión de combustible: señal alta
+P0093;Fuga grande en el sistema de combustible
+P0094;Fuga pequeña en el sistema de combustible
+P0095;Sensor 2 de temperatura del aire de admisión: circuito
+P0096;Sensor 2 de temperatura del aire de admisión: rango o funcionamiento
+P0097;Sensor 2 de temperatura del aire de admisión: señal baja
+P0098;Sensor 2 de temperatura del aire de admisión: señal alta
+P0100;Medidor de aire de admisión: circuito
+P0101;Medidor de aire de admisión: rango o funcionamiento
+P0102;Medidor de aire de admisión: señal baja
+P0103;Medidor de aire de admisión: señal alta
+P0104;Medidor de aire de admisión: intermitente
+P0105;Sensor de presión de admisión: circuito
+P0106;Sensor de presión de admisión: rango o funcionamiento
+P0107;Sensor de presión de admisión: señal baja
+P0108;Sensor de presión de admisión: señal alta
+P0109;Sensor de presión de admisión: intermitente
+P0110;Sensor de temperatura del aire de admisión: circuito
+P0111;Sensor de temperatura del aire de admisión: rango o funcionamiento
+P0112;Sensor de temperatura del aire de admisión: señal baja
+P0113;Sensor de temperatura del aire de admisión: señal alta
+P0115;Sensor de temperatura del refrigerante: circuito
+P0116;Sensor de temperatura del refrigerante: rango o funcionamiento
+P0117;Sensor de temperatura del refrigerante: señal baja
+P0118;Sensor de temperatura del refrigerante: señal alta
+P0119;Sensor de temperatura del refrigerante: intermitente
+P0120;Sensor de posición del acelerador A: circuito
+P0121;Sensor de posición del acelerador A: rango o funcionamiento
+P0122;Sensor de posición del acelerador A: señal baja
+P0123;Sensor de posición del acelerador A: señal alta
+P0128;El motor no alcanza su temperatura (termostato)
+P0168;Combustible demasiado caliente
+P0180;Sensor de temperatura del combustible: circuito
+P0181;Sensor de temperatura del combustible: rango o funcionamiento
+P0182;Sensor de temperatura del combustible: señal baja
+P0183;Sensor de temperatura del combustible: señal alta
+P0190;Sensor de presión del riel: circuito
+P0191;Sensor de presión del riel: rango o funcionamiento
+P0192;Sensor de presión del riel: señal baja
+P0193;Sensor de presión del riel: señal alta
+P0194;Sensor de presión del riel: intermitente
+P0195;Sensor de temperatura del aceite del motor: circuito
+P0196;Sensor de temperatura del aceite del motor: rango o funcionamiento
+P0197;Sensor de temperatura del aceite del motor: señal baja
+P0198;Sensor de temperatura del aceite del motor: señal alta
+P0200;Inyectores: circuito
+P0201;Inyector del cilindro 1: circuito
+P0202;Inyector del cilindro 2: circuito
+P0203;Inyector del cilindro 3: circuito
+P0204;Inyector del cilindro 4: circuito
+P0217;Motor demasiado caliente
+P0218;Aceite de la caja demasiado caliente
+P0219;El motor pasó su límite de revoluciones
+P0230;Bomba de combustible: circuito primario
+P0234;Turbo: demasiada presión
+P0235;Sensor de presión del turbo: circuito
+P0236;Sensor de presión del turbo: rango o funcionamiento
+P0237;Sensor de presión del turbo: señal baja
+P0238;Sensor de presión del turbo: señal alta
+P0243;Solenoide de descarga del turbo: circuito
+P0299;Turbo: falta presión
+P0300;Falla de encendido en varios cilindros
+P0301;Falla de encendido en el cilindro 1
+P0302;Falla de encendido en el cilindro 2
+P0303;Falla de encendido en el cilindro 3
+P0304;Falla de encendido en el cilindro 4
+P0335;Sensor del cigüeñal: circuito
+P0336;Sensor del cigüeñal: rango o funcionamiento
+P0337;Sensor del cigüeñal: señal baja
+P0338;Sensor del cigüeñal: señal alta
+P0339;Sensor del cigüeñal: intermitente
+P0340;Sensor del árbol de levas: circuito
+P0341;Sensor del árbol de levas: rango o funcionamiento
+P0342;Sensor del árbol de levas: señal baja
+P0343;Sensor del árbol de levas: señal alta
+P0344;Sensor del árbol de levas: intermitente
+P0380;Bujías de precalentamiento: circuito
+P0381;Testigo de precalentamiento: circuito
+P0400;Recirculación de gases (EGR): flujo
+P0401;Recirculación de gases (EGR): flujo insuficiente
+P0402;Recirculación de gases (EGR): flujo excesivo
+P0403;Válvula EGR: circuito de control
+P0404;Válvula EGR: rango o funcionamiento
+P0405;Sensor de la válvula EGR: señal baja
+P0406;Sensor de la válvula EGR: señal alta
+P0420;Catalizador: eficiencia baja
+P0460;Sensor de nivel de combustible: circuito
+P0461;Sensor de nivel de combustible: rango o funcionamiento
+P0462;Sensor de nivel de combustible: señal baja
+P0463;Sensor de nivel de combustible: señal alta
+P0470;Sensor de presión de escape: circuito
+P0471;Sensor de presión de escape: rango o funcionamiento
+P0472;Sensor de presión de escape: señal baja
+P0473;Sensor de presión de escape: señal alta
+P0480;Ventilador 1 del radiador: circuito de control
+P0481;Ventilador 2 del radiador: circuito de control
+P0489;Válvula EGR: señal de control baja
+P0490;Válvula EGR: señal de control alta
+P0500;Sensor de velocidad del auto
+P0501;Sensor de velocidad del auto: rango o funcionamiento
+P0502;Sensor de velocidad del auto: señal baja
+P0503;Sensor de velocidad del auto: señal intermitente o alta
+P0504;Interruptor del freno: sus dos señales no coinciden
+P0506;Ralentí más bajo de lo esperado
+P0507;Ralentí más alto de lo esperado
+P0513;Llave incorrecta para el inmovilizador
+P0520;Sensor de presión de aceite del motor: circuito
+P0521;Sensor de presión de aceite del motor: rango o funcionamiento
+P0522;Sensor de presión de aceite del motor: señal baja
+P0523;Sensor de presión de aceite del motor: señal alta
+P0524;Presión de aceite del motor demasiado baja
+P0530;Sensor de presión del aire acondicionado: circuito
+P0532;Sensor de presión del aire acondicionado: señal baja
+P0533;Sensor de presión del aire acondicionado: señal alta
+P0544;Sensor de temperatura de escape: circuito
+P0545;Sensor de temperatura de escape: señal baja
+P0546;Sensor de temperatura de escape: señal alta
+P0560;Voltaje del sistema
+P0561;Voltaje del sistema inestable
+P0562;Voltaje del sistema bajo
+P0563;Voltaje del sistema alto
+P0571;Interruptor del freno: circuito
+P0600;Comunicación interna entre computadores
+P0601;Error de memoria interna del computador
+P0602;Computador sin programar
+P0603;Error en la memoria permanente del computador
+P0604;Error en la memoria de trabajo del computador
+P0605;Error en la memoria de programa del computador
+P0606;Falla del procesador del computador
+P0607;Computador: funcionamiento
+P0610;Computador: opciones del auto mal configuradas
+P0615;Relé de arranque: circuito
+P0620;Control del alternador: circuito
+P0622;Campo del alternador: circuito
+P0627;Bomba de combustible: circuito de control abierto
+P0633;Llave no programada en el computador del motor
+P0641;Voltaje de referencia A de los sensores: circuito abierto
+P0642;Voltaje de referencia A de los sensores: bajo
+P0643;Voltaje de referencia A de los sensores: alto
+P0645;Relé del aire acondicionado: circuito
+P0651;Voltaje de referencia B de los sensores: circuito abierto
+P0652;Voltaje de referencia B de los sensores: bajo
+P0653;Voltaje de referencia B de los sensores: alto
+P0657;Alimentación de los actuadores: circuito abierto
+P0658;Alimentación de los actuadores: señal baja
+P0659;Alimentación de los actuadores: señal alta
+P0670;Módulo de precalentamiento: circuito
+P0671;Bujía de precalentamiento del cilindro 1
+P0672;Bujía de precalentamiento del cilindro 2
+P0673;Bujía de precalentamiento del cilindro 3
+P0674;Bujía de precalentamiento del cilindro 4
+P0683;Módulo de precalentamiento: sin comunicación con el motor
+P0685;Relé principal del computador del motor: circuito
+P0700;La caja pidió encender la luz del motor; el detalle está en la caja
+P0701;Control de la caja: rango o funcionamiento
+P0702;Control de la caja: falla eléctrica
+P0703;Interruptor del freno hacia la caja: circuito
+P0705;Sensor de posición de la palanca: circuito
+P0706;Sensor de posición de la palanca: rango o funcionamiento
+P0707;Sensor de posición de la palanca: señal baja
+P0708;Sensor de posición de la palanca: señal alta
+P0709;Sensor de posición de la palanca: intermitente
+P0710;Sensor de temperatura del aceite de la caja: circuito
+P0711;Sensor de temperatura del aceite de la caja: rango o funcionamiento
+P0712;Sensor de temperatura del aceite de la caja: señal baja
+P0713;Sensor de temperatura del aceite de la caja: señal alta
+P0714;Sensor de temperatura del aceite de la caja: intermitente
+P0715;Sensor de velocidad de entrada de la caja: circuito
+P0716;Sensor de velocidad de entrada de la caja: rango o funcionamiento
+P0717;Sensor de velocidad de entrada de la caja: sin señal
+P0718;Sensor de velocidad de entrada de la caja: intermitente
+P0720;Sensor de velocidad de salida de la caja: circuito
+P0721;Sensor de velocidad de salida de la caja: rango o funcionamiento
+P0722;Sensor de velocidad de salida de la caja: sin señal
+P0723;Sensor de velocidad de salida de la caja: intermitente
+P0725;Revoluciones del motor hacia la caja: circuito
+P0726;Revoluciones del motor hacia la caja: rango o funcionamiento
+P0727;Revoluciones del motor hacia la caja: sin señal
+P0728;Revoluciones del motor hacia la caja: intermitente
+P0730;Relación de marcha incorrecta
+P0731;Relación incorrecta en 1ra
+P0732;Relación incorrecta en 2da
+P0733;Relación incorrecta en 3ra
+P0734;Relación incorrecta en 4ta
+P0735;Relación incorrecta en 5ta
+P0736;Relación incorrecta en reversa
+P0740;Embrague del convertidor: circuito
+P0741;Embrague del convertidor: no acopla
+P0742;Embrague del convertidor: pegado
+P0743;Embrague del convertidor: falla eléctrica
+P0744;Embrague del convertidor: intermitente
+P0745;Solenoide de presión A
+P0746;Solenoide de presión A: no acopla o funciona mal
+P0747;Solenoide de presión A: pegado
+P0748;Solenoide de presión A: falla eléctrica
+P0749;Solenoide de presión A: intermitente
+P0750;Solenoide de cambio A
+P0751;Solenoide de cambio A: no acopla o funciona mal
+P0752;Solenoide de cambio A: pegado
+P0753;Solenoide de cambio A: falla eléctrica
+P0754;Solenoide de cambio A: intermitente
+P0755;Solenoide de cambio B
+P0756;Solenoide de cambio B: no acopla o funciona mal
+P0757;Solenoide de cambio B: pegado
+P0758;Solenoide de cambio B: falla eléctrica
+P0759;Solenoide de cambio B: intermitente
+P0760;Solenoide de cambio C
+P0761;Solenoide de cambio C: no acopla o funciona mal
+P0762;Solenoide de cambio C: pegado
+P0763;Solenoide de cambio C: falla eléctrica
+P0764;Solenoide de cambio C: intermitente
+P0775;Solenoide de presión B
+P0776;Solenoide de presión B: no acopla o funciona mal
+P0777;Solenoide de presión B: pegado
+P0778;Solenoide de presión B: falla eléctrica
+P0779;Solenoide de presión B: intermitente
+P0780;Falla al hacer un cambio
+P0781;Falla en el cambio 1-2
+P0782;Falla en el cambio 2-3
+P0783;Falla en el cambio 3-4
+P0784;Falla en el cambio 4-5
+P0840;Sensor de presión del aceite de la caja: circuito
+P0841;Sensor de presión del aceite de la caja: rango o funcionamiento
+P0842;Sensor de presión del aceite de la caja: señal baja
+P0843;Sensor de presión del aceite de la caja: señal alta
+P0850;Interruptor de Park/Neutro: circuito de entrada
+P0851;Interruptor de Park/Neutro: señal baja
+P0852;Interruptor de Park/Neutro: señal alta
+P0868;Presión del aceite de la caja baja
+P0869;Presión del aceite de la caja alta
+P0882;Alimentación del computador de la caja: baja
+P0883;Alimentación del computador de la caja: alta
+P0884;Alimentación del computador de la caja: intermitente
+P0894;Una pieza interna de la caja está patinando
+P0897;Aceite de la caja deteriorado
+P2002;Filtro de partículas: eficiencia baja
+P2100;Motor del cuerpo de aceleración: circuito abierto
+P2101;Motor del cuerpo de aceleración: rango o funcionamiento
+P2111;Cuerpo de aceleración pegado abierto
+P2112;Cuerpo de aceleración pegado cerrado
+P2122;Sensor D del pedal: señal baja
+P2123;Sensor D del pedal: señal alta
+P2127;Sensor E del pedal: señal baja
+P2128;Sensor E del pedal: señal alta
+P2135;Sensores del acelerador A y B: no coinciden
+P2138;Sensores del pedal D y E: no coinciden
+P2226;Sensor de presión atmosférica: circuito
+P2227;Sensor de presión atmosférica: rango o funcionamiento
+P2228;Sensor de presión atmosférica: señal baja
+P2229;Sensor de presión atmosférica: señal alta
+P2263;Turbo: funcionamiento del sistema
+P2269;Agua en el combustible
+P2452;Sensor de presión del filtro de partículas: circuito
+P2453;Sensor de presión del filtro de partículas: rango o funcionamiento
+P2454;Sensor de presión del filtro de partículas: señal baja
+P2455;Sensor de presión del filtro de partículas: señal alta
+P2463;Filtro de partículas: demasiado hollín
+P2638;La caja pidió bajar la fuerza del motor y la respuesta no calza
+P2767;Sensor 2 de velocidad de entrada de la caja: sin señal
+P2784;Sensores de velocidad de entrada de la caja: no coinciden
+U0001;Red principal del auto (CAN rápida)
+U0073;Red del auto: un computador se desconectó
+U0100;Sin comunicación con el computador del motor
+U0101;Sin comunicación con el computador de la caja
+U0103;Sin comunicación con el módulo de la palanca
+U0121;Sin comunicación con el módulo ABS
+U0126;Sin comunicación con el sensor del volante
+U0127;Sin comunicación con el módulo de presión de neumáticos
+U0140;Sin comunicación con el computador de la carrocería
+U0151;Sin comunicación con el módulo de airbags
+U0155;Sin comunicación con el tablero
+U0164;Sin comunicación con el módulo de climatización
+U0167;Sin comunicación con el inmovilizador
+U0184;Sin comunicación con la radio
+U0401;Datos no válidos desde el computador del motor
+U0402;Datos no válidos desde el computador de la caja
+U0415;Datos no válidos desde el módulo ABS

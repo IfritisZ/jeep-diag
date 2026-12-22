@@ -1,0 +1,214 @@
+//! Cómo se muestran las fallas: qué pasa, si está pasando ahora, y qué revisar.
+
+use rust_glass::accessibility::Role;
+use rust_glass::context::Cursor;
+use rust_glass::Painter;
+use rust_glass::prelude::*;
+
+use super::inspector::numbered;
+use super::look::{self, BODY, FAINT, HAIRLINE, HEAD, ICE, INK, SMALL, SOFT};
+use crate::dtc::{self, Dtc, Urgency};
+use crate::guide::{self, Group};
+use crate::vehicle::Module;
+
+fn color(urgency: Urgency) -> Color {
+    match urgency {
+        Urgency::Now => look::CRITICAL,
+        Urgency::Watch => look::WARNING,
+        Urgency::Past => SOFT,
+    }
+}
+
+/// Lleno si está fallando; un anillo si solo quedó en la memoria.
+fn mark(p: &mut Painter, center: Vec2, urgency: Urgency) {
+    let dot = Rect::from_center_size(center, vec2(8.0, 8.0));
+    if urgency == Urgency::Past {
+        p.stroke(dot.shrink(0.5), Corner::Capsule, 1.4, FAINT);
+    } else {
+        p.fill(dot, Corner::Capsule, color(urgency));
+    }
+}
+
+fn title<'a>(group: &Group) -> &'a str {
+    group.guide.and_then(|g| g.title).unwrap_or_else(|| dtc::explain(&group.codes[0].code))
+}
+
+/// "1 activo ahora, 2 guardados".
+pub fn tally(codes: &[Dtc]) -> String {
+    const STATES: [(&str, &str, &str); 7] = [
+        ("Activo ahora", "activo ahora", "activos ahora"),
+        ("Intermitente", "intermitente", "intermitentes"),
+        ("Pendiente", "pendiente", "pendientes"),
+        ("Guardado", "guardado", "guardados"),
+        ("Falló antes", "falló antes", "fallaron antes"),
+        ("Sin falla ahora", "sin falla ahora", "sin falla ahora"),
+        ("Sin estado", "sin estado", "sin estado"),
+    ];
+    let count = |state| codes.iter().filter(|c| c.state().0 == state).count();
+    let parts = STATES.iter().filter_map(|&(state, one, many)| match count(state) {
+        0 => None,
+        1 => Some(format!("1 {one}")),
+        n => Some(format!("{n} {many}")),
+    });
+    parts.collect::<Vec<_>>().join(", ")
+}
+
+/// El color de lo más urgente.
+pub fn worst(codes: &[Dtc]) -> Option<Color> {
+    codes.iter().map(|c| c.state().1).min().map(color)
+}
+
+/// "Activo ahora: P0730. Guardado: P0732, P0734".
+fn by_state(codes: &[&Dtc]) -> String {
+    let mut sorted: Vec<_> = codes.iter().map(|c| (c.state(), c.display_code())).collect();
+    sorted.sort_by_key(|((_, urgency), _)| *urgency);
+    let mut out: Vec<(&str, Vec<String>)> = Vec::new();
+    for ((state, _), code) in sorted {
+        match out.iter_mut().find(|(s, _)| *s == state) {
+            Some((_, list)) => list.push(code),
+            None => out.push((state, vec![code])),
+        }
+    }
+    out.iter().map(|(state, list)| format!("{state}: {}", list.join(", "))).collect::<Vec<_>>().join(". ")
+}
+
+/// Las fallas de un computador, una tarjeta por problema.
+pub fn cards(ui: &mut Ui, module: &Module, codes: &[Dtc]) {
+    for (i, group) in guide::groups(codes).iter().enumerate() {
+        ui.space(4.0);
+        card(ui, module, group, i == 0);
+    }
+}
+
+fn card(ui: &mut Ui, module: &Module, group: &Group, first: bool) {
+    let name = format!("falla {} {}", module.short, group.codes[0].display_code());
+    let toggled = ui.make_id((name.as_str(), "abierta"));
+    let open = ui.ctx.try_get(toggled).unwrap_or(first);
+    look::raised(ui, &name, |ui| {
+        ui.spacing = 6.0;
+        look::text(ui, title(group), HEAD, Weight::Semibold, INK);
+        ui.space(2.0);
+        for code in &group.codes {
+            code_row(ui, code);
+            if group.codes.len() > 1 && guide::detail(&code.code).is_none() {
+                look::small(ui, dtc::explain(&code.code));
+            }
+        }
+        let Some(guide) = group.guide else { return };
+        if open {
+            let line = ui.allocate(vec2(ui.available_width(), 9.0));
+            ui.painter().fill(rect(line.min.x, line.center().y, line.width(), 1.0), 0.0, HAIRLINE);
+            look::note(ui, guide.meaning);
+            ui.space(8.0);
+            look::text(ui, "Qué revisar, en orden", BODY, Weight::Semibold, INK);
+            numbered(ui, guide.steps);
+            if let Some(source) = guide.source {
+                ui.space(2.0);
+                look::text(ui, source, SMALL, Weight::Regular, FAINT);
+            }
+        }
+        let (label, icon) = if open { ("Ocultar", Icon::ChevronUp) } else { ("Ver qué revisar", Icon::ChevronDown) };
+        if link(ui, label, icon) {
+            ui.ctx.set(toggled, !open);
+            ui.ctx.request_relayout();
+        }
+    });
+}
+
+fn code_row(ui: &mut Ui, code: &Dtc) {
+    let (state, urgency) = code.state();
+    let r = ui.allocate(vec2(ui.available_width(), 22.0));
+    let middle = r.center().y;
+    let number = ui.layout_text(&code.display_code(), &TextStyle::new(13.0).weight(Weight::Medium).mono());
+    let detail = guide::detail(&code.code).map(|d| ui.layout_text(d, &TextStyle::new(13.0)));
+    let state = ui.layout_text(state, &TextStyle::new(SMALL).weight(Weight::Medium));
+    let left = r.max.x - state.size.x;
+    let mut p = ui.painter();
+    p.text(vec2(r.min.x, middle - number.size.y / 2.0), &number, INK);
+    if let Some(detail) = detail {
+        p.text(vec2(r.min.x + number.size.x + 12.0, middle - detail.size.y / 2.0), &detail, SOFT);
+    }
+    p.text(vec2(left, middle - state.size.y / 2.0), &state, color(urgency));
+    mark(&mut p, vec2(left - 11.0, middle), urgency);
+}
+
+/// Texto que se puede apretar, para abrir o cerrar algo.
+fn link(ui: &mut Ui, label: &str, icon: Icon) -> bool {
+    let text = ui.layout_text(label, &TextStyle::new(13.0).weight(Weight::Medium));
+    let r = ui.allocate_response(vec2(text.size.x + 20.0, 26.0), Sense::Press);
+    if let Some(node) = ui.access(r.id, Role::Button, r.rect) {
+        node.label(label);
+    }
+    ui.ctx.focusable(r.id);
+    if r.hovered {
+        ui.ctx.cursor = Cursor::Pointer;
+    }
+    let ink = if r.hovered { INK } else { ICE };
+    let middle = r.rect.center().y;
+    let mut p = ui.painter();
+    p.text(vec2(r.rect.min.x, middle - text.size.y / 2.0), &text, ink);
+    p.icon(vec2(r.rect.max.x - 6.0, middle + 1.0), 12.0, icon, ink);
+    ui.focus_ring(r.id, r.rect.expand(3.0), 6.0);
+    r.clicked
+}
+
+/// Un computador con fallas, en el resumen. Contesta si lo apretaron.
+pub fn summary(ui: &mut Ui, module: &Module, codes: &[Dtc]) -> bool {
+    const INSET: f32 = 14.0;
+    const TEXT: f32 = INSET + 19.0;
+    let width = ui.available_width();
+    let head = ui.layout_text(module.name, &TextStyle::new(BODY).weight(Weight::Semibold));
+    let short = ui.layout_text(module.short, &TextStyle::new(11.0).mono());
+    let lines: Vec<_> = guide::groups(codes)
+        .iter()
+        .map(|group| {
+            let urgency = group.codes.iter().map(|c| c.state().1).min().unwrap_or(Urgency::Past);
+            let style = TextStyle::new(13.0).wrap(width - TEXT - INSET);
+            let what = ui.layout_text(title(group), &style);
+            let below = ui.layout_text(&by_state(&group.codes), &TextStyle::new(SMALL).wrap(width - TEXT - INSET));
+            (what, below, urgency)
+        })
+        .collect();
+    let height = 42.0 + lines.iter().map(|(a, b, _)| a.size.y + b.size.y + 13.0).sum::<f32>();
+    let r = ui.allocate_response(vec2(width, height), Sense::Press);
+    if let Some(node) = ui.access(r.id, Role::Button, r.rect) {
+        node.label(format!("{}, {}", module.name, tally(codes)));
+    }
+    ui.ctx.focusable(r.id);
+    if r.hovered {
+        ui.ctx.cursor = Cursor::Pointer;
+    }
+    let left = r.rect.min.x + INSET;
+    let mut p = ui.painter();
+    p.fill(r.rect, look::RADIUS, if r.hovered { look::SELECTED } else { look::RAISED });
+    p.text(vec2(left, r.rect.min.y + 12.0), &head, INK);
+    let beside = vec2(left + head.size.x + 9.0, r.rect.min.y + 12.0 + (head.size.y - short.size.y) / 2.0);
+    p.text(beside, &short, FAINT);
+    p.icon(vec2(r.rect.max.x - INSET - 2.0, r.rect.min.y + 20.0), 13.0, Icon::ChevronRight, FAINT);
+    let mut y = r.rect.min.y + 40.0;
+    for (what, below, urgency) in &lines {
+        mark(&mut p, vec2(left + 4.0, y + 8.5), *urgency);
+        p.text(vec2(r.rect.min.x + TEXT, y), what, INK);
+        y += what.size.y + 2.0;
+        p.text(vec2(r.rect.min.x + TEXT, y), below, SOFT);
+        y += below.size.y + 11.0;
+    }
+    ui.focus_ring(r.id, r.rect, look::RADIUS);
+    r.clicked
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dtc::Reading;
+
+    #[test]
+    fn each_code_keeps_its_own_state_in_the_summary() {
+        // P0730 activo, P0732 y P0734 guardados.
+        let list = Reading::Kwp.decode(&[0x58, 3, 0x07, 0x32, 0x20, 0x07, 0x30, 0x60, 0x07, 0x34, 0x20]).unwrap();
+        let codes: Vec<&Dtc> = list.codes.iter().collect();
+        assert_eq!(by_state(&codes), "Activo ahora: P0730. Guardado: P0732, P0734");
+        assert_eq!(tally(&list.codes), "1 activo ahora, 2 guardados");
+        assert_eq!(worst(&list.codes), Some(look::CRITICAL));
+    }
+}

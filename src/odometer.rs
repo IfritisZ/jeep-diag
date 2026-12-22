@@ -1,0 +1,139 @@
+//! El odómetro. La norma OBD lo incluye solo en autos recientes y el fabricante no
+//! publica dónde lo guarda. Se encuentra al revés: la persona dice qué marca el
+//! tablero, y se busca ese número entre los datos que entregan los computadores.
+
+use crate::elm::{Adapter, RequestError};
+use crate::explore::Finding;
+use crate::knowledge::{Knowledge, Named};
+use crate::pids;
+use crate::vehicle::{self, Module, PCM, read};
+
+/// Con este nombre queda guardado entre los datos del auto.
+pub const NAME: &str = "Odómetro";
+/// Con menos cifras aparecería por casualidad en cualquier parte.
+pub const LEAST: u32 = 1_000;
+pub const MOST: u32 = 1_500_000;
+
+/// Dónde buscar primero.
+const FIRST: [&str; 4] = ["CCN", "TIPM", "PCM", "ABS"];
+
+/// Unidades en que podría estar guardado, llevadas a kilómetros.
+const SCALES: [f64; 5] = [1.0, 0.1, 0.125, 1.609_344, 0.160_934_4];
+
+/// Los computadores en el orden en que conviene revisarlos.
+pub fn places() -> Vec<&'static Module> {
+    let mut modules: Vec<_> = vehicle::MODULES.iter().filter(|m| crate::explore::is_allowed(m)).collect();
+    modules.sort_by_key(|m| FIRST.iter().position(|f| *f == m.short).unwrap_or(FIRST.len()));
+    modules
+}
+
+/// Lo que escribió la persona: acepta puntos, espacios y «km».
+pub fn typed(text: &str) -> Option<u32> {
+    // Un decimal, como en 148.213,4, no cuenta.
+    let whole = text.split(',').next()?.trim().trim_end_matches("km").trim_end();
+    let plain = whole.chars().all(|c| c.is_ascii_digit() || c == '.' || c == ' ');
+    let digits: String = whole.chars().filter(char::is_ascii_digit).collect();
+    digits.parse().ok().filter(|km| plain && (LEAST..=MOST).contains(km))
+}
+
+/// El lugar donde está ese número, si está. En tres o cuatro bytes: en dos sobrarían
+/// las coincidencias.
+pub fn locate(km: u32, module: &Module, findings: &[Finding]) -> Option<Named> {
+    let shown = f64::from(km);
+    for factor in SCALES {
+        for length in [3, 4] {
+            for finding in findings {
+                for offset in 0..(finding.data.len() + 1).saturating_sub(length) {
+                    let named = Named {
+                        module: module.short.to_owned(),
+                        question: finding.question.clone(),
+                        offset,
+                        length,
+                        factor,
+                        add: 0.0,
+                        unit: "km".to_owned(),
+                        name: NAME.to_owned(),
+                    };
+                    // El tablero corta los decimales, y pudo avanzar uno entre medio.
+                    if named.value(&finding.data).is_some_and(|v| v >= shown - 1.0 && v < shown + 2.0) {
+                        return Some(named);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Lo lee de donde se haya encontrado antes, o de la norma si el motor lo trae.
+pub fn read_from(adapter: &mut Adapter, known: &Knowledge) -> Result<Option<f64>, RequestError> {
+    for named in known.names.iter().filter(|n| n.name.trim().eq_ignore_ascii_case(NAME)) {
+        let Some(module) = vehicle::find(&named.module) else { continue };
+        let response = pids::optional(adapter.request(module.address, &read(&named.question)))?;
+        if let Some(value) = response.and_then(|r| named.value(r.get(named.question.len()..)?)) {
+            return Ok(Some(value));
+        }
+    }
+    let Some(pid) = pids::find(0xA6) else { return Ok(None) };
+    let response = pids::optional(adapter.request(PCM.address, &read(&[0x01, pid.id])))?;
+    Ok(response.and_then(|r| pid.value(r.get(2..)?)))
+}
+
+/// 148213.4 → «148.213 km»
+pub fn text(km: f64) -> String {
+    let digits = (km.max(0.0) as u64).to_string();
+    let mut out = String::new();
+    for (i, digit) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push('.');
+        }
+        out.push(digit);
+    }
+    out + " km"
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn found(km: u32, data: &[u8]) -> Option<(usize, usize, f64)> {
+        let finding = Finding { question: vec![0x21, 0x05], data: data.to_vec() };
+        locate(km, places()[0], &[finding]).map(|n| (n.offset, n.length, n.factor))
+    }
+
+    #[test]
+    fn the_number_on_the_dash_is_found_in_the_usual_units() {
+        // 148.213 km: en kilómetros, en décimas, y en millas (92.095).
+        assert_eq!(found(148_213, &[9, 0x02, 0x42, 0xF5, 7]), Some((1, 3, 1.0)));
+        assert_eq!(found(148_213, &[0x16, 0x9D, 0x96]), Some((0, 3, 0.1)));
+        assert_eq!(found(148_213, &[0, 0, 0x01, 0x67, 0xBF]), Some((2, 3, 1.609_344)));
+        assert_eq!(found(148_213, &[0x02, 0x42]), None);
+        assert_eq!(found(148_213, &[]), None);
+        assert_eq!(found(148_213, &[0x02, 0x43, 0x10]), None, "27 km de diferencia ya es otro número");
+    }
+
+    #[test]
+    fn what_the_person_types() {
+        for good in ["148213", " 148.213 ", "148.213 km", "148 213", "148.213,4"] {
+            assert_eq!(typed(good), Some(148_213), "{good}");
+        }
+        for bad in ["", "999", "abc", "-148213", "14a213", "99999999999999"] {
+            assert_eq!(typed(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn thousands_are_separated() {
+        assert_eq!(text(148_213.9), "148.213 km");
+        assert_eq!(text(999.0), "999 km");
+        assert_eq!(text(1_000_000.0), "1.000.000 km");
+    }
+
+    #[test]
+    fn the_dash_goes_first_and_the_airbags_never() {
+        let order: Vec<_> = places().iter().map(|m| m.short).collect();
+        assert_eq!(order[..4], FIRST);
+        assert!(!order.contains(&"ORC"));
+        assert_eq!(order.len(), vehicle::MODULES.len() - 1);
+    }
+}

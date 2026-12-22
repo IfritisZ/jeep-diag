@@ -1,0 +1,91 @@
+//! Modo sin ventana: lee todo, graba unos segundos y muestra el resultado.
+
+use std::path::PathBuf;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+use crate::car;
+use crate::dtc;
+use crate::live::{RPM, SPEED};
+use crate::odometer;
+use crate::pids::number;
+use crate::vehicle;
+use crate::worker::{self, Command, Event, Target};
+
+pub fn run(target: Target, seconds: u64, root: PathBuf) -> Result<(), String> {
+    let (sender, events) = mpsc::channel();
+    let commands = worker::spawn(root, move |event| {
+        let _ = sender.send(event);
+    });
+    let send = |command| commands.send(command).map_err(|e| e.to_string());
+    send(Command::Connect(target))?;
+
+    let mut stop_at = None;
+    let mut next_line = 0.0;
+    let mut told = None;
+    loop {
+        if stop_at.is_some_and(|at| Instant::now() >= at) {
+            stop_at = None;
+            send(Command::Stop)?;
+        }
+        let event = match events.recv_timeout(Duration::from_millis(100)) {
+            Ok(event) => event,
+            Err(mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(e) => return Err(e.to_string()),
+        };
+        match event {
+            Event::Connected { adapter, folder, .. } => {
+                println!("Adaptador: {} · {}", adapter.name, adapter.voltage.unwrap_or_default());
+                println!("Registros: {}", folder.display());
+                send(Command::ReadAll)?;
+            }
+            // Llega al conectar y de nuevo al leer todo.
+            Event::Vin(vin) if told.as_ref() != Some(&vin) => {
+                told = Some(vin.clone());
+                let vin = vin.as_deref();
+                let model = vin.and_then(vehicle::version).map_or("modelo sin reconocer", |v| v.name);
+                let year = vin.and_then(vehicle::model_year).map(|y| y.to_string()).unwrap_or_default();
+                let engine = vin.and_then(car::engine).unwrap_or("motor sin reconocer");
+                println!("Auto: {model} {year}, {engine}");
+                println!("Chasis: {}", vin.unwrap_or("no se pudo leer"));
+            }
+            Event::Odometer(Some(km)) => println!("Odómetro: {}", odometer::text(km)),
+            Event::Module(report) => {
+                println!("{:<6} {:<24} {}", report.module.short, report.module.name, report.summary());
+                for code in &report.codes {
+                    let text = dtc::explain(&code.code);
+                    println!("       {:<9} {text} [{}]", code.display_code(), code.states_text());
+                }
+            }
+            Event::Engine(engine) => {
+                for value in &engine.values {
+                    println!("       {}: {}", value.name, value.text());
+                }
+            }
+            Event::ReadFinished { report: Some(path) } => {
+                println!("Informe: {}", path.display());
+                if seconds == 0 {
+                    return Ok(());
+                }
+                send(Command::StartLive(None))?;
+            }
+            Event::ReadFinished { report: None } => return Err("No se pudo leer el auto.".into()),
+            Event::LiveStarted { file, gearbox, .. } => {
+                println!("Grabando en {} (datos de la caja: {})", file.display(), if gearbox { "sí" } else { "no" });
+                stop_at = Some(Instant::now() + Duration::from_secs(seconds));
+            }
+            Event::Sample(s) if s.seconds >= next_line => {
+                next_line = s.seconds.floor() + 1.0;
+                let value = |channel| s.get(channel).map_or("-".into(), number);
+                println!("{:>5.0} s  {:>5} RPM  {:>4} km/h", s.seconds, value(RPM), value(SPEED));
+            }
+            Event::LiveStopped { rows } => {
+                println!("{rows} lecturas grabadas");
+                return Ok(());
+            }
+            Event::Error(why) => eprintln!("AVISO: {why}"),
+            Event::Disconnected => return Err("Desconectado.".into()),
+            _ => {}
+        }
+    }
+}

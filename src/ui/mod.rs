@@ -1,0 +1,916 @@
+//! La ventana: estado, avisos que llegan del hilo del auto y distribución general.
+
+mod bar;
+mod checks_page;
+mod clear_dialog;
+mod faults;
+mod hover;
+mod inspector;
+mod lights_dialog;
+mod live_page;
+mod look;
+#[cfg(target_os = "macos")]
+mod mac_window;
+mod odometer_dialog;
+mod sidebar;
+mod stage;
+mod technical;
+mod title_block;
+
+use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::time::Duration;
+
+use rust_glass::input::Key;
+use rust_glass::prelude::*;
+
+use crate::checks::{self, Check, Flare, Level, Progress, Verdict};
+use crate::elm::AdapterInfo;
+use crate::explore::Finding;
+use crate::dtc::Dtc;
+use crate::guide::{self, Lamp};
+use crate::jeep::{CENTER, Doors, HOME, Jeep, Point, View};
+use crate::knowledge::{Knowledge, Named};
+use crate::lights::{Beam, Lights};
+use crate::link::{self, PortInfo};
+use crate::live::{SPEED, Sample};
+use crate::vehicle::{self, EngineSnapshot, MODULES, Module, ModuleReport, Outcome, Version};
+use crate::worker::{self, Command, Event, Target};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Page {
+    Car,
+    Live,
+    Checks,
+    Technical,
+}
+
+pub const TITLE_BAR: Color = look::SURFACE;
+const MARGIN: f32 = 24.0;
+const SIDEBAR: f32 = 284.0;
+const INSPECTOR: f32 = 392.0;
+const MAX_SAMPLES: usize = 100_000;
+const MAX_TRAFFIC: usize = 20_000;
+
+#[derive(Clone, Debug, Default)]
+enum Link {
+    #[default]
+    Off,
+    Connecting,
+    On { adapter: AdapterInfo, simulated: bool, folder: PathBuf },
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum Activity {
+    #[default]
+    Idle,
+    Reading { name: &'static str, step: usize, total: usize },
+    /// Pedida, pero todavía probando qué datos entrega el auto.
+    StartingLive,
+    Live,
+    Exploring { done: usize, total: usize, found: usize },
+    /// Busca computadores fuera de la lista.
+    Discovering { done: usize, total: usize, found: usize },
+    /// Ya encontró los datos y los relee para ver cuáles cambian.
+    Watching,
+    Clearing { name: &'static str },
+    /// Copiando el programa de la caja: cuántos bytes van.
+    BackingUp { bytes: usize },
+    /// Leyendo o cambiando la configuración de las luces.
+    Lights,
+}
+
+/// Lo encontrado al explorar un computador.
+struct Exploration {
+    findings: Vec<Finding>,
+    /// Cuándo cambió por última vez cada byte; nunca es menos infinito.
+    changed_at: Vec<Vec<f64>>,
+    changes: Vec<u32>,
+}
+
+impl Exploration {
+    fn new(findings: Vec<Finding>) -> Self {
+        let changed_at = findings.iter().map(|f| vec![f64::NEG_INFINITY; f.data.len()]).collect();
+        Self { changes: vec![0; findings.len()], changed_at, findings }
+    }
+
+    fn update(&mut self, index: usize, data: Vec<u8>, now: f64) {
+        let old = std::mem::replace(&mut self.findings[index].data, data);
+        let new = &self.findings[index].data;
+        self.changed_at[index].resize(new.len(), f64::NEG_INFINITY);
+        for (i, time) in self.changed_at[index].iter_mut().enumerate() {
+            if old.get(i) != new.get(i) {
+                *time = now;
+            }
+        }
+        self.changes[index] += 1;
+    }
+}
+
+/// El dato al que se le está poniendo nombre, con lo escrito hasta ahora.
+struct Naming {
+    module: usize,
+    question: Vec<u8>,
+    offset: usize,
+    /// La pestaña elegida: la primera es un byte.
+    length: usize,
+    name: String,
+    unit: String,
+    factor: String,
+    add: String,
+}
+
+impl Naming {
+    fn new(module: usize, question: Vec<u8>, offset: usize, existing: Option<&Named>) -> Self {
+        let decimal = |v: f64| v.to_string().replace('.', ",");
+        Self {
+            module,
+            question,
+            offset,
+            length: existing.map_or(0, |n| n.length - 1),
+            name: existing.map(|n| n.name.clone()).unwrap_or_default(),
+            unit: existing.map(|n| n.unit.clone()).unwrap_or_default(),
+            factor: existing.map_or("1".into(), |n| decimal(n.factor)),
+            add: existing.map_or("0".into(), |n| decimal(n.add)),
+        }
+    }
+
+    /// `None` si algún número está mal escrito.
+    fn named(&self) -> Option<Named> {
+        let decimal = |text: &str| text.trim().replace(',', ".").parse().ok().filter(|v: &f64| v.is_finite());
+        Some(Named {
+            module: MODULES[self.module].short.to_owned(),
+            question: self.question.clone(),
+            offset: self.offset,
+            length: self.length + 1,
+            factor: decimal(&self.factor)?,
+            add: decimal(&self.add)?,
+            unit: self.unit.trim().to_owned(),
+            name: self.name.trim().to_owned(),
+        })
+    }
+}
+
+/// Situación de un módulo, tal como se muestra.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Status {
+    NotRead,
+    Silent,
+    NoAccess,
+    Clean,
+    Faults(usize),
+}
+
+impl Status {
+    fn text(self) -> String {
+        match self {
+            Self::NotRead => "sin leer".into(),
+            Self::Silent => "no contestó".into(),
+            Self::NoAccess => "sin acceso".into(),
+            Self::Clean => "sin códigos".into(),
+            Self::Faults(1) => "1 código".into(),
+            Self::Faults(n) => format!("{n} códigos"),
+        }
+    }
+
+    fn color(self) -> Color {
+        match self {
+            Self::Faults(_) => look::CRITICAL,
+            Self::Clean => look::GOOD,
+            Self::NoAccess => look::WARNING,
+            Self::NotRead | Self::Silent => look::FAINT,
+        }
+    }
+}
+
+pub struct JeepApp {
+    root: PathBuf,
+    events: Receiver<Event>,
+    notify: Sender<Event>,
+    commands: Option<Sender<Command>>,
+    connect_first: Option<Target>,
+
+    link: Link,
+    activity: Activity,
+    ports: Vec<PortInfo>,
+    port: usize,
+    ports_checked: Option<f64>,
+    error: String,
+    error_open: bool,
+    /// De qué computador se pregunta si borrar los códigos.
+    clearing: usize,
+    clear_open: bool,
+    /// Lo que se pregunta antes de cambiar: poner o sacar la opción LED.
+    led_wanted: (Beam, bool),
+    led_open: bool,
+    /// La configuración de las luces, y qué cambió desde la primera lectura.
+    lights: Option<(Option<Lights>, Vec<String>)>,
+    /// La ventana que pide lo que marca el tablero, y lo que se ha escrito en ella.
+    odometer_open: bool,
+    odometer_typed: String,
+    /// Recién abierta: el cursor parte en su campo.
+    odometer_focus: bool,
+    seeking_odometer: bool,
+
+    /// Lo que ocupan arriba los botones de la ventana, si van sobre la app.
+    top: f32,
+    page: Page,
+    tab: usize,
+    selected: Option<usize>,
+    hover: hover::Hover,
+    reports: [Option<ModuleReport>; MODULES.len()],
+    /// Los que contestaron fuera de la lista de la app.
+    others: Vec<ModuleReport>,
+    known: Knowledge,
+    naming: Option<Naming>,
+    vin: Option<String>,
+    /// Ya se le preguntó al auto, haya contestado o no.
+    vin_asked: bool,
+    odometer: Option<f64>,
+    engine: Option<EngineSnapshot>,
+    last_report: Option<PathBuf>,
+
+    samples: VecDeque<Sample>,
+    gearbox_live: bool,
+    live_names: Vec<Named>,
+    chart_window: usize,
+    traffic: VecDeque<(bool, String)>,
+
+    explorations: [Option<Exploration>; MODULES.len()],
+    exploring: Option<usize>,
+
+    check: usize,
+    running: Option<Check>,
+    progress: Option<Progress>,
+    verdicts: [Option<Verdict>; Check::ALL.len()],
+    /// Posibles patinajes en lo grabado, y hasta qué segundo se buscó.
+    flares: Vec<Flare>,
+    analyzed: f64,
+
+    doors: Doors,
+    jeep: Jeep,
+    drawing: stage::Drawing,
+    view: View,
+    wheel_angle: f32,
+}
+
+impl JeepApp {
+    pub fn new(root: PathBuf) -> Self {
+        let (notify, events) = mpsc::channel();
+        let doors = load_doors(&root);
+        Self {
+            root,
+            events,
+            notify,
+            commands: None,
+            connect_first: None,
+            link: Link::Off,
+            activity: Activity::Idle,
+            ports: Vec::new(),
+            port: 0,
+            ports_checked: None,
+            error: String::new(),
+            error_open: false,
+            clearing: 0,
+            clear_open: false,
+            led_wanted: (Beam::Low, true),
+            led_open: false,
+            lights: None,
+            odometer_open: false,
+            odometer_typed: String::new(),
+            odometer_focus: false,
+            seeking_odometer: false,
+            top: 0.0,
+            page: Page::Car,
+            tab: 0,
+            selected: None,
+            hover: hover::Hover::default(),
+            reports: Default::default(),
+            others: Vec::new(),
+            known: Knowledge::default(),
+            naming: None,
+            vin: None,
+            vin_asked: false,
+            odometer: None,
+            engine: None,
+            last_report: None,
+            samples: VecDeque::new(),
+            gearbox_live: false,
+            live_names: Vec::new(),
+            chart_window: 0,
+            traffic: VecDeque::new(),
+            explorations: Default::default(),
+            exploring: None,
+            check: 0,
+            running: None,
+            progress: None,
+            verdicts: Default::default(),
+            flares: Vec::new(),
+            analyzed: 0.0,
+            drawing: stage::Drawing::default(),
+            jeep: Jeep::new(doors),
+            doors,
+            view: HOME,
+            wheel_angle: 0.0,
+        }
+    }
+
+    /// Junta la barra de título con la app. Solo en Mac: en los demás la dibuja el sistema.
+    #[cfg(target_os = "macos")]
+    fn blend_title_bar(&mut self) {
+        if mac_window::blend_title_bar() {
+            self.top = mac_window::STRIP;
+        }
+    }
+
+    /// Deja arriba el lugar de los botones de la ventana, aunque no haya ventana.
+    pub fn leave_top(&mut self, height: f32) {
+        self.top = height;
+    }
+
+    /// Conecta apenas abra la ventana, sin pasar por el botón.
+    pub fn connect_on_start(&mut self, target: Option<Target>) {
+        self.connect_first = target;
+    }
+
+    pub fn connect(&mut self, target: Target) {
+        self.link = Link::Connecting;
+        self.send(Command::Connect(target));
+    }
+
+    pub fn show_page(&mut self, page: Page) {
+        self.page = page;
+    }
+
+    /// Códigos, datos o ficha del computador elegido.
+    pub fn show_tab(&mut self, tab: usize) {
+        self.tab = tab;
+    }
+
+    pub fn select(&mut self, module: Option<usize>) {
+        self.selected = module;
+        let (target, _) = self.framing();
+        self.view = View { yaw: nearest_turn(self.view.yaw, target.yaw), ..target };
+    }
+
+    /// Desde dónde mirar lo elegido, y hacia qué punto. Si es la central y tiene una luz
+    /// con falla, se mira desde la esquina de esa luz.
+    fn framing(&self) -> (View, Point) {
+        let short = self.selected.map(|i| MODULES[i].short);
+        let Some(part) = short.and_then(|s| self.jeep.part(s)) else { return (HOME, CENTER) };
+        if short == Some("TIPM")
+            && let Some(&(_, lamp, left)) = self.failed_lamps().first()
+        {
+            return self.jeep.lamp_framing(part.anchor, lamp, left);
+        }
+        let toward = |i: usize| CENTER[i] + (part.anchor[i] - CENTER[i]) * 0.8;
+        (part.view, [toward(0), toward(1), toward(2)])
+    }
+
+    pub fn read_all(&mut self) {
+        self.send(Command::ReadAll);
+    }
+
+    /// Guarda una copia del programa de la caja. Solo lee, no cambia nada.
+    pub fn backup_tcm(&mut self) {
+        if self.is_idle() {
+            self.activity = Activity::BackingUp { bytes: 0 };
+            self.send(Command::BackupTcm);
+        }
+    }
+
+    /// Sin `change`, solo lee.
+    pub fn configure_lights(&mut self, change: Option<(Beam, bool)>) {
+        if self.is_idle() {
+            self.activity = Activity::Lights;
+            self.send(Command::Lights { change });
+        }
+    }
+
+    /// Abre la pregunta; no cambia nada todavía.
+    pub fn ask_led(&mut self, beam: Beam, on: bool) {
+        self.led_wanted = (beam, on);
+        self.led_open = true;
+    }
+
+    /// Abre la pregunta; no borra nada todavía.
+    pub fn ask_to_clear(&mut self, module: usize) {
+        self.clearing = module;
+        self.clear_open = true;
+    }
+
+    pub fn start_live(&mut self) {
+        self.record(None);
+    }
+
+    pub fn start_check(&mut self, check: Check) {
+        self.check = Check::ALL.iter().position(|c| *c == check).unwrap_or(0);
+        self.record(Some(check));
+    }
+
+    pub fn stop(&mut self) {
+        self.send(Command::Stop);
+    }
+
+    /// `search`: buscar de nuevo aunque ya se sepa qué datos entrega.
+    pub fn explore(&mut self, module: usize, search: bool) {
+        self.exploring = Some(module);
+        self.explorations[module] = None;
+        self.naming = None;
+        self.activity = Activity::Exploring { done: 0, total: 1, found: 0 };
+        self.send(Command::Explore { module: &MODULES[module], search });
+    }
+
+    pub fn discover(&mut self) {
+        self.activity = Activity::Discovering { done: 0, total: 1, found: 0 };
+        self.send(Command::Discover);
+    }
+
+    pub fn ask_odometer(&mut self) {
+        self.odometer_open = true;
+        self.odometer_focus = true;
+    }
+
+    /// Busca entre los datos de los computadores el número que marca el tablero.
+    pub fn find_odometer(&mut self, km: u32) {
+        self.seeking_odometer = true;
+        self.activity = Activity::Exploring { done: 0, total: 1, found: 0 };
+        self.send(Command::FindOdometer { km });
+    }
+
+    /// Abre la ficha para ponerle nombre a un byte.
+    pub fn name_byte(&mut self, module: usize, question: Vec<u8>, offset: usize) {
+        let existing = self.known.names_of(MODULES[module].short).find(|n| n.question == question && n.offset == offset);
+        self.naming = Some(Naming::new(module, question, offset, existing));
+    }
+
+    /// El último valor de un dato con nombre: de la exploración, o de la grabación.
+    fn named_value(&self, module: usize, named: &Named) -> Option<f64> {
+        let explored = self.explorations[module].as_ref();
+        if let Some(finding) = explored.and_then(|e| e.findings.iter().find(|f| f.question == named.question)) {
+            return named.value(&finding.data);
+        }
+        let i = self.live_names.iter().position(|n| n == named)?;
+        self.live_name(i)
+    }
+
+    /// Se leen por turnos, así que el último valor puede estar unas vueltas atrás.
+    fn live_name(&self, i: usize) -> Option<f64> {
+        self.samples.iter().rev().take(200).find_map(|s| s.named.get(i).copied().flatten())
+    }
+
+    fn record(&mut self, check: Option<Check>) {
+        self.running = check;
+        self.progress = None;
+        self.activity = Activity::StartingLive;
+        self.send(Command::StartLive(check));
+    }
+
+    /// Busca patinajes y avanza la prueba en curso con lo grabado hasta ahora.
+    fn analyze(&mut self) {
+        let samples = self.samples.make_contiguous();
+        self.analyzed = samples.last().map_or(0.0, |s| s.seconds);
+        self.flares = checks::flares(samples);
+        let Some(check) = self.running else { return };
+        let progress = check.evaluate(samples);
+        if progress.verdict.is_some() && !check.runs_until_stopped() {
+            self.running = None;
+            self.send(Command::Stop);
+        }
+        if let Some(verdict) = &progress.verdict {
+            self.verdicts[self.check_index(check)] = Some(verdict.clone());
+        }
+        self.progress = Some(progress);
+    }
+
+    fn check_index(&self, check: Check) -> usize {
+        Check::ALL.iter().position(|c| *c == check).unwrap_or(0)
+    }
+
+    /// La grabación terminó: la prueba de manejo recién ahora da su veredicto.
+    fn finish_recording(&mut self) {
+        if !self.samples.is_empty() {
+            self.analyze();
+        }
+        if let Some(check) = self.running.take()
+            && self.progress.as_ref().is_none_or(|p| p.verdict.is_none())
+        {
+            let findings = vec!["Faltó tiempo o faltaron datos. Repítela siguiendo los pasos.".to_owned()];
+            let title = "Quedó a medias".to_owned();
+            self.verdicts[self.check_index(check)] = Some(Verdict { level: Level::Watch, title, findings });
+        }
+    }
+
+    /// Las luces del auto con falla, primero la más urgente: el código, cuál es y si es la izquierda.
+    fn failed_lamps(&self) -> Vec<(&str, Lamp, bool)> {
+        let mut codes: Vec<&Dtc> = self.reports.iter().flatten().flat_map(|r| &r.codes).collect();
+        codes.sort_by_key(|c| c.state().1);
+        codes.iter().filter_map(|c| guide::lamp(&c.code).map(|(lamp, left)| (c.code.as_str(), lamp, left))).collect()
+    }
+
+    pub fn is_connected(&self) -> bool {
+        matches!(self.link, Link::On { .. })
+    }
+
+    fn is_simulated(&self) -> bool {
+        matches!(self.link, Link::On { simulated: true, .. })
+    }
+
+    pub fn is_idle(&self) -> bool {
+        self.activity == Activity::Idle
+    }
+
+    fn send(&mut self, command: Command) {
+        let delivered = self.commands.as_ref().is_some_and(|c| c.send(command).is_ok());
+        if !delivered {
+            self.fail("El programa perdió contacto con su parte que habla con el auto. Ciérralo y ábrelo de nuevo.".into());
+        }
+    }
+
+    fn fail(&mut self, why: String) {
+        self.error = why;
+        self.error_open = true;
+    }
+
+    fn status(&self, module: usize) -> Status {
+        match &self.reports[module] {
+            None => Status::NotRead,
+            Some(r) => match r.outcome {
+                Outcome::Silent => Status::Silent,
+                Outcome::AnswersButNoCodes => Status::NoAccess,
+                Outcome::Read if r.codes.is_empty() => Status::Clean,
+                Outcome::Read => Status::Faults(r.codes.len()),
+            },
+        }
+    }
+
+    fn total_faults(&self) -> usize {
+        self.reports.iter().flatten().chain(&self.others).map(|r| r.codes.len()).sum()
+    }
+
+    fn receive(&mut self, ctx: &mut Context) {
+        while let Ok(event) = self.events.try_recv() {
+            match event {
+                Event::Connected { adapter, simulated, folder } => {
+                    self.clear_readings();
+                    // Al volver a leer se conservan: es el mismo auto hasta que conteste otra cosa.
+                    self.vin = None;
+                    self.vin_asked = false;
+                    self.odometer = None;
+                    self.odometer_typed.clear();
+                    self.known = Knowledge::default();
+                    self.lights = None;
+                    self.link = Link::On { adapter, simulated, folder };
+                }
+                Event::Disconnected => {
+                    self.link = Link::Off;
+                    self.activity = Activity::Idle;
+                    self.exploring = None;
+                    self.seeking_odometer = false;
+                    self.running = None;
+                }
+                Event::ReadStarted => {
+                    self.clear_readings();
+                    self.activity = Activity::Reading { name: "Chasis", step: 0, total: MODULES.len() };
+                }
+                Event::Reading { module, step, total } => {
+                    self.activity = Activity::Reading { name: module.name, step, total };
+                }
+                Event::Vin(vin) => self.identify(vin),
+                Event::Odometer(km) => self.odometer = km,
+                Event::Engine(engine) => self.engine = Some(engine),
+                Event::Module(report) => {
+                    if let Some(i) = index_of(report.module) {
+                        self.reports[i] = Some(report);
+                    } else {
+                        self.others.retain(|r| r.module != report.module);
+                        self.others.push(report);
+                    }
+                }
+                Event::ReadFinished { report } => {
+                    self.activity = Activity::Idle;
+                    if report.is_some() {
+                        ctx.toast(Some(Icon::Check), "Lectura terminada. El informe quedó guardado.");
+                    }
+                    self.last_report = report.or(self.last_report.take());
+                }
+                Event::ClearStarted { module } => {
+                    self.activity = Activity::Clearing { name: module.name };
+                }
+                Event::ClearFinished { result } => {
+                    self.activity = Activity::Idle;
+                    match result {
+                        Some((true, text)) => ctx.toast(Some(Icon::Check), text),
+                        Some((false, text)) => self.fail(text),
+                        None => {}
+                    }
+                }
+                Event::BackupStarted => self.activity = Activity::BackingUp { bytes: 0 },
+                Event::BackupProgress { bytes } => self.activity = Activity::BackingUp { bytes },
+                Event::BackupFinished { saved } => {
+                    self.activity = Activity::Idle;
+                    if let Some((path, bytes)) = saved {
+                        self.last_report = Some(path);
+                        ctx.toast(Some(Icon::Check), format!("Copia del programa guardada: {} KB.", bytes / 1024));
+                    }
+                }
+                Event::LightsStarted => self.activity = Activity::Lights,
+                Event::Lights { lights, changes } => self.lights = Some((lights, changes)),
+                Event::LightsFinished { result } => {
+                    self.activity = Activity::Idle;
+                    match result {
+                        Some((true, text)) => ctx.toast(Some(Icon::Check), text),
+                        Some((false, text)) => self.fail(text),
+                        None => {}
+                    }
+                }
+                Event::Learned(known) => self.known = known,
+                Event::Discovering { done, total, found } => {
+                    self.activity = Activity::Discovering { done, total, found };
+                }
+                Event::DiscoverFinished { found } => {
+                    self.activity = Activity::Idle;
+                    match found {
+                        Some(0) => ctx.toast(Some(Icon::Check), "Búsqueda terminada: no hay otros computadores."),
+                        Some(1) => ctx.toast(Some(Icon::Check), "Búsqueda terminada: 1 computador más."),
+                        Some(n) => ctx.toast(Some(Icon::Check), format!("Búsqueda terminada: {n} computadores más.")),
+                        None => {}
+                    }
+                }
+                Event::LiveStarted { gearbox, names, .. } => {
+                    self.live_names = names;
+                    self.samples.clear();
+                    self.flares.clear();
+                    self.analyzed = 0.0;
+                    self.gearbox_live = gearbox;
+                    self.activity = Activity::Live;
+                }
+                Event::Sample(sample) => {
+                    if self.samples.len() == MAX_SAMPLES {
+                        self.samples.pop_front();
+                    }
+                    let since = sample.seconds - self.analyzed;
+                    self.samples.push_back(sample);
+                    // Una prueba en curso contesta rápido; buscar patinajes puede esperar.
+                    let quick = self.running.is_some_and(|c| !c.runs_until_stopped());
+                    if since >= if quick { 0.25 } else { 1.0 } {
+                        self.analyze();
+                    }
+                }
+                Event::LiveStopped { rows } => {
+                    self.activity = Activity::Idle;
+                    self.finish_recording();
+                    ctx.toast(Some(Icon::Check), format!("Grabación guardada: {rows} lecturas"));
+                }
+                Event::ExploreStarted { module } => {
+                    self.exploring = index_of(module);
+                }
+                Event::Exploring { done, total, found } => {
+                    self.activity = Activity::Exploring { done, total, found };
+                }
+                Event::Explored { findings, .. } => {
+                    self.activity = Activity::Watching;
+                    if let Some(i) = self.exploring {
+                        self.explorations[i] = Some(Exploration::new(findings));
+                    }
+                }
+                Event::Changed { index, data } => {
+                    if let Some(found) = self.exploring.and_then(|i| self.explorations[i].as_mut()) {
+                        found.update(index, data, ctx.time);
+                    }
+                }
+                Event::ExploreFinished => {
+                    self.activity = Activity::Idle;
+                    self.exploring = None;
+                    self.seeking_odometer = false;
+                }
+                Event::OdometerSearched { found: Some(module) } => {
+                    ctx.toast(Some(Icon::Check), format!("Odómetro encontrado. Lo entrega {}.", module.name));
+                }
+                Event::OdometerSearched { found: None } => self.fail(
+                    "Ese número no está entre los datos que entrega el auto. Revisa que sea el total y no el parcial. \
+                     Si está bien, este auto lo guarda donde la app no pregunta."
+                        .into(),
+                ),
+                Event::Traffic { sent, text } => {
+                    if self.traffic.len() == MAX_TRAFFIC {
+                        self.traffic.pop_front();
+                    }
+                    self.traffic.push_back((sent, text));
+                }
+                Event::Error(why) => {
+                    if self.activity == Activity::StartingLive {
+                        self.activity = Activity::Idle;
+                        self.running = None;
+                    }
+                    self.fail(why);
+                }
+            }
+        }
+    }
+
+    /// El dibujo toma la forma del auto conectado. Si el chasis no se reconoce, queda como estaba.
+    pub fn identify(&mut self, vin: Option<String>) {
+        self.vin = vin;
+        self.vin_asked = true;
+        let Some(version) = self.version().filter(|v| v.doors != self.doors) else { return };
+        self.doors = version.doors;
+        self.jeep = Jeep::new(self.doors);
+        // El simulador no es el auto de nadie: no se recuerda.
+        if !self.is_simulated() {
+            save_doors(&self.root, self.doors);
+        }
+        if self.selected.is_some() {
+            self.select(self.selected);
+        }
+    }
+
+    fn version(&self) -> Option<Version> {
+        self.vin.as_deref().and_then(vehicle::version)
+    }
+
+    fn clear_readings(&mut self) {
+        self.reports = Default::default();
+        self.others.clear();
+        self.naming = None;
+        self.engine = None;
+        self.last_report = None;
+        self.explorations = Default::default();
+    }
+
+    /// Mientras no haya conexión, mira cada dos segundos si enchufaron el adaptador.
+    fn watch_ports(&mut self, ctx: &mut Context) {
+        const EVERY: f64 = 2.0;
+        if !matches!(self.link, Link::Off) {
+            return;
+        }
+        if self.ports_checked.is_none_or(|at| ctx.time - at >= EVERY) {
+            self.ports_checked = Some(ctx.time);
+            let chosen = self.ports.get(self.port).map(|p| p.name.clone());
+            // Solo USB: macOS siempre ofrece además un puerto Bluetooth que no es el adaptador.
+            self.ports = link::list_ports().into_iter().filter(|p| p.is_usb).collect();
+            self.port = self.ports.iter().position(|p| Some(&p.name) == chosen.as_ref()).unwrap_or(0);
+        }
+        ctx.request_repaint_after(Duration::from_secs_f64(EVERY));
+    }
+
+    fn mark_fault(&mut self, ctx: &mut Context) {
+        self.send(Command::Mark);
+        ctx.toast(Some(Icon::Flash), "Momento marcado");
+    }
+
+    fn turn_wheels(&mut self, ctx: &mut Context) {
+        let kmh = self.samples.back().and_then(|s| s.get(SPEED)).unwrap_or(0.0) as f32;
+        if self.activity == Activity::Live && kmh > 0.0 {
+            // A escala real giraría tan rápido que se vería quieta.
+            self.wheel_angle += kmh / 3.6 / crate::jeep::TIRE_RADIUS * ctx.dt * 0.12;
+            ctx.request_repaint();
+        }
+    }
+}
+
+impl App for JeepApp {
+    fn setup(&mut self, ctx: &mut Context) {
+        ctx.theme.dark = true;
+        ctx.theme.accent = Color::hex(0x2A76C8);
+        ctx.theme.body_size = 14.0;
+        ctx.theme.control_height = 34.0;
+        ctx.theme.regular = look::sober(ctx.theme.regular, 0.72);
+        ctx.theme.thick = look::sober(ctx.theme.thick, 0.86);
+        ctx.clear_color = look::BACKDROP_BOTTOM;
+        #[cfg(target_os = "macos")]
+        self.blend_title_bar();
+        let (waker, notify) = (ctx.waker(), self.notify.clone());
+        self.commands = Some(worker::spawn(self.root.clone(), move |event| {
+            // Si la ventana ya se cerró, no queda nadie a quien avisar.
+            if notify.send(event).is_ok()
+                && let Some(waker) = &waker
+            {
+                waker.wake();
+            }
+        }));
+        if let Some(target) = self.connect_first.take() {
+            self.connect(target);
+        }
+    }
+
+    fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
+        self.receive(ctx);
+        self.watch_ports(ctx);
+        self.turn_wheels(ctx);
+        if self.activity == Activity::Live && ctx.input.take_key(Key::Space) {
+            self.mark_fault(ctx);
+        }
+        let asking = self.error_open || self.clear_open || self.led_open || self.odometer_open;
+        if self.page == Page::Car && self.selected.is_some() && !asking && ctx.input.take_key(Key::Escape) {
+            // Primero se cierra lo que está encima.
+            if self.naming.take().is_none() {
+                self.select(None);
+            }
+        }
+
+        stage::blueprint(ctx);
+        let screen = ctx.screen;
+        let left = rect(screen.min.x, screen.min.y, SIDEBAR, screen.height());
+        let work = Rect { min: vec2(left.max.x, screen.min.y), max: screen.max };
+        let with_bar = self.is_connected() && (self.page != Page::Technical || !self.is_idle());
+
+        // La barra va sobre el auto, o debajo del contenido en las otras páginas.
+        let mut bar_area = work;
+        let mut page = work.shrink(MARGIN);
+        page.min.y = page.min.y.max(screen.min.y + self.top + 10.0);
+        let checks = Rect { min: page.min, max: work.max - vec2(MARGIN, MARGIN) };
+        if with_bar {
+            page.max.y -= 72.0;
+        }
+        match self.page {
+            Page::Car => {
+                let right = Rect { min: vec2(work.max.x - INSPECTOR, work.min.y), max: work.max };
+                bar_area = Rect { min: work.min, max: vec2(right.min.x, work.max.y) };
+                stage::car(self, ctx, bar_area);
+                inspector::show(self, ctx, right);
+            }
+            Page::Live => live_page::show(self, ctx, page),
+            Page::Checks => checks_page::show(self, ctx, checks),
+            Page::Technical => technical::show(self, ctx, page),
+        }
+        sidebar::show(self, ctx, left);
+        // En las pruebas, los botones van junto a las instrucciones.
+        if with_bar && self.page != Page::Checks {
+            bar::show(self, ctx, bar_area);
+        }
+        clear_dialog::show(self, ctx);
+        lights_dialog::show(self, ctx);
+        odometer_dialog::show(self, ctx);
+        alert(ctx, Id::new("error"), &mut self.error_open, "Atención", &self.error, &["Entendido"]);
+    }
+}
+
+fn index_of(module: &Module) -> Option<usize> {
+    index_of_short(module.short)
+}
+
+fn index_of_short(short: &str) -> Option<usize> {
+    MODULES.iter().position(|m| m.short == short)
+}
+
+/// El mismo ángulo, pero por el camino corto desde donde está la cámara.
+fn nearest_turn(from: f32, to: f32) -> f32 {
+    from + (to - from + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI
+}
+
+/// La forma del último auto conectado, para dibujarlo mientras no hay conexión.
+fn load_doors(root: &Path) -> Doors {
+    let saved = std::fs::read_to_string(root.join("ajustes.txt")).unwrap_or_default();
+    if saved.contains("puertas=4") { Doors::Four } else { Doors::Two }
+}
+
+fn save_doors(root: &Path, doors: Doors) {
+    // Es solo el dibujo: si no se puede guardar, no vale la pena molestar.
+    let _ = std::fs::create_dir_all(root);
+    let _ = std::fs::write(root.join("ajustes.txt"), format!("puertas={}\n", if doors == Doors::Four { 4 } else { 2 }));
+}
+
+/// Abre una carpeta o archivo con el programa del sistema.
+fn open_path(path: &Path) -> std::io::Result<()> {
+    let program = if cfg!(target_os = "macos") {
+        "open"
+    } else if cfg!(target_os = "windows") {
+        "explorer"
+    } else {
+        "xdg-open"
+    };
+    std::process::Command::new(program).arg(path).spawn().map(drop)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::f32::consts::PI;
+
+    #[test]
+    fn the_drawing_takes_the_shape_of_the_connected_car() {
+        let root = std::env::temp_dir().join(format!("jeep-diag-forma-{}", std::process::id()));
+        let mut app = JeepApp::new(root.clone());
+        assert_eq!(app.doors, Doors::Two);
+        app.identify(Some("1C4BJWDG0CL000000".into()));
+        assert_eq!((app.doors, app.jeep.wheelbase), (Doors::Four, Doors::Four.wheelbase()));
+        // Al abrir la próxima vez parte con el último auto conectado.
+        assert_eq!(JeepApp::new(root.clone()).doors, Doors::Four);
+        // Un chasis que no se pudo leer o no se conoce no cambia nada.
+        app.identify(None);
+        app.identify(Some("S1MULAD0R00000000".into()));
+        assert_eq!(app.doors, Doors::Four);
+        app.identify(Some("1C4BJWA50CL000000".into()));
+        assert_eq!((app.doors, app.jeep.wheelbase), (Doors::Two, Doors::Two.wheelbase()));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn the_camera_takes_the_short_way() {
+        assert!((nearest_turn(3.0, -3.0) - (2.0 * PI - 3.0)).abs() < 1e-5);
+        assert!((nearest_turn(0.2, 0.5) - 0.5).abs() < 1e-5);
+        assert!((nearest_turn(4.0 * PI, 0.1) - (4.0 * PI + 0.1)).abs() < 1e-4);
+    }
+}

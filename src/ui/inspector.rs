@@ -1,0 +1,681 @@
+//! Columna derecha: conectar, el resumen del auto o todo lo de un computador.
+
+use rust_glass::prelude::*;
+
+use super::look::{self, BODY, HAIRLINE, ICE, INK, Press, SMALL, SOFT};
+use super::{Activity, Exploration, JeepApp, Link, Page, Status, faults};
+use crate::clear;
+use crate::explore;
+use crate::knowledge::Named;
+use crate::lights::Beam;
+use crate::live::CHANNELS;
+use crate::pids::{Group, number};
+use crate::software::{Program, Verdict};
+use crate::vehicle::{EngineSnapshot, MODULES, ModuleReport, Outcome, PCM, TCM, model_year};
+use crate::worker::{Command, Target};
+
+const PAD: f32 = 22.0;
+
+pub fn show(app: &mut JeepApp, ctx: &mut Context, area: Rect) {
+    region(ctx, "detalle", area, |ui| {
+        look::panel(ui, area);
+        ui.painter().fill(rect(area.min.x, area.min.y, 1.0, area.height()), 0.0, HAIRLINE);
+        let inside = Rect { min: area.min + vec2(PAD, look::headroom(app.top)), max: area.max - vec2(PAD, 0.0) };
+        ui.in_rect(("vista", app.is_connected(), app.selected), inside, |ui| {
+            ui.spacing = 6.0;
+            match app.selected {
+                Some(i) => module(app, ui, i),
+                None if !app.is_connected() => connect_form(app, ui),
+                None => overview(app, ui),
+            }
+        });
+    });
+}
+
+fn scroll<R: Default>(ui: &mut Ui, id: &'static str, f: impl FnOnce(&mut Ui) -> R) -> R {
+    ScrollArea::new().id(id).fade(0.0, 22.0).insets(0.0, 24.0).show(ui, |ui| {
+        ui.spacing = 6.0;
+        f(ui)
+    })
+}
+
+fn connect_form(app: &mut JeepApp, ui: &mut Ui) {
+    look::title(ui, "Conecta el auto");
+    ui.space(6.0);
+    let steps = [
+        "Enchufa el vLinker al conector que está bajo el volante, y el USB a este computador.",
+        "Pon la llave en ON. El motor puede estar apagado.",
+        "Elige el adaptador y conecta.",
+    ];
+    numbered(ui, &steps);
+    ui.space(10.0);
+    let connecting = matches!(app.link, Link::Connecting);
+    let width = ui.available_width();
+    if app.ports.is_empty() {
+        look::status_line(ui, Icon::Info, look::WARNING, "No veo ningún adaptador", BODY);
+        look::note(ui, "Cuando lo enchufes aparece aquí solo.");
+    } else {
+        let labels: Vec<&str> = app.ports.iter().map(|p| p.label.as_str()).collect();
+        ComboBox::new(&mut app.port, &labels).width(width).show(ui);
+        let label = if connecting { "Conectando…" } else { "Conectar" };
+        if Press::new(label).primary().width(width).enabled(!connecting).show(ui)
+            && let Some(port) = app.ports.get(app.port)
+        {
+            let target = Target::Port(port.name.clone());
+            app.connect(target);
+        }
+    }
+    look::section(ui, "¿Sin el auto a mano?");
+    look::note(ui, "El simulador muestra toda la app con un auto inventado que tiene la caja fallando.");
+    ui.space(4.0);
+    if Press::new("Abrir el simulador").width(width).enabled(!connecting).show(ui) {
+        app.connect(Target::Simulator);
+    }
+    look::section(ui, "Qué puede cambiar en el auto");
+    look::note(ui, "Dos cosas, y solo si tú lo pides: borrar códigos y la opción de focos LED. No mueve piezas ni carga programas.");
+}
+
+/// Pasos que van en orden.
+pub fn numbered(ui: &mut Ui, steps: &[&str]) {
+    let width = ui.available_width();
+    for (i, step) in steps.iter().enumerate() {
+        let layout = ui.layout_text(step, &TextStyle::new(BODY).wrap(width - 26.0));
+        let number = ui.layout_text(&(i + 1).to_string(), &TextStyle::new(BODY).weight(Weight::Semibold));
+        let r = ui.allocate(vec2(width, layout.size.y + 2.0));
+        let mut p = ui.painter();
+        p.text(r.min + vec2(2.0, 0.0), &number, ICE);
+        p.text(r.min + vec2(26.0, 0.0), &layout, INK);
+    }
+}
+
+fn overview(app: &mut JeepApp, ui: &mut Ui) {
+    let reading = matches!(app.activity, Activity::Reading { .. });
+    let read_modules = app.reports.iter().flatten().count();
+    let reports = || app.reports.iter().flatten().chain(&app.others);
+    let faulty = reports().filter(|r| !r.codes.is_empty()).count();
+    let total = app.total_faults();
+    let title = match (reading, read_modules, total) {
+        (true, ..) => "Leyendo el auto…".to_owned(),
+        (_, 0, _) => "Listo para leer".to_owned(),
+        (_, _, 0) => "Sin códigos leídos".to_owned(),
+        (_, _, 1) => "1 código".to_owned(),
+        (_, _, n) => format!("{n} códigos"),
+    };
+    look::title(ui, &title);
+    if read_modules == 0 && !reading {
+        look::note(ui, "«Leer todo» recorre los computadores del auto, cada sensor que el motor informe y sus revisiones internas. Toma cerca de un minuto y no cambia nada.");
+        return;
+    }
+    if faulty > 0 {
+        let computers = if faulty == 1 { "1 computador".to_owned() } else { format!("{faulty} computadores") };
+        let text = if reading { format!("Van {total} en {computers}.") } else { format!("En {computers}. Toca uno para ver todo lo suyo.") };
+        look::note(ui, &text);
+    }
+    let unread = app.reports.iter().flatten().filter(|r| r.outcome != Outcome::Read).count();
+    if unread > 0 && !reading {
+        let text = format!("{unread} computadores no se pudieron leer. De esos no se sabe si tienen fallas.");
+        look::status_line(ui, Icon::Info, look::WARNING, &text, BODY);
+    }
+    ui.space(6.0);
+
+    scroll(ui, "resumen", |ui| {
+        let mut chosen = None;
+        // Primero los computadores con algo fallando en este momento.
+        let mut order: Vec<usize> = (0..MODULES.len()).collect();
+        order.sort_by_key(|&i| app.reports[i].iter().flat_map(|r| &r.codes).map(|c| c.state().1).min());
+        for i in order {
+            let Some(report) = app.reports[i].as_ref().filter(|r| !r.codes.is_empty()) else { continue };
+            if faults::summary(ui, &MODULES[i], &report.codes) {
+                chosen = Some(i);
+            }
+        }
+        if let Some(i) = chosen {
+            app.select(Some(i));
+            app.tab = TAB_CODES;
+        }
+
+        for report in app.others.iter().filter(|r| !r.codes.is_empty()) {
+            look::section(ui, report.module.name);
+            faults::cards(ui, report.module, &report.codes);
+        }
+        if !reading {
+            other_computers(app, ui);
+        }
+
+        let gearbox = app.reports.iter().flatten().find(|r| r.module == TCM && r.outcome != Outcome::Silent);
+        if gearbox.is_some() || app.engine.is_some() {
+            look::section(ui, "Estado general");
+        }
+        if let Some(report) = gearbox {
+            let year = app.vin.as_deref().and_then(model_year);
+            let (text, color) = match Program::of(report).verdict(year) {
+                Verdict::Outdated(_) => ("hay uno más nuevo", look::WARNING),
+                Verdict::UpToDate(_) => ("parece al día", INK),
+                Verdict::Unknown(_) => ("sin confirmar", INK),
+            };
+            look::row_colored(ui, "Programa de la caja", text, color);
+        }
+        let Some(engine) = &app.engine else { return };
+        if let Some(on) = engine.warning_light {
+            let (text, color) = if on { ("encendido", look::WARNING) } else { ("apagado", INK) };
+            look::row_colored(ui, "Testigo del motor", text, color);
+        }
+        for value in engine.values.iter().filter(|v| v.group == Group::History) {
+            look::row(ui, value.name, &value.text());
+        }
+        let pending = engine.self_checks.iter().filter(|c| !c.complete).count();
+        if !engine.self_checks.is_empty() {
+            let text = match pending {
+                0 => "completas".to_owned(),
+                1 => "1 pendiente".to_owned(),
+                n => format!("{n} pendientes"),
+            };
+            look::row(ui, "Revisiones internas del motor", &text);
+        }
+        let failed = engine.test_results.iter().filter(|t| !t.passed()).count();
+        if !engine.test_results.is_empty() {
+            let (text, color) = match failed {
+                0 => ("todas dentro del límite".to_owned(), INK),
+                n => (format!("{n} fuera del límite"), look::CRITICAL),
+            };
+            look::row_colored(ui, "Mediciones internas", &text, color);
+        }
+    });
+}
+
+/// Los computadores que tenga el auto fuera de la lista de la app.
+fn other_computers(app: &mut JeepApp, ui: &mut Ui) {
+    look::section(ui, "Otros computadores");
+    for report in &app.others {
+        let id = report.identification.iter().find_map(|i| i.text.as_deref()).unwrap_or("sin identificar");
+        look::row(ui, &format!("{}: {}", report.module.name, report.summary()), id);
+    }
+    if app.others.is_empty() {
+        look::note(ui, "La app conoce 12. Puede preguntar en las demás direcciones por si este auto tiene más, o si alguno está en otra parte. Toma un par de minutos, con el auto detenido.");
+    }
+    ui.space(2.0);
+    if Press::new("Buscar otros").icon(Icon::Search).small().enabled(app.is_idle()).show(ui) {
+        app.discover();
+    }
+}
+
+pub const TAB_CODES: usize = 0;
+const TAB_DATA: usize = 1;
+
+fn module(app: &mut JeepApp, ui: &mut Ui, i: usize) {
+    let module = &MODULES[i];
+    let can_read = app.is_connected() && app.is_idle();
+    let top = ui.next_pos();
+    let width = ui.available_width();
+    if Press::new("Resumen").icon(Icon::ChevronLeft).small().show(ui) {
+        app.select(None);
+    }
+    let place = rect(top.x + width - 118.0, top.y, 118.0, 28.0);
+    let again = app.reports[i].is_some();
+    let label = if again { "Volver a leer" } else { "Leer este" };
+    if ui.in_rect("releer", place, |ui| Press::new(label).small().width(118.0).enabled(can_read).show(ui)) {
+        app.send(Command::ReadModule(module));
+    }
+    ui.space(8.0);
+    look::title(ui, &format!("{} ({})", module.name, module.short));
+    look::note(ui, module.what);
+    ui.space(6.0);
+    look::tabs(ui, "secciones", &mut app.tab, &["Códigos", "Datos", "Ficha"]);
+    ui.space(6.0);
+    match app.tab {
+        TAB_CODES => scroll(ui, "codigos", |ui| codes(app, ui, i)),
+        TAB_DATA => scroll(ui, "datos", |ui| data(app, ui, i)),
+        _ => {
+            if scroll(ui, "ficha", |ui| identity(app, ui, i)) {
+                app.backup_tcm();
+            }
+        }
+    }
+}
+
+fn codes(app: &mut JeepApp, ui: &mut Ui, i: usize) {
+    let Some(report) = &app.reports[i] else {
+        look::note(ui, "Este computador todavía no se ha leído.");
+        return;
+    };
+    let status = app.status(i);
+    let icon = match status {
+        Status::Clean => Icon::Check,
+        Status::Faults(_) => Icon::Warning,
+        _ => Icon::Info,
+    };
+    let summary = if report.codes.is_empty() { report.summary() } else { faults::tally(&report.codes) };
+    let color = faults::worst(&report.codes).unwrap_or(status.color());
+    look::status_line(ui, icon, color, &summary, BODY);
+    faults::cards(ui, report.module, &report.codes);
+    if report.never_failed > 0 {
+        ui.space(8.0);
+        let text = match report.never_failed {
+            1 => "Vigila 1 código más, que nunca ha fallado.".to_owned(),
+            n => format!("Vigila {n} códigos más, que nunca han fallado."),
+        };
+        look::note(ui, &text);
+    }
+
+    // El check engine puede quedar encendido aunque ya no haya códigos.
+    let light_on = MODULES[i] == *PCM && app.engine.as_ref().is_some_and(|e| e.warning_light == Some(true));
+    let something = report.outcome == Outcome::Read && (!report.codes.is_empty() || light_on);
+    if something && clear::is_allowed(&MODULES[i]) {
+        ui.space(12.0);
+        let label = if light_on { "Borrar y apagar check engine" } else { "Borrar códigos" };
+        let ready = app.is_connected() && app.is_idle();
+        if Press::new(label).width(ui.available_width()).enabled(ready).show(ui) {
+            app.ask_to_clear(i);
+        }
+    }
+}
+
+fn data(app: &mut JeepApp, ui: &mut Ui, i: usize) {
+    let short = MODULES[i].short;
+    if short == PCM.short {
+        match &app.engine {
+            Some(engine) => engine_data(ui, engine),
+            None => look::note(ui, "Aquí aparecen los sensores del motor después de leerlo."),
+        }
+    } else if short == TCM.short {
+        gearbox(app, ui);
+    } else if short == "TIPM" {
+        headlights(app, ui);
+    }
+    explorer(app, ui, i);
+}
+
+fn engine_data(ui: &mut Ui, engine: &EngineSnapshot) {
+    if let Some(frame) = &engine.freeze_frame {
+        look::text(ui, &format!("Cuando falló {}", frame.code), BODY, Weight::Semibold, INK);
+        look::small(ui, "Foto que el motor guarda en el instante en que registra la falla.");
+        for value in &frame.values {
+            look::row(ui, value.name, &value.text());
+        }
+    }
+    let failed = engine.test_results.iter().filter(|t| !t.passed()).count();
+    if !engine.test_results.is_empty() {
+        look::section(ui, "Mediciones internas");
+        look::small(ui, "El motor se mide solo y compara con el límite del fabricante.");
+        for t in &engine.test_results {
+            let text = if t.passed() { "dentro del límite" } else { "fuera del límite" };
+            look::row_colored(ui, &t.name(), text, if t.passed() { look::GOOD } else { look::CRITICAL });
+        }
+        if failed > 0 {
+            look::small(ui, "Los números de cada una están en el informe.");
+        }
+    }
+    if !engine.self_checks.is_empty() {
+        look::section(ui, "Revisiones internas");
+        look::small(ui, "Pendiente quiere decir que aún no la hace desde el último borrado.");
+        for check in &engine.self_checks {
+            let (text, color) = if check.complete { ("completa", look::GOOD) } else { ("pendiente", look::WARNING) };
+            look::row_colored(ui, check.name, text, color);
+        }
+    }
+    for group in Group::ALL {
+        let mut values = engine.values.iter().filter(|v| v.group == group).peekable();
+        if values.peek().is_some() {
+            look::section(ui, group.name());
+        }
+        for value in values {
+            look::row(ui, value.name, &value.text());
+        }
+    }
+    if !engine.untranslated.is_empty() {
+        look::section(ui, "Sin traducir");
+        for (id, bytes) in &engine.untranslated {
+            look::row(ui, &format!("Sensor {id:02X}"), bytes);
+        }
+    }
+}
+
+/// La opción de focos LED de la central.
+fn headlights(app: &mut JeepApp, ui: &mut Ui) {
+    look::text(ui, "Focos LED", BODY, Weight::Semibold, INK);
+    look::note(ui, "Le dice a la central que los focos no son halógenos. Sirve para el parpadeo y puede quitar el aviso de ampolleta quemada.");
+    let ready = app.is_connected() && app.is_idle();
+    match app.lights.clone() {
+        None => {}
+        Some((None, _)) => {
+            look::status_line(ui, Icon::Info, look::WARNING, "Esta central no entregó la configuración conocida. No se puede cambiar.", BODY);
+        }
+        Some((Some(lights), changes)) => {
+            for beam in Beam::ALL {
+                let on = lights.led(beam);
+                let name = if beam == Beam::Low { "Luces bajas" } else { "Luces altas" };
+                look::row(ui, name, if on { "LED" } else { "halógeno" });
+                let label = format!("{} para {}", if on { "Volver a halógeno" } else { "Activar LED" }, beam.name());
+                if Press::new(&label).width(ui.available_width()).enabled(ready).show(ui) {
+                    app.ask_led(beam, !on);
+                }
+                ui.space(4.0);
+            }
+            for change in &changes {
+                look::small(ui, change);
+            }
+            if !changes.is_empty() {
+                look::small(ui, "Cambios desde la primera vez que la app leyó este auto.");
+            }
+        }
+    }
+    let label = if app.lights.is_some() { "Leer otra vez" } else { "Leer configuración" };
+    if Press::new(label).icon(Icon::Search).small().enabled(ready).show(ui) {
+        app.configure_lights(None);
+    }
+}
+
+/// Datos de la caja durante una grabación, con su advertencia siempre a la vista.
+fn gearbox(app: &mut JeepApp, ui: &mut Ui) {
+    look::text(ui, "Caja en vivo", BODY, Weight::Semibold, INK);
+    if app.samples.is_empty() {
+        look::note(ui, "Marcha, temperatura del aceite y solenoides se ven mientras se graba.");
+        let ready = app.is_connected() && app.is_idle();
+        if Press::new("Grabar en vivo").icon(Icon::Flash).small().enabled(ready).show(ui) {
+            app.page = Page::Live;
+            app.start_live();
+            ui.ctx.request_relayout();
+        }
+        return;
+    }
+    gearbox_values(app, ui);
+}
+
+pub fn gearbox_values(app: &JeepApp, ui: &mut Ui) {
+    let Some(sample) = app.samples.back() else { return };
+    let values: Vec<_> =
+        CHANNELS.iter().enumerate().filter(|(_, c)| !c.confirmed).filter_map(|(i, c)| Some((c, sample.get(i)?))).collect();
+    if values.is_empty() {
+        look::note(ui, "La caja no entrega estos datos de la forma en que se los pide la app.");
+        return;
+    }
+    look::status_line(
+        ui,
+        Icon::Info,
+        look::WARNING,
+        "Sin confirmar en este auto: el orden de estos datos viene de la caja Mercedes original.",
+        SMALL,
+    );
+    for (channel, value) in values {
+        let (text, color) = match (channel.column, value > 0.0) {
+            ("tcm_emergencia", true) => ("activado".to_owned(), look::CRITICAL),
+            ("tcm_emergencia", false) => ("no".to_owned(), INK),
+            _ => (format!("{} {}", number(value), channel.unit).trim_end().to_owned(), INK),
+        };
+        look::row_colored(ui, channel.label, &text, color);
+    }
+}
+
+/// Los datos en bruto a los que la persona ya les puso nombre.
+fn named_data(app: &JeepApp, ui: &mut Ui, i: usize) {
+    let mut names = app.known.names_of(MODULES[i].short).peekable();
+    if names.peek().is_none() {
+        return;
+    }
+    look::section(ui, "Con nombre tuyo");
+    for named in names {
+        let value = app.named_value(i, named).map_or("–".into(), |v| format!("{} {}", number(v), named.unit));
+        look::row(ui, &named.name, value.trim_end());
+    }
+    look::small(ui, "También se guardan al grabar en vivo.");
+}
+
+fn explorer(app: &mut JeepApp, ui: &mut Ui, i: usize) {
+    let module = &MODULES[i];
+    named_data(app, ui, i);
+    look::section(ui, "Explorar datos en bruto");
+    if !explore::is_allowed(module) {
+        look::note(ui, "Los airbags no se exploran, por prudencia. La app solo lee sus códigos.");
+        return;
+    }
+    let known = app.known.questions.get(module.short).map_or(0, Vec::len);
+    if app.exploring == Some(i) {
+        match app.activity {
+            Activity::Exploring { done, total, found } if done > 0 => {
+                look::note(ui, &format!("Pregunta {done} de {total}. Datos encontrados: {found}."));
+            }
+            Activity::Watching => {
+                look::status_line(ui, Icon::Eye, ICE, "Mirando qué cambia. Mueve algo en el auto.", BODY);
+            }
+            _ => look::note(ui, "Empezando…"),
+        }
+    } else {
+        if known > 0 {
+            let text = if known == 1 { "1 dato".to_owned() } else { format!("{known} datos") };
+            look::note(ui, &format!("La app ya sabe que este computador entrega {text}. No hace falta buscarlos de nuevo."));
+        } else {
+            look::note(ui, "El fabricante no publica qué significa cada dato de este computador. La app busca cuáles entrega y muestra cuál cambia cuando mueves la palanca, pisas el freno o abres una puerta.");
+            look::note(ui, "Son más de 500 preguntas de lectura, con el auto detenido. Se hace una sola vez: la app recuerda el resultado.");
+        }
+        let ready = app.is_connected() && app.is_idle();
+        ui.space(2.0);
+        if known > 0 && Press::new("Ver sus datos").icon(Icon::Eye).small().enabled(ready).show(ui) {
+            app.explore(i, false);
+        }
+        let label = if known > 0 { "Buscar otra vez" } else { "Buscar datos" };
+        if Press::new(label).icon(Icon::Search).small().enabled(ready).show(ui) {
+            app.explore(i, true);
+        }
+    }
+    let can_name = app.is_connected() && matches!(app.activity, Activity::Idle | Activity::Watching);
+    if can_name && app.naming.as_ref().is_some_and(|n| n.module == i) {
+        naming_form(app, ui);
+    }
+    let Some(exploration) = &app.explorations[i] else { return };
+    let named = |question: &[u8], k: usize| {
+        let covers = |n: &Named| n.question == question && (n.offset..n.offset + n.length).contains(&k);
+        app.known.names_of(module.short).any(covers)
+    };
+    if let Some((finding, offset)) = findings(ui, exploration, &named, can_name) {
+        let question = exploration.findings[finding].question.clone();
+        app.name_byte(i, question, offset);
+        ui.ctx.request_relayout();
+    }
+}
+
+/// Convierte un byte en un dato con nombre, unidad y escala.
+fn naming_form(app: &mut JeepApp, ui: &mut Ui) {
+    let Some(mut naming) = app.naming.take() else { return };
+    let mut open = true;
+    look::section(ui, &format!("Dato {}, byte {}", crate::request::hex(&naming.question), naming.offset + 1));
+    let width = ui.available_width();
+    ui.add(TextEdit::new(&mut naming.name).hint("Nombre, por ejemplo Freno").width(width));
+    look::tabs(ui, "largo", &mut naming.length, &["1 byte", "2", "3", "4 bytes"]);
+    let half = (width - 10.0) / 2.0;
+    let line = ui.allocate(vec2(width, 54.0));
+    let field = |ui: &mut Ui, id: &'static str, left: f32, label: &str, text: &mut String| {
+        ui.in_rect(id, rect(line.min.x + left, line.min.y, half, 54.0), |ui| {
+            ui.spacing = 3.0;
+            look::small(ui, label);
+            ui.add(TextEdit::new(text).width(half));
+        });
+    };
+    field(ui, "multiplicar", 0.0, "Multiplicar por", &mut naming.factor);
+    field(ui, "sumar", half + 10.0, "Sumar", &mut naming.add);
+    ui.add(TextEdit::new(&mut naming.unit).hint("Unidad (opcional)").width(width));
+
+    let named = naming.named();
+    match &named {
+        Some(named) => {
+            let value = app.named_value(naming.module, named);
+            let text = value.map_or("ese byte no existe en la respuesta".into(), |v| format!("{} {}", number(v), named.unit));
+            look::row(ui, "Así se verá ahora", text.trim_end());
+        }
+        None => look::status_line(ui, Icon::Warning, look::WARNING, "Multiplicar y sumar tienen que ser números.", BODY),
+    }
+    let ready = named.as_ref().is_some_and(|n| !n.name.is_empty());
+    let exists = named.as_ref().is_some_and(|n| app.known.names.iter().any(|k| k.same_place(n)));
+    let buttons = ui.allocate(vec2(width, 28.0));
+    let third = |i: f32| rect(buttons.min.x + i * (width + 8.0) / 3.0, buttons.min.y, (width - 16.0) / 3.0, 28.0);
+    let button = |ui: &mut Ui, i: f32, press: Press| {
+        let place = third(i);
+        ui.in_rect(("boton", i as i32), place, |ui| press.small().width(place.width()).show(ui))
+    };
+    if button(ui, 0.0, Press::new("Guardar").primary().enabled(ready))
+        && let Some(named) = named.clone()
+    {
+        app.send(Command::Name(named));
+        open = false;
+    }
+    if button(ui, 1.0, Press::new("Cancelar")) {
+        open = false;
+    }
+    if exists
+        && button(ui, 2.0, Press::new("Quitar nombre"))
+        && let Some(named) = named
+    {
+        app.send(Command::Forget(named));
+        open = false;
+    }
+    ui.space(8.0);
+    if open {
+        app.naming = Some(naming);
+    } else {
+        ui.ctx.request_relayout();
+    }
+}
+
+/// Los datos en bruto. Contesta qué byte se apretó: `(dato, posición)`.
+fn findings(
+    ui: &mut Ui,
+    exploration: &Exploration,
+    is_named: &dyn Fn(&[u8], usize) -> bool,
+    can_name: bool,
+) -> Option<(usize, usize)> {
+    let mut pressed = None;
+    ui.space(6.0);
+    if exploration.findings.is_empty() {
+        look::note(ui, "No entregó ningún dato con las preguntas de lectura que hace la app.");
+        return None;
+    }
+    const LABEL: f32 = 74.0;
+    const FADE: f64 = 1.6;
+    let style = TextStyle::new(12.5).mono();
+    let cell = ui.layout_text("00", &style).size.x + 7.0;
+    let width = ui.available_width();
+    let per_line = (((width - LABEL) / cell) as usize).max(1);
+    // Primero los que se han movido: son los que importan.
+    let mut order: Vec<usize> = (0..exploration.findings.len()).collect();
+    order.sort_by_key(|i| exploration.changes[*i] == 0);
+    let gap = std::mem::replace(&mut ui.spacing, 0.0);
+    for i in order {
+        let finding = &exploration.findings[i];
+        let lines = finding.data.len().div_ceil(per_line).max(1);
+        let r = ui.allocate(vec2(width, lines as f32 * 18.0 + 9.0));
+        let moved = exploration.changes[i] > 0;
+        let label = ui.layout_text(&finding.label(), &style);
+        ui.painter().text(r.min + vec2(0.0, 4.0), &label, if moved { INK } else { SOFT });
+        for (k, byte) in finding.data.iter().enumerate() {
+            let at = r.min + vec2(LABEL + (k % per_line) as f32 * cell, 4.0 + (k / per_line) as f32 * 18.0);
+            let age = exploration.changed_at[i].get(k).map_or(f64::MAX, |t| ui.ctx.time - t);
+            let fresh = (1.0 - age / FADE).clamp(0.0, 1.0) as f32;
+            if fresh > 0.0 {
+                ui.ctx.request_repaint();
+            }
+            let ever = age < 1e9;
+            let layout = ui.layout_text(&format!("{byte:02X}"), &style);
+            let color = if ever { look::WARNING } else if moved { INK } else { SOFT };
+            let mark = rect(at.x - 3.0, at.y - 1.0, layout.size.x + 6.0, 17.0);
+            let id = ui.make_id(("byte", i, k));
+            let hovered = can_name && {
+                let response = ui.interact(id, mark, Sense::Click);
+                if response.clicked {
+                    pressed = Some((i, k));
+                }
+                response.hovered
+            };
+            if hovered {
+                ui.ctx.cursor = rust_glass::context::Cursor::Pointer;
+            }
+            let mut p = ui.painter();
+            if hovered {
+                p.fill(mark, 4.0, look::SELECTED);
+            }
+            if is_named(&finding.question, k) {
+                p.fill(rect(at.x, at.y + 15.0, layout.size.x, 1.5), 0.0, ICE);
+            }
+            p.fill(mark, 4.0, look::WARNING.alpha(0.28 * fresh));
+            p.text(at, &layout, color);
+        }
+        ui.painter().fill(rect(r.min.x, r.max.y - 1.0, width, 1.0), 0.0, HAIRLINE.fade(0.6));
+    }
+    ui.spacing = gap;
+    look::small(ui, "En ámbar, los bytes que han cambiado. Toca uno para ponerle nombre; los que ya tienen van subrayados.");
+    pressed
+}
+
+/// Qué programa trae la caja, si hay uno más nuevo, cómo se carga, y cómo guardar una copia.
+/// Devuelve `true` si se pidió guardar la copia.
+fn gearbox_program(ui: &mut Ui, report: &ModuleReport, year: Option<u16>, can_backup: bool) -> bool {
+    let program = Program::of(report);
+    let verdict = program.verdict(year);
+    let (icon, color) = match verdict {
+        Verdict::Outdated(_) => (Icon::Warning, look::WARNING),
+        Verdict::UpToDate(_) => (Icon::Check, look::GOOD),
+        Verdict::Unknown(_) => (Icon::Info, ICE),
+    };
+    look::status_line(ui, icon, color, verdict.title(), look::HEAD);
+    ui.space(2.0);
+    look::note(ui, &verdict.text(year));
+    ui.space(6.0);
+    for (label, value) in program.rows() {
+        look::row(ui, label, &value);
+    }
+    if matches!(verdict, Verdict::Outdated(_) | Verdict::Unknown(Some(_))) {
+        look::section(ui, "Cómo se actualiza");
+        numbered(ui, &[
+            "Antes, revisa el nivel y el estado del aceite de la caja.",
+            "Un taller con wiTECH, el equipo de Chrysler, compara el número y carga el nuevo. Con un cargador puesto en la batería.",
+            "Borra los códigos y mira si vuelven.",
+        ]);
+        look::small(ui, "Esta app lee el programa, pero no lo carga.");
+    }
+    look::section(ui, "Copia de seguridad");
+    look::note(ui, "Guarda una copia del programa que trae la caja ahora. Si algún día se carga otro, con esta copia se puede volver atrás. Solo lee: no cambia nada.");
+    ui.space(6.0);
+    let backup = Press::new("Guardar una copia del programa").icon(Icon::Download).enabled(can_backup).show(ui);
+    if !can_backup {
+        look::small(ui, "Conecta el auto y espera a que no esté haciendo otra cosa.");
+    }
+    backup
+}
+
+fn identity(app: &JeepApp, ui: &mut Ui, i: usize) -> bool {
+    let module = &MODULES[i];
+    let mut backup = false;
+    if let Some(report) = &app.reports[i] {
+        if module == TCM && report.outcome != Outcome::Silent {
+            let can_backup = app.is_connected() && app.is_idle();
+            backup = gearbox_program(ui, report, app.vin.as_deref().and_then(model_year), can_backup);
+            look::section(ui, "Todo lo que entregó");
+        }
+        if report.identification.is_empty() {
+            look::note(ui, "Este computador no entregó sus números de parte.");
+        }
+        for id in &report.identification {
+            look::small(ui, id.label);
+            ui.styled_text(&id.short(), TextStyle::new(BODY).weight(Weight::Medium).mono(), INK);
+            ui.space(4.0);
+        }
+    } else {
+        look::note(ui, "Los números de parte y de programa aparecen después de leerlo.");
+    }
+    look::section(ui, "Comunicación");
+    look::row(ui, "Sigla", module.short);
+    let (address, basis) = match &app.reports[i] {
+        Some(report) => (report.address, report.basis()),
+        None => (module.address, module.basis),
+    };
+    look::row(ui, "Se le pregunta en", &format!("{:03X}", address.tx));
+    look::row(ui, "Contesta en", &format!("{:03X}", address.rx));
+    look::small(ui, &format!("Dirección: {basis}"));
+    if let Some(report) = &app.reports[i]
+        && !report.details.is_empty()
+    {
+        look::section(ui, "Cómo contestó");
+        for detail in &report.details {
+            look::small(ui, detail);
+        }
+    }
+    backup
+}
