@@ -49,7 +49,7 @@ pub struct Knowledge {
     /// Computadores encontrados fuera de la lista de la app, por su dirección.
     pub others: Vec<u16>,
     /// Cómo estaba configurada la central la primera vez que se leyó. No se pisa nunca.
-    pub config: crate::lights::Config,
+    pub config: crate::settings::Config,
     /// Líneas que esta versión no entiende. Se conservan al guardar.
     rest: Vec<String>,
 }

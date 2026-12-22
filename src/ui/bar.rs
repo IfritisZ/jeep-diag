@@ -19,7 +19,7 @@ pub fn show(app: &mut JeepApp, ctx: &mut Context, area: Rect) {
         Activity::StartingLive => ("preparando", 280.0),
         Activity::Clearing { .. } => ("borrando", 340.0),
         Activity::BackingUp { .. } => ("copiando", 360.0),
-        Activity::Lights => ("luces", 340.0),
+        Activity::Configuring => ("opciones", 340.0),
         Activity::Live => ("en vivo", 496.0),
         Activity::Exploring { .. } => ("explorando", 408.0),
         Activity::Discovering { .. } => ("buscando", 408.0),
@@ -59,9 +59,9 @@ pub fn show(app: &mut JeepApp, ctx: &mut Context, area: Rect) {
                     line(ui, &format!("Copiando el programa de la caja… {} KB", bytes / 1024), 232.0);
                     stop(app, ui);
                 }
-                Activity::Lights => {
+                Activity::Configuring => {
                     ui.spinner();
-                    line(ui, "Configuración de las luces…", 280.0);
+                    line(ui, "Opciones del auto…", 280.0);
                 }
                 Activity::Live => live_controls(app, ui),
                 Activity::Exploring { done, total, .. } => {

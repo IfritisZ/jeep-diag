@@ -64,6 +64,7 @@ pub struct Simulator {
     unlocked: bool,
     /// La configuración de las luces de la central, y si tiene abierta la sesión para cambiarla.
     pub lights: [u8; 14],
+    pub equipment: [u8; 14],
     pub lights_locked: bool,
     configuring: bool,
     incoming: Vec<u8>,
@@ -112,6 +113,7 @@ impl Simulator {
             unlocked: false,
             // La de un JK 2012 real.
             lights: [0x10, 0xBE, 2, 2, 2, 2, 0, 0, 3, 0, 0, 0, 0, 0],
+            equipment: [0x3E, 0x02, 0x05, 0, 2, 2, 3, 1, 3, 0x90, 0x80, 0x1E, 0x92, 0],
             lights_locked: false,
             configuring: false,
             incoming: Vec::new(),
@@ -313,6 +315,8 @@ impl Simulator {
                     _ => refuse(0x11),
                 },
             ),
+            // Se identifica, pero no contesta nada sobre códigos, como el real.
+            0x622 if request == [0x1A, 0x87] => one(0x484, [&[0x5A, 0x87][..], b"SIMULADOR3"].concat()),
             // Contesta, pero no deja leer sus códigos.
             0x6E0 => one(0x51C, refuse(0x33)),
             // Tiene quemada la luz baja izquierda (B162C): aunque se borre, vuelve al tiro.
@@ -325,11 +329,17 @@ impl Simulator {
                         vec![vec![0x50, *session]]
                     }
                     [0x21, 0x03] => vec![[&[0x61, 0x03][..], &self.lights].concat()],
-                    [0x3B, 0x03, ..] if !self.configuring => vec![refuse(0x80)],
-                    [0x3B, 0x03, ..] if self.lights_locked => vec![refuse(0x33)],
+                    // Sin sensores de presión, como un JK 2012 real.
+                    [0x21, 0x0B] => vec![[&[0x61, 0x0B][..], &self.equipment].concat()],
+                    [0x3B, ..] if !self.configuring => vec![refuse(0x80)],
+                    [0x3B, ..] if self.lights_locked => vec![refuse(0x33)],
                     [0x3B, 0x03, data @ ..] if data.len() == 14 => {
                         self.lights.copy_from_slice(data);
                         vec![refuse(0x78), vec![0x7B, 0x03]]
+                    }
+                    [0x3B, 0x0B, data @ ..] if data.len() == 14 => {
+                        self.equipment.copy_from_slice(data);
+                        vec![vec![0x7B, 0x0B]]
                     }
                     [0x18, 0x02, ..] => vec![refuse(0x12)],
                     [0x18, ..] => vec![refuse(0x78), vec![0x58, 1, 0x96, 0x2C, 0x60]],

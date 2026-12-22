@@ -7,9 +7,9 @@ use super::{Activity, Exploration, JeepApp, Link, Page, Status, faults};
 use crate::clear;
 use crate::explore;
 use crate::knowledge::Named;
-use crate::lights::Beam;
 use crate::live::CHANNELS;
 use crate::pids::{Group, number};
+use crate::settings::{Drivetrain, SETTINGS};
 use crate::software::{Program, Verdict};
 use crate::vehicle::{EngineSnapshot, MODULES, ModuleReport, Outcome, PCM, TCM, model_year};
 use crate::worker::{Command, Target};
@@ -72,7 +72,7 @@ fn connect_form(app: &mut JeepApp, ui: &mut Ui) {
         app.connect(Target::Simulator);
     }
     look::section(ui, "Qué puede cambiar en el auto");
-    look::note(ui, "Dos cosas, y solo si tú lo pides: borrar códigos y la opción de focos LED. No mueve piezas ni carga programas.");
+    look::note(ui, "Dos cosas, y solo si tú lo pides: borrar códigos y cambiar opciones de la central, como los focos LED. No mueve piezas ni carga programas.");
 }
 
 /// Pasos que van en orden.
@@ -111,7 +111,7 @@ fn overview(app: &mut JeepApp, ui: &mut Ui) {
         let text = if reading { format!("Van {total} en {computers}.") } else { format!("En {computers}. Toca uno para ver todo lo suyo.") };
         look::note(ui, &text);
     }
-    let unread = app.reports.iter().flatten().filter(|r| r.outcome != Outcome::Read).count();
+    let unread = app.reports.iter().flatten().filter(|r| matches!(r.outcome, Outcome::Silent | Outcome::AnswersButNoCodes)).count();
     if unread > 0 && !reading {
         let text = format!("{unread} computadores no se pudieron leer. De esos no se sabe si tienen fallas.");
         look::status_line(ui, Icon::Info, look::WARNING, &text, BODY);
@@ -280,7 +280,7 @@ fn data(app: &mut JeepApp, ui: &mut Ui, i: usize) {
     } else if short == TCM.short {
         gearbox(app, ui);
     } else if short == "TIPM" {
-        headlights(app, ui);
+        options(app, ui);
     }
     explorer(app, ui, i);
 }
@@ -330,38 +330,46 @@ fn engine_data(ui: &mut Ui, engine: &EngineSnapshot) {
     }
 }
 
-/// La opción de focos LED de la central.
-fn headlights(app: &mut JeepApp, ui: &mut Ui) {
-    look::text(ui, "Focos LED", BODY, Weight::Semibold, INK);
-    look::note(ui, "Le dice a la central que los focos no son halógenos. Sirve para el parpadeo y puede quitar el aviso de ampolleta quemada.");
+/// Las opciones del auto que guarda la central.
+fn options(app: &mut JeepApp, ui: &mut Ui) {
+    look::text(ui, "Opciones del auto", BODY, Weight::Semibold, INK);
+    look::note(ui, "En el JK, la central guarda las opciones de casi todo el auto. Cada una se cambia y se deshace con su botón.");
     let ready = app.is_connected() && app.is_idle();
-    match app.lights.clone() {
-        None => {}
-        Some((None, _)) => {
+    if let Some((config, changes)) = &app.config {
+        let mut chosen = None;
+        for (i, setting) in SETTINGS.iter().enumerate() {
+            let Some(on) = setting.is_on(config) else { continue };
+            look::row(ui, setting.name, setting.state(on));
+            let label = format!("Cambiar a «{}»", setting.state(!on));
+            if Press::new(&label).small().enabled(ready).show(ui) {
+                chosen = Some((i, !on));
+            }
+            ui.space(6.0);
+        }
+        if SETTINGS.iter().all(|s| s.is_on(config).is_none()) {
             look::status_line(ui, Icon::Info, look::WARNING, "Esta central no entregó la configuración conocida. No se puede cambiar.", BODY);
         }
-        Some((Some(lights), changes)) => {
-            for beam in Beam::ALL {
-                let on = lights.led(beam);
-                let name = if beam == Beam::Low { "Luces bajas" } else { "Luces altas" };
-                look::row(ui, name, if on { "LED" } else { "halógeno" });
-                let label = format!("{} para {}", if on { "Volver a halógeno" } else { "Activar LED" }, beam.name());
-                if Press::new(&label).width(ui.available_width()).enabled(ready).show(ui) {
-                    app.ask_led(beam, !on);
-                }
-                ui.space(4.0);
-            }
-            for change in &changes {
+        if let Some(d) = Drivetrain::from_config(config) {
+            look::section(ui, "Ruedas y diferencial");
+            let thousandths = |v: u16| number(f64::from(v) / 1000.0);
+            look::row(ui, "Contorno de la rueda", &format!("{} mm", d.tire));
+            look::row(ui, "Diferencial", &thousandths(d.axle));
+            look::row(ui, "Tracción baja", &thousandths(d.low_range));
+            look::small(ui, "Lo que el auto cree tener; con eso calcula la velocidad. Por ahora solo se muestra: la caja guarda otra copia.");
+        }
+        if !changes.is_empty() {
+            look::section(ui, "Cambiado desde la primera lectura");
+            for change in changes {
                 look::small(ui, change);
             }
-            if !changes.is_empty() {
-                look::small(ui, "Cambios desde la primera vez que la app leyó este auto.");
-            }
+        }
+        if let Some((i, on)) = chosen {
+            app.ask_setting(i, on);
         }
     }
-    let label = if app.lights.is_some() { "Leer otra vez" } else { "Leer configuración" };
+    let label = if app.config.is_some() { "Leer otra vez" } else { "Leer opciones" };
     if Press::new(label).icon(Icon::Search).small().enabled(ready).show(ui) {
-        app.configure_lights(None);
+        app.configure(None);
     }
 }
 

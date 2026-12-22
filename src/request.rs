@@ -1,6 +1,6 @@
 //! Lo que se le puede mandar al auto: peticiones de lectura y tres órdenes fijas para borrar
 //! códigos. Aparte, con su propia lista cerrada, están la copia del programa de la caja
-//! ([`crate::backup`]) y la opción de focos LED ([`crate::lights`]), la única que configura.
+//! ([`crate::backup`]) y las opciones del auto ([`crate::settings`]), lo único que configura.
 
 use std::fmt;
 

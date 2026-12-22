@@ -9,10 +9,10 @@ use jeep_diag::software::{Program, Verdict};
 use jeep_diag::elm::{Adapter, RequestError};
 use jeep_diag::explore::{self, Answer};
 use jeep_diag::knowledge::Named;
-use jeep_diag::lights::Beam;
 use jeep_diag::odometer;
 use jeep_diag::live::{GEAR, LIMP, Poller, RATIO, RPM, SPEED};
 use jeep_diag::request::is_read_service;
+use jeep_diag::settings::{self, SETTINGS};
 use jeep_diag::sim::{GearboxSpeaks, ODOMETER, Simulator, VIN};
 use jeep_diag::vehicle::{self, MODULES, Outcome, PCM, TCM};
 use jeep_diag::worker::{self, Command, Event, Target};
@@ -555,13 +555,13 @@ fn the_led_option_changes_one_bit_and_can_be_undone() {
     commands.send(Command::Connect(Target::Simulator)).unwrap();
 
     let run = |change| {
-        commands.send(Command::Lights { change }).unwrap();
+        commands.send(Command::Configure { change }).unwrap();
         let (mut state, mut sent) = (None, Vec::new());
         loop {
             match next() {
                 Event::Traffic { sent: true, text } => sent.push(text),
-                Event::Lights { lights, changes } => state = Some((lights.map(|l| Beam::ALL.map(|b| l.led(b))), changes)),
-                Event::LightsFinished { result } => return (state.unwrap(), result, sent),
+                Event::Config { config, changes } => state = Some(([0, 1].map(|i: usize| SETTINGS[i].is_on(&config).unwrap()), changes)),
+                Event::ConfigFinished { result } => return (state.unwrap(), result, sent),
                 Event::Error(why) => panic!("no debió fallar: {why}"),
                 _ => {}
             }
@@ -570,27 +570,27 @@ fn the_led_option_changes_one_bit_and_can_be_undone() {
     let writes = |sent: &[String]| sent.iter().filter(|t| t.starts_with("STPX")).cloned().collect::<Vec<_>>();
 
     let (state, result, sent) = run(None);
-    assert_eq!((state, result), ((Some([false, false]), vec![]), None));
+    assert_eq!((state, result), (([false, false], vec![]), None));
     assert!(!sent.iter().any(|t| t.starts_with("STPX") || t.starts_with("10")), "leer no abre sesión ni escribe");
 
-    let (state, result, sent) = run(Some((Beam::Low, true)));
-    assert_eq!(state, (Some([true, false]), vec!["Bloque 03, dato 1: 10 → 12".to_owned()]));
+    let (state, result, sent) = run(Some((&SETTINGS[0], true)));
+    assert_eq!(state, ([true, false], vec!["Bloque 03, dato 1: 10 → 12".to_owned()]));
     assert!(result.unwrap().0);
     assert_eq!(writes(&sent), ["STPXD:3B0312BE0202020200000300000000 00".replace(' ', "")]);
     assert!(sent.contains(&"1081".to_owned()), "debe cerrar la sesión");
 
-    let (_, result, sent) = run(Some((Beam::Low, true)));
-    assert!(result.unwrap().1.contains("ya estaba") && writes(&sent).is_empty());
+    let (_, result, sent) = run(Some((&SETTINGS[0], true)));
+    assert!(result.unwrap().1.contains("Ya estaba") && writes(&sent).is_empty());
 
     // Las altas se suman a las bajas, y se sacan sin tocarlas.
-    let (state, _, sent) = run(Some((Beam::High, true)));
-    assert_eq!(state.0, Some([true, true]));
+    let (state, _, sent) = run(Some((&SETTINGS[1], true)));
+    assert_eq!(state.0, [true, true]);
     assert_eq!(writes(&sent), ["STPXD:3B0316BE020202020000030000000000"]);
-    let (state, ..) = run(Some((Beam::High, false)));
-    assert_eq!(state.0, Some([true, false]));
+    let (state, ..) = run(Some((&SETTINGS[1], false)));
+    assert_eq!(state.0, [true, false]);
 
-    let (state, result, sent) = run(Some((Beam::Low, false)));
-    assert_eq!(state, (Some([false, false]), vec![]));
+    let (state, result, sent) = run(Some((&SETTINGS[0], false)));
+    assert_eq!(state, ([false, false], vec![]));
     assert!(result.unwrap().0);
     assert_eq!(writes(&sent), ["STPXD:3B0310BE020202020000030000000000"]);
 
@@ -602,16 +602,51 @@ fn the_led_option_changes_one_bit_and_can_be_undone() {
 
 #[test]
 fn a_refused_led_change_leaves_everything_as_it_was() {
-    use jeep_diag::lights::{Change, set_led};
+    use jeep_diag::settings::{Change, change};
+    let saved = |adapter: &mut Adapter| settings::read_config(adapter).unwrap();
     let mut simulator = Simulator::frozen_at(0.0);
     simulator.lights_locked = true;
     let (mut adapter, _) = connect(simulator);
-    let change = set_led(&mut adapter, Beam::High, true, |_| Ok(())).unwrap();
-    assert!(matches!(&change, Change::Unchanged(why) if why.contains("clave")), "{change:?}");
+    for setting in &SETTINGS {
+        let first = saved(&mut adapter);
+        let result = change(&mut adapter, setting, !setting.is_on(&first).unwrap(), &first).unwrap();
+        assert!(matches!(&result, Change::Unchanged(why) if why.contains("clave")), "{result:?}");
+        assert_eq!(saved(&mut adapter), first);
+    }
 
     // Sin respaldo no se escribe.
     let (mut adapter, requests) = connect(Simulator::frozen_at(0.0));
-    let change = set_led(&mut adapter, Beam::High, true, |_| Err("disco lleno".into())).unwrap();
-    assert!(matches!(change, Change::Unchanged(_)));
+    let result = change(&mut adapter, &SETTINGS[1], true, &Default::default()).unwrap();
+    assert!(matches!(result, Change::Unchanged(_)));
     assert!(requests.lock().unwrap().iter().all(|r| is_read_service(r[0])));
+}
+
+#[test]
+fn every_setting_goes_and_comes_back() {
+    use jeep_diag::settings::{Change, change};
+    let (mut adapter, _) = connect(Simulator::frozen_at(0.0));
+    let first = settings::read_config(&mut adapter).unwrap();
+    for setting in &SETTINGS {
+        let on = setting.is_on(&first).unwrap();
+        assert_eq!(change(&mut adapter, setting, !on, &first).unwrap(), Change::Done);
+        let now = settings::read_config(&mut adapter).unwrap();
+        assert_eq!((setting.is_on(&now), settings::differences(&first, &now).len()), (Some(!on), 1));
+        assert_eq!(change(&mut adapter, setting, on, &first).unwrap(), Change::Done);
+        assert_eq!(settings::read_config(&mut adapter).unwrap(), first);
+    }
+}
+
+/// Dos que no entregan códigos por motivos distintos, y ninguno es una falla de lectura.
+#[test]
+fn the_steering_sensor_and_the_missing_tire_module_are_told_apart() {
+    let (mut adapter, _) = connect(Simulator::frozen_at(0.0));
+    let mut scan = |short| vehicle::scan(&mut adapter, vehicle::find(short).unwrap()).unwrap();
+    let steering = scan("SAS");
+    assert_eq!((steering.outcome, steering.identification.len()), (Outcome::CodesInAbs, 1));
+    assert_eq!(scan("TPM").outcome, Outcome::NotFitted);
+    // Si el auto dice que sí lo trae, no contestar vuelve a ser un problema.
+    let mut simulator = Simulator::frozen_at(0.0);
+    simulator.equipment[0] |= 1;
+    let (mut adapter, _) = connect(simulator);
+    assert_eq!(vehicle::scan(&mut adapter, vehicle::find("TPM").unwrap()).unwrap().outcome, Outcome::Silent);
 }

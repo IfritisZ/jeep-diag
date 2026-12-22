@@ -7,6 +7,7 @@ use crate::elm::{Adapter, Address, RequestError};
 use crate::jeep::Doors;
 use crate::pids::{self, Measurement};
 use crate::request::{ReadRequest, hex};
+use crate::settings;
 use crate::software;
 
 /// Un computador del auto.
@@ -76,10 +77,10 @@ pub const MODULES: [Module; 12] = [
     Module {
         short: "SAS",
         name: "Dirección",
-        what: "Mide cuánto está girado el volante.",
+        what: "Mide cuánto está girado el volante. Sus fallas las guarda el ABS.",
         address: Address { tx: 0x622, rx: 0x484 },
         speaks_obd: false,
-        basis: LISTED,
+        basis: SEEN,
     },
     Module {
         short: "ORC",
@@ -260,6 +261,10 @@ pub fn is_present(adapter: &mut Adapter, module: &Module) -> Result<bool, Reques
 pub enum Outcome {
     Read,
     AnswersButNoCodes,
+    /// Está y contesta, pero no lleva códigos propios: los suyos los guarda el ABS.
+    CodesInAbs,
+    /// La configuración del auto dice que no lo trae.
+    NotFitted,
     Silent,
 }
 
@@ -304,6 +309,8 @@ impl ModuleReport {
             (Outcome::AnswersButNoCodes, _) => {
                 "Contestó, pero no pude leer sus códigos. No significa que esté sin fallas.".into()
             }
+            (Outcome::CodesInAbs, _) => "Contesta. No guarda códigos propios: sus fallas aparecen en Frenos ABS.".into(),
+            (Outcome::NotFitted, _) => "Este auto no lo trae, según su propia configuración.".into(),
             (Outcome::Read, 0) => "Sin códigos".into(),
             (Outcome::Read, 1) => "1 código".into(),
             (Outcome::Read, n) => format!("{n} códigos"),
@@ -398,9 +405,12 @@ pub fn scan(adapter: &mut Adapter, module: &'static Module) -> Result<ModuleRepo
     report.outcome = match (codes_read, answered) {
         (true, _) => Outcome::Read,
         (false, true) => Outcome::AnswersButNoCodes,
+        // El sensor del volante no contesta a los códigos. Según el manual 2012, los vigila el ABS.
+        (false, false) if module.short == "SAS" && is_present(adapter, module)? => Outcome::CodesInAbs,
+        (false, false) if module.short == "TPM" && settings::has_tire_pressure(adapter)? == Some(false) => Outcome::NotFitted,
         (false, false) => Outcome::Silent,
     };
-    if answered {
+    if answered || report.outcome == Outcome::CodesInAbs {
         report.identification = identify(adapter, module)?;
     }
     Ok(report)

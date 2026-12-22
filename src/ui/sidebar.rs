@@ -113,6 +113,8 @@ fn module_row(app: &mut JeepApp, ui: &mut Ui, i: usize) {
         Status::Faults(n) => n.to_string(),
         Status::Silent => "no contestó".into(),
         Status::NoAccess => "sin acceso".into(),
+        Status::Elsewhere => "conectado".into(),
+        Status::NotFitted => "no lo trae".into(),
     };
     let faulty = matches!(status, Status::Faults(_));
     let weight = if faulty { Weight::Bold } else { Weight::Regular };

@@ -6,12 +6,12 @@ mod clear_dialog;
 mod faults;
 mod hover;
 mod inspector;
-mod lights_dialog;
 mod live_page;
 mod look;
 #[cfg(target_os = "macos")]
 mod mac_window;
 mod odometer_dialog;
+mod settings_dialog;
 mod sidebar;
 mod stage;
 mod technical;
@@ -33,9 +33,9 @@ use crate::dtc::Dtc;
 use crate::guide::{self, Lamp};
 use crate::jeep::{CENTER, Doors, HOME, Jeep, Point, View};
 use crate::knowledge::{Knowledge, Named};
-use crate::lights::{Beam, Lights};
 use crate::link::{self, PortInfo};
 use crate::live::{SPEED, Sample};
+use crate::settings::{Config, SETTINGS, Setting};
 use crate::vehicle::{self, EngineSnapshot, MODULES, Module, ModuleReport, Outcome, Version};
 use crate::worker::{self, Command, Event, Target};
 
@@ -78,8 +78,8 @@ enum Activity {
     Clearing { name: &'static str },
     /// Copiando el programa de la caja: cuántos bytes van.
     BackingUp { bytes: usize },
-    /// Leyendo o cambiando la configuración de las luces.
-    Lights,
+    /// Leyendo o cambiando las opciones del auto.
+    Configuring,
 }
 
 /// Una versión nueva de la app.
@@ -168,6 +168,9 @@ enum Status {
     NotRead,
     Silent,
     NoAccess,
+    /// Contesta, pero sus fallas las guarda otro.
+    Elsewhere,
+    NotFitted,
     Clean,
     Faults(usize),
 }
@@ -178,6 +181,8 @@ impl Status {
             Self::NotRead => "sin leer".into(),
             Self::Silent => "no contestó".into(),
             Self::NoAccess => "sin acceso".into(),
+            Self::Elsewhere => "conectado".into(),
+            Self::NotFitted => "no lo trae".into(),
             Self::Clean => "sin códigos".into(),
             Self::Faults(1) => "1 código".into(),
             Self::Faults(n) => format!("{n} códigos"),
@@ -187,9 +192,9 @@ impl Status {
     fn color(self) -> Color {
         match self {
             Self::Faults(_) => look::CRITICAL,
-            Self::Clean => look::GOOD,
+            Self::Clean | Self::Elsewhere => look::GOOD,
             Self::NoAccess => look::WARNING,
-            Self::NotRead | Self::Silent => look::FAINT,
+            Self::NotRead | Self::Silent | Self::NotFitted => look::FAINT,
         }
     }
 }
@@ -218,11 +223,11 @@ pub struct JeepApp {
     /// De qué computador se pregunta si borrar los códigos.
     clearing: usize,
     clear_open: bool,
-    /// Lo que se pregunta antes de cambiar: poner o sacar la opción LED.
-    led_wanted: (Beam, bool),
-    led_open: bool,
-    /// La configuración de las luces, y qué cambió desde la primera lectura.
-    lights: Option<(Option<Lights>, Vec<String>)>,
+    /// Lo que se pregunta antes de cambiar: cuál opción, y cómo quedaría.
+    setting_wanted: (usize, bool),
+    setting_open: bool,
+    /// Las opciones del auto, y qué cambió desde la primera lectura.
+    config: Option<(Config, Vec<String>)>,
     /// La ventana que pide lo que marca el tablero, y lo que se ha escrito en ella.
     odometer_open: bool,
     odometer_typed: String,
@@ -297,9 +302,9 @@ impl JeepApp {
             error_open: false,
             clearing: 0,
             clear_open: false,
-            led_wanted: (Beam::Low, true),
-            led_open: false,
-            lights: None,
+            setting_wanted: (0, true),
+            setting_open: false,
+            config: None,
             odometer_open: false,
             odometer_typed: String::new(),
             odometer_focus: false,
@@ -414,17 +419,17 @@ impl JeepApp {
     }
 
     /// Sin `change`, solo lee.
-    pub fn configure_lights(&mut self, change: Option<(Beam, bool)>) {
+    pub fn configure(&mut self, change: Option<(&'static Setting, bool)>) {
         if self.is_idle() {
-            self.activity = Activity::Lights;
-            self.send(Command::Lights { change });
+            self.activity = Activity::Configuring;
+            self.send(Command::Configure { change });
         }
     }
 
     /// Abre la pregunta; no cambia nada todavía.
-    pub fn ask_led(&mut self, beam: Beam, on: bool) {
-        self.led_wanted = (beam, on);
-        self.led_open = true;
+    pub fn ask_setting(&mut self, index: usize, on: bool) {
+        self.setting_wanted = (index.min(SETTINGS.len() - 1), on);
+        self.setting_open = true;
     }
 
     /// Abre la pregunta; no borra nada todavía.
@@ -572,6 +577,8 @@ impl JeepApp {
             Some(r) => match r.outcome {
                 Outcome::Silent => Status::Silent,
                 Outcome::AnswersButNoCodes => Status::NoAccess,
+                Outcome::CodesInAbs => Status::Elsewhere,
+                Outcome::NotFitted => Status::NotFitted,
                 Outcome::Read if r.codes.is_empty() => Status::Clean,
                 Outcome::Read => Status::Faults(r.codes.len()),
             },
@@ -593,7 +600,7 @@ impl JeepApp {
                     self.odometer = None;
                     self.odometer_typed.clear();
                     self.known = Knowledge::default();
-                    self.lights = None;
+                    self.config = None;
                     self.link = Link::On { adapter, simulated, folder };
                 }
                 Event::Disconnected => {
@@ -648,9 +655,9 @@ impl JeepApp {
                         ctx.toast(Some(Icon::Check), format!("Copia del programa guardada: {} KB.", bytes / 1024));
                     }
                 }
-                Event::LightsStarted => self.activity = Activity::Lights,
-                Event::Lights { lights, changes } => self.lights = Some((lights, changes)),
-                Event::LightsFinished { result } => {
+                Event::ConfigStarted => self.activity = Activity::Configuring,
+                Event::Config { config, changes } => self.config = Some((config, changes)),
+                Event::ConfigFinished { result } => {
                     self.activity = Activity::Idle;
                     match result {
                         Some((true, text)) => ctx.toast(Some(Icon::Check), text),
@@ -839,7 +846,7 @@ impl App for JeepApp {
         if self.activity == Activity::Live && ctx.input.take_key(Key::Space) {
             self.mark_fault(ctx);
         }
-        let asking = self.error_open || self.clear_open || self.led_open || self.odometer_open || self.update_open;
+        let asking = self.error_open || self.clear_open || self.setting_open || self.odometer_open || self.update_open;
         if self.page == Page::Car && self.selected.is_some() && !asking && ctx.input.take_key(Key::Escape) {
             // Primero se cierra lo que está encima.
             if self.naming.take().is_none() {
@@ -878,7 +885,7 @@ impl App for JeepApp {
             bar::show(self, ctx, bar_area);
         }
         clear_dialog::show(self, ctx);
-        lights_dialog::show(self, ctx);
+        settings_dialog::show(self, ctx);
         odometer_dialog::show(self, ctx);
         update_dialog::show(self, ctx);
         alert(ctx, Id::new("error"), &mut self.error_open, "Atención", &self.error, &["Entendido"]);

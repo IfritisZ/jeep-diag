@@ -10,10 +10,10 @@ use crate::car::{Car, Fact};
 use crate::dtc;
 use crate::explore::Finding;
 use crate::knowledge::Named;
-use crate::lights::Config;
 use crate::live::{BLOCKS, CHANNELS, Sample};
 use crate::pids::Group;
 use crate::request::hex;
+use crate::settings::Config;
 use crate::software::Program;
 use crate::vehicle::{EngineSnapshot, Module, ModuleReport, Outcome, TCM, model_year};
 

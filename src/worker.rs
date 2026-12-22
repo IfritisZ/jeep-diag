@@ -16,12 +16,12 @@ use crate::clear;
 use crate::elm::{Adapter, AdapterInfo, Direction, RequestError};
 use crate::explore::{self, Answer, Finding};
 use crate::knowledge::{Knowledge, Named, Store};
-use crate::lights::{self, Beam, Change, Lights};
 use crate::link::{Link, SerialLink};
 use crate::live::{Poller, Sample};
 use crate::odometer;
 use crate::request::hex;
 use crate::recorder::{FullReport, Session};
+use crate::settings::{self, Change, Config, SETTINGS, Setting};
 use crate::sim::Simulator;
 use crate::vehicle::{self, EngineSnapshot, MODULES, Module, ModuleReport, Outcome};
 
@@ -42,8 +42,8 @@ pub enum Command {
     Clear(&'static Module),
     /// Guarda una copia del programa de la caja (TCM). Solo lee, no escribe.
     BackupTcm,
-    /// Lee la configuración de las luces y, si se pide, prende o apaga la opción LED.
-    Lights { change: Option<(Beam, bool)> },
+    /// Lee las opciones del auto y, si se pide, prende o apaga una.
+    Configure { change: Option<(&'static Setting, bool)> },
     /// Graba; si es para una prueba guiada, lee más seguido lo que ella necesita.
     StartLive(Option<Check>),
     /// Muestra qué datos de un módulo cambian. Si aún no se sabe cuáles entrega, o si
@@ -79,11 +79,11 @@ pub enum Event {
     BackupProgress { bytes: usize },
     /// Dónde quedó la copia y de qué tamaño. Nada, si no se pudo.
     BackupFinished { saved: Option<(PathBuf, usize)> },
-    LightsStarted,
-    /// La configuración de las luces (nada, si no tiene la forma conocida) y qué cambió desde la primera lectura.
-    Lights { lights: Option<Lights>, changes: Vec<String> },
+    ConfigStarted,
+    /// La configuración de la central y qué cambió desde la primera lectura.
+    Config { config: Config, changes: Vec<String> },
     /// Cómo terminó el cambio, y si resultó. Nada, si solo se leyó.
-    LightsFinished { result: Option<(bool, String)> },
+    ConfigFinished { result: Option<(bool, String)> },
     /// Cambió lo que se sabe de este auto.
     Learned(Knowledge),
     Discovering { done: usize, total: usize, found: usize },
@@ -184,10 +184,10 @@ impl Worker {
                 w.tell(Event::BackupFinished { saved: result.as_ref().ok().cloned().flatten() });
                 result.map(drop)
             }),
-            Command::Lights { change } => self.with_connection(|w, c| {
-                w.tell(Event::LightsStarted);
-                let result = w.lights(c, change);
-                w.tell(Event::LightsFinished { result: result.as_ref().ok().cloned().flatten() });
+            Command::Configure { change } => self.with_connection(|w, c| {
+                w.tell(Event::ConfigStarted);
+                let result = w.configure(c, change);
+                w.tell(Event::ConfigFinished { result: result.as_ref().ok().cloned().flatten() });
                 result.map(drop)
             }),
             Command::StartLive(check) => self.with_connection(|w, c| w.live(c, check)),
@@ -414,9 +414,13 @@ impl Worker {
         }
     }
 
-    /// Lee y respalda la configuración de la central; si se pide, cambia la opción LED y
-    /// vuelve a leer. Sin respaldo en el disco no se escribe.
-    fn lights(&self, connection: &mut Connection, change: Option<(Beam, bool)>) -> Result<Option<(bool, String)>, RequestError> {
+    /// Lee y respalda la configuración de la central; si se pide, cambia una opción y vuelve
+    /// a leer. Sin respaldo en el disco no se escribe.
+    fn configure(
+        &self,
+        connection: &mut Connection,
+        change: Option<(&'static Setting, bool)>,
+    ) -> Result<Option<(bool, String)>, RequestError> {
         let Connection { adapter, session, store, .. } = connection;
         let give_up = |why: String| {
             self.tell(Event::Error(why));
@@ -427,14 +431,14 @@ impl Worker {
             return give_up("No pude leer el número de chasis, y sin él no sé de qué auto sería el respaldo.".into());
         }
         if adapter.generation == Some(vehicle::Generation::Jl) {
-            return give_up("Esta opción es para el Wrangler JK. Este auto guarda las luces de otra forma.".into());
+            return give_up("Esto es para el Wrangler JK. Este auto guarda sus opciones de otra forma.".into());
         }
         if !clear::engine_is_off(adapter)? {
             return give_up("Para esto el auto tiene que estar detenido, con la llave en ON y el motor apagado, \
                             y el motor no lo confirma.".into());
         }
         let saved = self.save_config(adapter, session, store)?;
-        let Some((beam, on)) = change else {
+        let Some((setting, on)) = change else {
             return match saved {
                 Ok(()) => Ok(None),
                 Err(why) => give_up(why),
@@ -443,20 +447,19 @@ impl Worker {
         if let Err(why) = saved {
             return give_up(format!("No cambié nada. {why}"));
         }
-        let first = Lights::from_config(&store.known.config);
-        let change = lights::set_led(adapter, beam, on, |_| first.map(drop).ok_or("falta la primera lectura".into()))?;
+        let change = settings::change(adapter, setting, on, &store.known.config)?;
         // Muestra cómo quedó, y lo deja anotado.
         if let Err(why) = self.save_config(adapter, session, store)? {
             self.tell(Event::Error(why));
         }
-        let state = format!("{} para {}", if on { "activada" } else { "desactivada" }, beam.name());
+        let (name, state) = (setting.name, setting.state(on));
         Ok(Some(match change {
-            Change::Done(_) => (true, format!("Opción LED {state} y comprobada. Prende las luces y vuelve a leer los códigos.")),
-            Change::Already(_) => (true, format!("La opción LED ya estaba {state}. No cambié nada.")),
+            Change::Done => (true, format!("{name}: {state}. Cambiado y comprobado.")),
+            Change::Already => (true, format!("{name}: {state}. Ya estaba así, no cambié nada.")),
             Change::Unchanged(why) => (false, format!("No quedó cambiado. {why} La configuración es la misma de antes.")),
             Change::Uncertain { before, why } => (
                 false,
-                format!("{why} Revisa que las luces funcionen y vuelve a leer la configuración. Antes era {}.", hex(before.bytes())),
+                format!("{why} Revisa que todo funcione y vuelve a leer la configuración. Antes era {}.", hex(&before)),
             ),
         }))
     }
@@ -469,16 +472,15 @@ impl Worker {
         session: &mut Session,
         store: &mut Store,
     ) -> Result<Result<(), String>, RequestError> {
-        let config = lights::read_config(adapter)?;
-        let lights = Lights::from_config(&config);
+        let config = settings::read_config(adapter)?;
         for (block, data) in &config {
             store.known.config.entry(*block).or_insert_with(|| data.clone());
         }
-        let changes = lights::differences(&store.known.config, &config);
-        self.tell(Event::Lights { lights, changes: changes.clone() });
+        let changes = settings::differences(&store.known.config, &config);
+        self.tell(Event::Config { config: config.clone(), changes: changes.clone() });
         self.tell(Event::Learned(store.known.clone()));
-        if lights.is_none() {
-            return Ok(Err("La central no entregó la configuración de las luces como la app la conoce.".into()));
+        if SETTINGS.iter().all(|s| s.is_on(&config).is_none()) {
+            return Ok(Err("La central no entregó la configuración como la app la conoce.".into()));
         }
         let written = store.save().and_then(|()| session.config_file(&config, &changes));
         Ok(written.map_err(|e| format!("No pude guardar el respaldo de la configuración: {e}")))

@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use jeep_diag::checks::Check;
-use jeep_diag::lights::Beam;
+use jeep_diag::settings::SETTINGS;
 use jeep_diag::ui::{JeepApp, Page};
 use jeep_diag::vehicle::MODULES;
 use jeep_diag::worker::Target;
@@ -247,20 +247,20 @@ fn update_screens(rig: &mut Rig) {
     rig.save("19_version_pregunta");
 }
 
-/// La opción de focos LED: leer, preguntar y cómo queda.
+/// Las opciones del auto: leer, preguntar y cómo queda.
 fn light_screens(rig: &mut Rig) {
     rig.app.connect(Target::Simulator);
     rig.wait_until(JeepApp::is_connected);
     rig.wait(0.6);
     rig.app.select(part("TIPM"));
     rig.app.show_tab(1);
-    rig.app.configure_lights(None);
+    rig.app.configure(None);
     rig.wait_until(JeepApp::is_idle);
     rig.save("18_luces_leidas");
-    rig.app.ask_led(Beam::High, true);
+    rig.app.ask_setting(3, false);
     rig.save("18_luces_pregunta");
     rig.host.step(&mut rig.app, 0.03, &[Event::Key(Key::Escape)]);
-    rig.app.configure_lights(Some((Beam::High, true)));
+    rig.app.configure(Some((&SETTINGS[0], true)));
     rig.wait(0.3);
     rig.wait_until(JeepApp::is_idle);
     rig.wait(0.6);

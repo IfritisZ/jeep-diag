@@ -3,10 +3,10 @@
 Diagnóstico para Jeep Wrangler JK (2007 a 2018) con un adaptador vLinker FS u otro
 compatible con ELM327. Funciona en Mac, Windows y Linux.
 
-**Lee, puede borrar códigos, guardar una copia del programa de la caja y cambiar la opción de
-focos LED.** Eso es todo lo que hace. No carga programas ni activa piezas: `src/request.rs`
+**Lee, puede borrar códigos, guardar una copia del programa de la caja y cambiar algunas
+opciones del auto.** Eso es todo lo que hace. No carga programas ni activa piezas: `src/request.rs`
 solo deja pasar su lista de lecturas y tres órdenes fijas para borrar, el respaldo
-(`src/backup.rs`) solo abre sesión, desbloquea y lee memoria, y `src/lights.rs` es lo único
+(`src/backup.rs`) solo abre sesión, desbloquea y lee memoria, y `src/settings.rs` es lo único
 que configura. Hay tests que revisan cada mensaje enviado.
 
 ## Borrar códigos
@@ -19,20 +19,25 @@ En la pestaña Códigos de cada computador. En el motor, además apaga el check 
 - Los airbags y los computadores que la app no conoce no se pueden borrar.
 - Al borrar el motor, sus revisiones internas parten de cero y se completan andando.
 
-## Focos LED
+## Opciones del auto
 
-En «Fusibles y central» (TIPM), pestaña Datos. «Leer configuración» solo lee y guarda; después
-aparecen «Activar LED» para luces bajas y para luces altas, y con los mismos botones se vuelve atrás.
+En «Fusibles y central» (TIPM), pestaña Datos: «Leer opciones» solo lee y guarda; después cada una
+tiene su botón para cambiarla, y con el mismo se vuelve atrás. En el JK, las opciones de casi todo el
+auto viven en la central, no en cada computador.
 
-- **Leer (`21 03`) y escribir (`3B 03`) funcionaron en un JK 2012 real** (22-12-2026). La escritura está
-  [publicado para las van Chrysler](https://www.chryslerminivan.net/threads/what-you-never-thought-possible.168845/page-4).
-- **Bajas (bit 1, «HID Enable»): en ese JK dejaron de marcar falla.** Altas (bit 2, «Bi Xenon»): se guardó, pero B1634 y B1638 volvieron; en algunas van deja las bajas prendidas junto con las altas.
-- De dónde salen los bits: la lista de opciones publicada llena justo los 14 datos del bloque, y en
-  otro bloque ya resuelto su orden es el de los bits.
-- Bajas: códigos B162C y B1630. Altas: B1634 y B1638.
+| Opción | Estado |
+|---|---|
+| Luces bajas LED | **Funcionó en un JK 2012 real** (22-12-2026): dejaron de marcar B162C y B1630 |
+| Luces altas LED | Se guardó en ese JK, pero B1634 y B1638 volvieron |
+| Neblineros con las altas, intermitente de un toque, presión de ruedas, brújula y temperatura, botones del volante | Leídas en un JK real. **Cambiarlas no se ha probado** |
+
+- El protocolo está [publicado para las van Chrysler](https://www.chryslerminivan.net/threads/what-you-never-thought-possible.168845/page-4).
+  El bit de cada una sale del orden de su lista, que calza con un ejemplo resuelto ahí mismo.
 - Cambia un bit del bloque recién leído de ese mismo auto, relee, y si quedó distinto de lo pedido repone el anterior.
 - Con la llave en ON y el motor apagado. Sin número de chasis o sin respaldo en el disco, no escribe.
 - La primera configuración leída queda en `autos/CHASIS.txt` y no se pisa. Cada lectura deja `configuracion_TIPM_N.txt` con lo que cambió.
+- La llave y el inmovilizador no se ofrecen, a propósito. Tampoco lo que no está ubicado con certeza.
+- Contorno de rueda y diferencial solo se muestran: la caja guarda otra copia y falta saber cambiar las dos.
 - Necesita un adaptador con órdenes ST (vLinker FS, OBDLink). No está en el Wrangler JL.
 
 ## Copia del programa de la caja
@@ -59,7 +64,7 @@ vida antes de que algún día se cargue otro programa: con esta copia se puede v
 | Sensores del motor, RPM, velocidad, VIN | Norma OBD. **Probado en el JK 2012 real** (21-12-2026): contesta |
 | Dirección de motor y caja (`7E0`, `7E1`) | Norma OBD. **Confirmadas en el JK 2012 real**: contestan |
 | Dirección de `TIPM` (`620`/`504`) | **Confirmada en el JK 2012 real**: entrega su identificación. Rechazó la lectura de códigos `18 02` |
-| Direcciones de los demás 9 módulos | **Siete confirmadas en un JK 2012 real** (22-12-2026): ABS, ESM, CCN, ORC, HVAC, RADIO y WCM. No contestaron SAS ni TPM. Salen de una [tabla pública de Chrysler](https://carcoding.app/en/ecu/brand/fca/), de una sola fuente. A favor: el motor, la caja y el TIPM calzan con lo medido, y un [JK 2010](https://github.com/biggranger/canbus-vehicle-reverse-engineering) mostró una respuesta en `7B8`, que la tabla da a la barra estabilizadora. Las anteriores eran del Wrangler JL (2018) y no contestó ninguna |
+| Direcciones de los demás 9 módulos | **Ocho confirmadas en un JK 2012 real** (22-12-2026): ABS, ESM, CCN, ORC, HVAC, RADIO, WCM y SAS. El SAS se identifica pero no entrega códigos: los guarda el ABS. El TPM no contestó, y la configuración de ese auto dice que no lo trae. Salen de una [tabla pública de Chrysler](https://carcoding.app/en/ecu/brand/fca/), de una sola fuente. A favor: el motor, la caja y el TIPM calzan con lo medido, y un [JK 2010](https://github.com/biggranger/canbus-vehicle-reverse-engineering) mostró una respuesta en `7B8`, que la tabla da a la barra estabilizadora. Las anteriores eran del Wrangler JL (2018) y no contestó ninguna |
 | Direcciones según el auto | El chasis dice si es un JK (2007–2018) o un JL (2018 en adelante), y cada uno tiene su juego. En un JK, si un computador no contesta, se prueba también la del JL. No encontramos nada publicado que muestre diferencias entre años del JK. La parte JK funcionó en un auto real; la del JL, solo en el simulador |
 | «Buscar otros» | Prueba 8 computadores más de esa tabla, `7E2`–`7E7` y `740`–`7BF`. Entre `600` y `6FF` solo usa direcciones de la tabla: ahí también van mensajes normales del auto |
 | Revisiones y mediciones internas del motor (servicios 01 y 06) | Norma OBD. Los nombres que no están en la norma salen como «del fabricante» |
@@ -93,7 +98,7 @@ demuestra que el programa funciona, no que el Jeep conteste así.
 - **Ponerle nombre a un dato:** toca el byte que cambió y dale nombre, unidad y escala. Desde ahí se ve con su nombre y se guarda en cada grabación.
 - **Otros computadores:** pregunta en las direcciones que la app no conoce, por si el auto tiene más.
 
-No hace: activar solenoides u otras piezas, configurar algo más que los focos LED, ni actualizar programas.
+No hace: activar solenoides u otras piezas, configurar algo fuera de esas opciones, ni actualizar programas.
 Tampoco traduce los datos propios de cada computador, porque el fabricante no los publica.
 
 ## De dónde saca lo que sabe
@@ -138,7 +143,7 @@ Todo queda en la carpeta `JeepDiag` del usuario, una subcarpeta por conexión:
 
 ## Partes
 
-`link` cable · `elm` adaptador · `request` lo que se puede enviar · `clear` borrar códigos · `backup` copia del programa de la caja · `lights` opción de focos LED · `software` programa de la caja y boletines · `vehicle` módulos ·
+`link` cable · `elm` adaptador · `request` lo que se puede enviar · `clear` borrar códigos · `backup` copia del programa de la caja · `settings` opciones del auto · `software` programa de la caja y boletines · `vehicle` módulos ·
 `dtc` códigos · `guide` qué significan y qué revisar ·
 `pids` sensores del motor · `live` grabación · `checks` pruebas guiadas ·
 `explore` explorador · `car` qué auto es · `odometer` odómetro · `knowledge` lo aprendido de cada auto · `sim` auto simulado · `worker` hilo que habla con

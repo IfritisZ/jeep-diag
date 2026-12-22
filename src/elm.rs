@@ -199,7 +199,7 @@ impl Adapter {
 
     /// Manda, una sola vez, un mensaje que no cabe en un trozo CAN. Necesita un adaptador con
     /// órdenes ST (vLinker, OBDLink); si no las entiende, no sale nada hacia el auto.
-    /// El único que lo usa es [`crate::lights`].
+    /// El único que lo usa es [`crate::settings`].
     pub(crate) fn write_long(&mut self, to: Address, request: &dyn Request) -> Result<(), RequestError> {
         let to = self.moved.get(&to.tx).copied().unwrap_or(to);
         self.select(to)?;
