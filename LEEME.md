@@ -21,7 +21,7 @@ En la pestaña Códigos de cada computador. En el motor, además apaga el check 
 
 ## Opciones del auto
 
-En «Fusibles y central» (TIPM), pestaña Datos: «Leer opciones» solo lee y guarda; después cada una
+En la pestaña Datos de cada computador (luces en «Fusibles y central», brújula en Tablero, volante en Radio): «Leer opciones» solo lee y guarda; después cada una
 tiene su botón para cambiarla, y con el mismo se vuelve atrás. En el JK, las opciones de casi todo el
 auto viven en la central, no en cada computador.
 
@@ -39,6 +39,17 @@ auto viven en la central, no en cada computador.
 - La llave y el inmovilizador no se ofrecen, a propósito. Tampoco lo que no está ubicado con certeza.
 - Contorno de rueda y diferencial solo se muestran: la caja guarda otra copia y falta saber cambiar las dos.
 - Necesita un adaptador con órdenes ST (vLinker FS, OBDLink). No está en el Wrangler JL.
+
+### Enseñarle una opción nueva
+
+Para lo que la app no trae, en Tablero, Radio y la central: «Tomar la foto», cambiar **una sola cosa**
+(en el menú del tablero o con otro programa) y «Comparar». Si cambió un solo dato, se le pone nombre y
+desde ahí se cambia y se deshace en la app. Queda guardada en el archivo de ese auto.
+
+- La app solo pone uno de los dos valores que ese auto ya tuvo. Si encuentra un tercero, no escribe.
+- Hay que ubicar antes el odómetro: los datos que lo contienen no se tocan nunca.
+- No se aprende nada de airbags, llave, motor, caja, palanca ni frenos.
+- **Sin probar en un auto real.** Escribir así funcionó en la central; el tablero y la radio podrían rechazarlo.
 
 ## Copia del programa de la caja
 
@@ -143,7 +154,7 @@ Todo queda en la carpeta `JeepDiag` del usuario, una subcarpeta por conexión:
 
 ## Partes
 
-`link` cable · `elm` adaptador · `request` lo que se puede enviar · `clear` borrar códigos · `backup` copia del programa de la caja · `settings` opciones del auto · `software` programa de la caja y boletines · `vehicle` módulos ·
+`link` cable · `elm` adaptador · `request` lo que se puede enviar · `clear` borrar códigos · `backup` copia del programa de la caja · `settings` opciones del auto · `learn` opciones aprendidas · `software` programa de la caja y boletines · `vehicle` módulos ·
 `dtc` códigos · `guide` qué significan y qué revisar ·
 `pids` sensores del motor · `live` grabación · `checks` pruebas guiadas ·
 `explore` explorador · `car` qué auto es · `odometer` odómetro · `knowledge` lo aprendido de cada auto · `sim` auto simulado · `worker` hilo que habla con

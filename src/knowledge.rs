@@ -9,7 +9,8 @@ use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::explore;
+use crate::explore::{self, Finding};
+use crate::learn::{self, Learned};
 use crate::request::{ReadRequest, hex};
 use crate::vehicle;
 
@@ -50,6 +51,9 @@ pub struct Knowledge {
     pub others: Vec<u16>,
     /// Cómo estaba configurada la central la primera vez que se leyó. No se pisa nunca.
     pub config: crate::settings::Config,
+    /// La foto de cada computador antes de cambiarle algo, para aprender qué dato es.
+    pub photos: BTreeMap<String, Vec<Finding>>,
+    pub learned: Vec<Learned>,
     /// Líneas que esta versión no entiende. Se conservan al guardar.
     rest: Vec<String>,
 }
@@ -72,6 +76,24 @@ impl Knowledge {
                 let address = u16::from_str_radix(address, 16).ok()?;
                 vehicle::other(address)?;
                 self.add_other(address);
+            }
+            ["foto", module, question, data] => {
+                vehicle::find(module).filter(|m| learn::is_allowed(m))?;
+                let found = Finding { question: question_from(module, question)?, data: bytes_from(data)? };
+                self.photos.entry(module.to_owned()).or_default().push(found);
+            }
+            ["opcion", module, block, length, byte, before, after, name] => {
+                let hex = |text| u8::from_str_radix(text, 16).ok();
+                let learned = Learned {
+                    module: module.to_owned(),
+                    block: hex(block)?,
+                    length: length.parse().ok()?,
+                    byte: byte.parse().ok()?,
+                    before: hex(before)?,
+                    after: hex(after)?,
+                    name: name.to_owned(),
+                };
+                learned.is_valid().then(|| self.learn(learned))?;
             }
             ["config", block, data] => {
                 let mut bytes = bytes_from(&format!("{block}{data}"))?;
@@ -108,6 +130,12 @@ impl Knowledge {
         for (module, questions) in &self.questions {
             lines.extend(questions.iter().map(|q| format!("dato;{module};{}", hex(q))));
         }
+        for (module, photo) in &self.photos {
+            lines.extend(photo.iter().map(|f| format!("foto;{module};{};{}", hex(&f.question), hex(&f.data))));
+        }
+        lines.extend(self.learned.iter().map(|l| {
+            format!("opcion;{};{:02X};{};{};{:02X};{:02X};{}", l.module, l.block, l.length, l.byte, l.before, l.after, plain(&l.name))
+        }));
         for n in &self.names {
             let (unit, name) = (plain(&n.unit), plain(&n.name));
             let place = format!("{};{};{};{}", n.module, hex(&n.question), n.offset, n.length);
@@ -123,6 +151,8 @@ impl Knowledge {
         for (block, data) in newer.config {
             self.config.entry(block).or_insert(data);
         }
+        self.photos.extend(newer.photos);
+        newer.learned.into_iter().for_each(|l| self.learn(l));
         newer.others.into_iter().for_each(|a| self.add_other(a));
         newer.names.into_iter().for_each(|n| self.name(n));
     }
@@ -138,6 +168,20 @@ impl Knowledge {
     pub fn name(&mut self, named: Named) {
         self.forget(&named);
         self.names.push(named);
+    }
+
+    /// Guarda una opción aprendida; si ya había una en ese dato, la reemplaza.
+    pub fn learn(&mut self, learned: Learned) {
+        self.unlearn(&learned);
+        self.learned.push(learned);
+    }
+
+    pub fn unlearn(&mut self, learned: &Learned) {
+        self.learned.retain(|l| !l.same_place(learned));
+    }
+
+    pub fn learned_of<'a>(&'a self, module: &'a str) -> impl Iterator<Item = &'a Learned> {
+        self.learned.iter().filter(move |l| l.module == module)
     }
 
     pub fn forget(&mut self, named: &Named) {

@@ -16,6 +16,7 @@ pub mod explore;
 pub mod guide;
 pub mod jeep;
 pub mod knowledge;
+pub mod learn;
 pub mod link;
 pub mod live;
 pub mod odometer;

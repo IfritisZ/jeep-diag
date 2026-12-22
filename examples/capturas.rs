@@ -9,7 +9,7 @@ use jeep_diag::checks::Check;
 use jeep_diag::settings::SETTINGS;
 use jeep_diag::ui::{JeepApp, Page};
 use jeep_diag::vehicle::MODULES;
-use jeep_diag::worker::Target;
+use jeep_diag::worker::{Choice, Target};
 use rust_glass::headless::Headless;
 use rust_glass::input::{Event, Key};
 use rust_glass::{App, vec2};
@@ -257,14 +257,17 @@ fn light_screens(rig: &mut Rig) {
     rig.app.configure(None);
     rig.wait_until(JeepApp::is_idle);
     rig.save("18_luces_leidas");
-    rig.app.ask_setting(3, false);
+    rig.app.ask_setting(Choice::Known(&SETTINGS[3]), false);
     rig.save("18_luces_pregunta");
     rig.host.step(&mut rig.app, 0.03, &[Event::Key(Key::Escape)]);
-    rig.app.configure(Some((&SETTINGS[0], true)));
+    rig.app.configure(Some((Choice::Known(&SETTINGS[0]), true)));
     rig.wait(0.3);
     rig.wait_until(JeepApp::is_idle);
     rig.wait(0.6);
     rig.save_now("18_luces_listo");
+    rig.app.select(part("CCN"));
+    rig.app.show_tab(1);
+    rig.save("18_tablero");
 }
 
 /// Los datos del auto: recién conectado, buscando el odómetro y cuando lo encuentra.

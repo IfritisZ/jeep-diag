@@ -16,6 +16,7 @@ use crate::clear;
 use crate::elm::{Adapter, AdapterInfo, Direction, RequestError};
 use crate::explore::{self, Answer, Finding};
 use crate::knowledge::{Knowledge, Named, Store};
+use crate::learn::{self, Learned};
 use crate::link::{Link, SerialLink};
 use crate::live::{Poller, Sample};
 use crate::odometer;
@@ -43,7 +44,13 @@ pub enum Command {
     /// Guarda una copia del programa de la caja (TCM). Solo lee, no escribe.
     BackupTcm,
     /// Lee las opciones del auto y, si se pide, prende o apaga una.
-    Configure { change: Option<(&'static Setting, bool)> },
+    Configure { change: Option<(Choice, bool)> },
+    /// Guarda cómo está un computador antes de cambiarle algo.
+    Photo(&'static Module),
+    /// Busca qué cambió desde la foto.
+    Compare(&'static Module),
+    Learn(Learned),
+    Unlearn(Learned),
     /// Graba; si es para una prueba guiada, lee más seguido lo que ella necesita.
     StartLive(Option<Check>),
     /// Muestra qué datos de un módulo cambian. Si aún no se sabe cuáles entrega, o si
@@ -58,6 +65,30 @@ pub enum Command {
     /// Detiene la grabación o la exploración en curso.
     Stop,
     Mark,
+}
+
+/// Una opción que se puede cambiar: de las que trae la app, o aprendida en este auto.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Choice {
+    Known(&'static Setting),
+    Learned(Learned),
+}
+
+impl Choice {
+    pub fn name(&self) -> &str {
+        match self {
+            Self::Known(setting) => setting.name,
+            Self::Learned(learned) => &learned.name,
+        }
+    }
+
+    pub fn state(&self, on: bool) -> &'static str {
+        match self {
+            Self::Known(setting) => setting.state(on),
+            Self::Learned(_) if on => "cambiada",
+            Self::Learned(_) => "como estaba",
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -82,6 +113,10 @@ pub enum Event {
     ConfigStarted,
     /// La configuración de la central y qué cambió desde la primera lectura.
     Config { config: Config, changes: Vec<String> },
+    /// Cuántos datos quedaron en la foto. Nada, si no se terminó.
+    PhotoTaken { module: &'static Module, count: Option<usize> },
+    /// Lo que se puede aprender, y lo que cambió pero no sirve.
+    Compared { module: &'static Module, found: Vec<Learned>, other: Vec<String> },
     /// Cómo terminó el cambio, y si resultó. Nada, si solo se leyó.
     ConfigFinished { result: Option<(bool, String)> },
     /// Cambió lo que se sabe de este auto.
@@ -209,7 +244,21 @@ impl Worker {
                 w.tell(Event::DiscoverFinished { found: result.as_ref().ok().copied().flatten() });
                 result.map(drop)
             }),
-            Command::Name(_) | Command::Forget(_) => self.with_connection(|w, c| {
+            Command::Photo(module) => self.with_connection(|w, c| {
+                let count = w.photo(c, module);
+                w.tell(Event::ExploreFinished);
+                w.tell(Event::PhotoTaken { module, count: count.as_ref().ok().copied().flatten() });
+                count.map(drop)
+            }),
+            Command::Compare(module) => self.with_connection(|w, c| {
+                let result = w.compare(c, module);
+                w.tell(Event::ExploreFinished);
+                if let Ok(Some((found, other))) = &result {
+                    w.tell(Event::Compared { module, found: found.clone(), other: other.clone() });
+                }
+                result.map(drop)
+            }),
+            Command::Name(_) | Command::Forget(_) | Command::Learn(_) | Command::Unlearn(_) => self.with_connection(|w, c| {
                 w.learn(&mut c.store, command);
                 Ok(())
             }),
@@ -419,7 +468,7 @@ impl Worker {
     fn configure(
         &self,
         connection: &mut Connection,
-        change: Option<(&'static Setting, bool)>,
+        change: Option<(Choice, bool)>,
     ) -> Result<Option<(bool, String)>, RequestError> {
         let Connection { adapter, session, store, .. } = connection;
         let give_up = |why: String| {
@@ -438,7 +487,7 @@ impl Worker {
                             y el motor no lo confirma.".into());
         }
         let saved = self.save_config(adapter, session, store)?;
-        let Some((setting, on)) = change else {
+        let Some((choice, on)) = change else {
             return match saved {
                 Ok(()) => Ok(None),
                 Err(why) => give_up(why),
@@ -447,12 +496,21 @@ impl Worker {
         if let Err(why) = saved {
             return give_up(format!("No cambié nada. {why}"));
         }
-        let change = settings::change(adapter, setting, on, &store.known.config)?;
+        let (edit, saved) = match &choice {
+            Choice::Known(setting) => (Some(setting.edit(on)), setting.is_saved(&store.known.config)),
+            // Su respaldo es la foto, y la app solo pone uno de los dos valores que ya tuvo.
+            Choice::Learned(learned) => {
+                let photo = store.known.photos.get(&learned.module).into_iter().flatten();
+                (learned.edit(on), photo.clone().any(|f| f.question == [0x21, learned.block]))
+            }
+        };
+        let Some(edit) = edit else { return give_up("Esa opción no se puede cambiar.".into()) };
+        let change = settings::change(adapter, edit, saved)?;
         // Muestra cómo quedó, y lo deja anotado.
         if let Err(why) = self.save_config(adapter, session, store)? {
             self.tell(Event::Error(why));
         }
-        let (name, state) = (setting.name, setting.state(on));
+        let (name, state) = (choice.name(), choice.state(on));
         Ok(Some(match change {
             Change::Done => (true, format!("{name}: {state}. Cambiado y comprobado.")),
             Change::Already => (true, format!("{name}: {state}. Ya estaba así, no cambié nada.")),
@@ -462,6 +520,74 @@ impl Worker {
                 format!("{why} Revisa que todo funcione y vuelve a leer la configuración. Antes era {}.", hex(&before)),
             ),
         }))
+    }
+
+    /// Las opciones se aprenden con el auto detenido y sabiendo dónde está el odómetro, para no
+    /// confundirlo nunca con una. `None` si no se puede seguir.
+    fn ready_to_learn(
+        &self,
+        adapter: &mut Adapter,
+        store: &mut Store,
+        module: &'static Module,
+    ) -> Result<Option<f64>, RequestError> {
+        if !learn::is_allowed(module) || !self.must_be_stopped(adapter)? {
+            return Ok(None);
+        }
+        self.recall_from_car(adapter, store)?;
+        if store.vin.is_none() {
+            self.tell(Event::Error("No pude leer el número de chasis, y sin él no sé de qué auto es la foto.".into()));
+            return Ok(None);
+        }
+        let odometer = odometer::read_from(adapter, &store.known)?.filter(|km| *km >= f64::from(odometer::LEAST));
+        if odometer.is_none() {
+            self.tell(Event::Error("Primero ubica el odómetro: en Resumen, «Buscarlo». Así la app nunca lo confunde con una opción.".into()));
+        }
+        Ok(odometer)
+    }
+
+    /// Los datos de un computador que no se mueven solos. `None` si se detuvo.
+    fn steady(
+        &self,
+        adapter: &mut Adapter,
+        store: &mut Store,
+        module: &'static Module,
+    ) -> Result<Option<Vec<Finding>>, RequestError> {
+        self.tell(Event::ExploreStarted { module });
+        let Some(findings) = self.gather(adapter, store, module, false)? else { return Ok(None) };
+        let total = findings.len();
+        learn::steady(adapter, module, findings, |done| {
+            self.tell(Event::Exploring { done, total, found: total });
+            !self.attend(store).stop
+        })
+    }
+
+    fn photo(&self, connection: &mut Connection, module: &'static Module) -> Result<Option<usize>, RequestError> {
+        let Connection { adapter, store, .. } = connection;
+        if self.ready_to_learn(adapter, store, module)?.is_none() {
+            return Ok(None);
+        }
+        let Some(findings) = self.steady(adapter, store, module)? else { return Ok(None) };
+        let count = findings.len();
+        if count == 0 {
+            self.tell(Event::Error("Este computador no entregó datos que se puedan comparar.".into()));
+            return Ok(None);
+        }
+        store.known.photos.insert(module.short.to_owned(), findings);
+        self.keep(store);
+        Ok(Some(count))
+    }
+
+    #[allow(clippy::type_complexity)]
+    fn compare(
+        &self,
+        connection: &mut Connection,
+        module: &'static Module,
+    ) -> Result<Option<(Vec<Learned>, Vec<String>)>, RequestError> {
+        let Connection { adapter, store, .. } = connection;
+        let Some(km) = self.ready_to_learn(adapter, store, module)? else { return Ok(None) };
+        let Some(photo) = store.known.photos.get(module.short).cloned() else { return Ok(None) };
+        let Some(now) = self.steady(adapter, store, module)? else { return Ok(None) };
+        Ok(Some(learn::compare(module, km, &photo, &now)))
     }
 
     /// Lee la configuración, la guarda y la compara con la primera. El error de adentro es del
@@ -520,6 +646,8 @@ impl Worker {
         match command {
             Command::Name(named) => store.known.name(named),
             Command::Forget(named) => store.known.forget(&named),
+            Command::Learn(learned) if learned.is_valid() => store.known.learn(learned),
+            Command::Unlearn(learned) => store.known.unlearn(&learned),
             _ => return,
         }
         self.keep(store);

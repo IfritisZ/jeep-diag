@@ -9,10 +9,11 @@ use crate::explore;
 use crate::knowledge::Named;
 use crate::live::CHANNELS;
 use crate::pids::{Group, number};
+use crate::learn;
 use crate::settings::{Drivetrain, SETTINGS};
 use crate::software::{Program, Verdict};
 use crate::vehicle::{EngineSnapshot, MODULES, ModuleReport, Outcome, PCM, TCM, model_year};
-use crate::worker::{Command, Target};
+use crate::worker::{Choice, Command, Target};
 
 const PAD: f32 = 22.0;
 
@@ -279,8 +280,9 @@ fn data(app: &mut JeepApp, ui: &mut Ui, i: usize) {
         }
     } else if short == TCM.short {
         gearbox(app, ui);
-    } else if short == "TIPM" {
-        options(app, ui);
+    }
+    if learn::is_allowed(&MODULES[i]) || SETTINGS.iter().any(|s| s.about == short) {
+        options(app, ui, i);
     }
     explorer(app, ui, i);
 }
@@ -330,46 +332,130 @@ fn engine_data(ui: &mut Ui, engine: &EngineSnapshot) {
     }
 }
 
-/// Las opciones del auto que guarda la central.
-fn options(app: &mut JeepApp, ui: &mut Ui) {
-    look::text(ui, "Opciones del auto", BODY, Weight::Semibold, INK);
-    look::note(ui, "En el JK, la central guarda las opciones de casi todo el auto. Cada una se cambia y se deshace con su botón.");
+/// Lo que se puede cambiar de un computador: lo que trae la app y lo aprendido en este auto.
+fn options(app: &mut JeepApp, ui: &mut Ui, i: usize) {
+    let short = MODULES[i].short;
     let ready = app.is_connected() && app.is_idle();
-    if let Some((config, changes)) = &app.config {
-        let mut chosen = None;
-        for (i, setting) in SETTINGS.iter().enumerate() {
-            let Some(on) = setting.is_on(config) else { continue };
-            look::row(ui, setting.name, setting.state(on));
-            let label = format!("Cambiar a «{}»", setting.state(!on));
-            if Press::new(&label).small().enabled(ready).show(ui) {
-                chosen = Some((i, !on));
+    let mut chosen = None;
+    look::text(ui, "Opciones", BODY, Weight::Semibold, INK);
+    let own: Vec<_> = SETTINGS.iter().filter(|s| s.about == short).collect();
+    if !own.is_empty() {
+        if short != "TIPM" {
+            look::note(ui, "En el JK esto lo guarda la central (TIPM), y ahí lo cambia la app.");
+        }
+        if let Some((config, _)) = &app.config {
+            for setting in own {
+                let Some(on) = setting.is_on(config) else { continue };
+                look::row(ui, setting.name, setting.state(on));
+                let label = format!("Cambiar a «{}»", setting.state(!on));
+                if Press::new(&label).small().enabled(ready).show(ui) {
+                    chosen = Some((Choice::Known(setting), !on));
+                }
+                ui.space(6.0);
             }
-            ui.space(6.0);
-        }
-        if SETTINGS.iter().all(|s| s.is_on(config).is_none()) {
-            look::status_line(ui, Icon::Info, look::WARNING, "Esta central no entregó la configuración conocida. No se puede cambiar.", BODY);
-        }
-        if let Some(d) = Drivetrain::from_config(config) {
-            look::section(ui, "Ruedas y diferencial");
-            let thousandths = |v: u16| number(f64::from(v) / 1000.0);
-            look::row(ui, "Contorno de la rueda", &format!("{} mm", d.tire));
-            look::row(ui, "Diferencial", &thousandths(d.axle));
-            look::row(ui, "Tracción baja", &thousandths(d.low_range));
-            look::small(ui, "Lo que el auto cree tener; con eso calcula la velocidad. Por ahora solo se muestra: la caja guarda otra copia.");
-        }
-        if !changes.is_empty() {
-            look::section(ui, "Cambiado desde la primera lectura");
-            for change in changes {
-                look::small(ui, change);
+            if SETTINGS.iter().all(|s| s.is_on(config).is_none()) {
+                look::status_line(ui, Icon::Info, look::WARNING, "La central no entregó la configuración conocida. No se puede cambiar.", BODY);
             }
         }
-        if let Some((i, on)) = chosen {
-            app.ask_setting(i, on);
+        let label = if app.config.is_some() { "Leer otra vez" } else { "Leer opciones" };
+        if Press::new(label).icon(Icon::Search).small().enabled(ready).show(ui) {
+            app.configure(None);
         }
     }
-    let label = if app.config.is_some() { "Leer otra vez" } else { "Leer opciones" };
-    if Press::new(label).icon(Icon::Search).small().enabled(ready).show(ui) {
-        app.configure(None);
+    let mut unlearn = None;
+    let learned: Vec<_> = app.known.learned_of(short).cloned().collect();
+    for option in learned {
+        ui.space(8.0);
+        look::text(ui, &option.name, BODY, Weight::Medium, INK);
+        ui.horizontal(|ui| {
+            for (label, on) in [("Cambiar", true), ("Como estaba", false)] {
+                if Press::new(label).small().enabled(ready).show(ui) {
+                    chosen = Some((Choice::Learned(option.clone()), on));
+                }
+            }
+            if Press::new("Olvidar").small().enabled(ready).show(ui) {
+                unlearn = Some(option.clone());
+            }
+        });
+    }
+    if let Some(option) = unlearn {
+        app.send(Command::Unlearn(option));
+    }
+    if let Some((choice, on)) = chosen {
+        app.ask_setting(choice, on);
+    }
+    if learn::is_allowed(&MODULES[i]) {
+        teach(app, ui, i, ready);
+    }
+    if short == "TIPM" {
+        central(app, ui);
+    }
+}
+
+/// Enseñarle a la app una opción que no trae: foto, cambiar una cosa, comparar.
+fn teach(app: &mut JeepApp, ui: &mut Ui, i: usize, ready: bool) {
+    look::section(ui, "Enseñarle una opción nueva");
+    numbered(ui, &[
+        "Toma la foto. Solo lee.",
+        "Cambia una sola cosa: en el menú del tablero, o con AppCar (primero desconecta aquí).",
+        "Vuelve y aprieta «Comparar». La app muestra qué dato cambió y lo podrás cambiar desde aquí.",
+    ]);
+    let has_photo = app.known.photos.contains_key(MODULES[i].short);
+    let mut asked = None;
+    ui.space(2.0);
+    ui.horizontal(|ui| {
+        if Press::new(if has_photo { "Tomar otra foto" } else { "Tomar la foto" }).small().enabled(ready).show(ui) {
+            asked = Some(false);
+        }
+        if Press::new("Comparar").small().enabled(ready && has_photo).show(ui) {
+            asked = Some(true);
+        }
+    });
+    if let Some(compare) = asked {
+        app.learn(i, compare);
+    }
+    let Some((module, mut found, other)) = app.compared.take() else { return };
+    let mut saved = None;
+    if module == i {
+        if found.is_empty() && other.is_empty() {
+            look::note(ui, "No cambió nada en este computador. Puede que esa opción la guarde otro.");
+        }
+        let width = ui.available_width();
+        for (k, option) in found.iter_mut().enumerate() {
+            ui.space(6.0);
+            look::row(ui, &format!("Bloque {:02X}, dato {}", option.block, option.byte + 1), &format!("{:02X} → {:02X}", option.before, option.after));
+            ui.add(TextEdit::new(&mut option.name).hint("Qué cambiaste, por ejemplo Unidades en millas").width(width));
+            if Press::new("Guardar esta opción").small().enabled(ready && !option.name.trim().is_empty()).show(ui) {
+                saved = Some(k);
+            }
+        }
+        for change in &other {
+            look::small(ui, change);
+        }
+    }
+    if let Some(k) = saved {
+        app.send(Command::Learn(found.remove(k)));
+        ui.ctx.request_relayout();
+    }
+    app.compared = Some((module, found, other));
+}
+
+/// Lo demás que se entiende de la configuración de la central.
+fn central(app: &JeepApp, ui: &mut Ui) {
+    let Some((config, changes)) = &app.config else { return };
+    if let Some(d) = Drivetrain::from_config(config) {
+        look::section(ui, "Ruedas y diferencial");
+        let thousandths = |v: u16| number(f64::from(v) / 1000.0);
+        look::row(ui, "Contorno de la rueda", &format!("{} mm", d.tire));
+        look::row(ui, "Diferencial", &thousandths(d.axle));
+        look::row(ui, "Tracción baja", &thousandths(d.low_range));
+        look::small(ui, "Lo que el auto cree tener; con eso calcula la velocidad. Por ahora solo se muestra: la caja guarda otra copia.");
+    }
+    if !changes.is_empty() {
+        look::section(ui, "Cambiado desde la primera lectura");
+        for change in changes {
+            look::small(ui, change);
+        }
     }
 }
 

@@ -47,6 +47,8 @@ pub struct Setting {
     pub states: [&'static str; 2],
     pub what: &'static str,
     pub proof: Proof,
+    /// Con qué computador tiene que ver, aunque la guarde la central.
+    pub about: &'static str,
     block: u8,
     byte: usize,
     bit: u8,
@@ -58,6 +60,7 @@ pub static SETTINGS: [Setting; 7] = [
         states: ["halógeno", "LED"],
         what: "Para focos LED: quita el parpadeo y el aviso de ampolleta quemada.",
         proof: Proof::Works,
+        about: "TIPM",
         block: LIGHTS,
         byte: 0,
         bit: 0x02,
@@ -67,6 +70,7 @@ pub static SETTINGS: [Setting; 7] = [
         states: ["halógeno", "LED"],
         what: "En un Wrangler JK 2012 se guardó bien, pero no quitó el aviso. En otros Chrysler deja prendidas también las bajas.",
         proof: Proof::NoEffect,
+        about: "TIPM",
         block: LIGHTS,
         byte: 0,
         bit: 0x04,
@@ -76,6 +80,7 @@ pub static SETTINGS: [Setting; 7] = [
         states: ["siguen prendidos", "se apagan"],
         what: "Qué hacen los neblineros delanteros al poner las luces altas.",
         proof: Proof::Untried,
+        about: "TIPM",
         block: LIGHTS,
         byte: 0,
         bit: 0x40,
@@ -85,6 +90,7 @@ pub static SETTINGS: [Setting; 7] = [
         states: ["no", "sí"],
         what: "Un toque corto a la palanca hace parpadear tres veces, para cambiar de pista.",
         proof: Proof::Untried,
+        about: "TIPM",
         block: LIGHTS,
         byte: 1,
         bit: 0x02,
@@ -94,6 +100,7 @@ pub static SETTINGS: [Setting; 7] = [
         states: ["no lo trae", "lo trae"],
         what: "Si el auto vigila la presión. Activarlo sin sensores en las ruedas solo agrega fallas.",
         proof: Proof::Untried,
+        about: "TPM",
         block: EQUIPMENT,
         byte: 0,
         bit: 0x01,
@@ -103,6 +110,7 @@ pub static SETTINGS: [Setting; 7] = [
         states: ["no", "sí"],
         what: "Si el tablero muestra la brújula y la temperatura exterior.",
         proof: Proof::Untried,
+        about: "CCN",
         block: EQUIPMENT,
         byte: 0,
         bit: 0x02,
@@ -112,6 +120,7 @@ pub static SETTINGS: [Setting; 7] = [
         states: ["no los trae", "los trae"],
         what: "Para cuando se le ponen o se le sacan al volante.",
         proof: Proof::Untried,
+        about: "RADIO",
         block: EQUIPMENT,
         byte: 0,
         bit: 0x20,
@@ -128,13 +137,14 @@ impl Setting {
         Some(data[self.byte] & self.bit != 0)
     }
 
-    fn with(&self, mut data: Block, on: bool) -> Block {
-        if on {
-            data[self.byte] |= self.bit;
-        } else {
-            data[self.byte] &= !self.bit;
-        }
-        data
+    pub fn edit(&self, on: bool) -> Edit {
+        let value = if on { self.bit } else { 0 };
+        Edit { module: tipm(), block: self.block, length: LENGTH, byte: self.byte, mask: self.bit, value, expected: None }
+    }
+
+    /// Si el bloque de esta opción está en el respaldo.
+    pub fn is_saved(&self, config: &Config) -> bool {
+        block(config, self.block).is_some()
     }
 
     pub fn state(&self, on: bool) -> &'static str {
@@ -186,8 +196,8 @@ impl Drivetrain {
 /// ¿El auto dice traer sensores de presión? `None` si no lo dice con claridad.
 pub fn has_tire_pressure(adapter: &mut Adapter) -> Result<Option<bool>, RequestError> {
     let sensors = &SETTINGS[4];
-    Ok(match read_block(adapter, sensors.block) {
-        Ok(data) => data.and_then(|d| sensors.read(&d)),
+    Ok(match read_block(adapter, tipm(), sensors.block) {
+        Ok(data) => data.try_into().ok().and_then(|d| sensors.read(&d)),
         Err(e) if fatal(&e) => return Err(e),
         Err(_) => None,
     })
@@ -197,7 +207,7 @@ fn fatal(e: &RequestError) -> bool {
     matches!(e, RequestError::Adapter(_) | RequestError::Bus(_))
 }
 
-/// Lista cerrada de lo que se le manda a la central para esto, además de leer.
+/// Lista cerrada de lo que se le manda a un computador para esto, además de leer.
 enum Order {
     Open,
     Close,
@@ -205,8 +215,8 @@ enum Order {
 }
 
 impl Order {
-    fn write(id: u8, data: Block) -> Self {
-        Self::Write([&[0x3B, id][..], &data].concat())
+    fn write(id: u8, data: &[u8]) -> Self {
+        Self::Write([&[0x3B, id][..], data].concat())
     }
 }
 
@@ -222,6 +232,20 @@ impl Request for Order {
     fn is_answered_by(&self, response: &[u8]) -> bool {
         response.first() == Some(&(self.service() + 0x40))
     }
+}
+
+/// Un cambio concreto: qué bits de qué dato, y qué valor les toca.
+#[derive(Clone, Copy, Debug)]
+pub struct Edit {
+    pub(crate) module: &'static Module,
+    pub(crate) block: u8,
+    /// El largo que debe tener el bloque; si tiene otro, no es el conocido y no se toca.
+    pub(crate) length: usize,
+    pub(crate) byte: usize,
+    pub(crate) mask: u8,
+    pub(crate) value: u8,
+    /// Lo que debería haber ahora, si solo se admite un valor de partida.
+    pub(crate) expected: Option<u8>,
 }
 
 /// Toda la configuración que la central entregue. Solo lee.
@@ -266,64 +290,64 @@ pub enum Change {
     Uncertain { before: Vec<u8>, why: String },
 }
 
-/// Cambia solo el bit de esa opción y comprueba. `saved` es la primera configuración leída de
-/// este auto, ya guardada en el disco: sin ese bloque a salvo, no se escribe.
-pub fn change(adapter: &mut Adapter, setting: &Setting, on: bool, saved: &Config) -> Result<Change, RequestError> {
-    let id = setting.block;
-    let before = match read_block(adapter, id) {
-        Ok(Some(data)) => data,
-        Ok(None) => return Ok(Change::Unchanged("La configuración de esta central no tiene la forma conocida.".into())),
+/// Hace un cambio y comprueba. `saved` dice si ese bloque ya está respaldado en el disco: si
+/// no, no se escribe.
+pub fn change(adapter: &mut Adapter, edit: Edit, saved: bool) -> Result<Change, RequestError> {
+    let Edit { module, block: id, length, byte, mask, value, expected } = edit;
+    let before = match read_block(adapter, module, id) {
+        Ok(data) if data.len() == length && byte < length => data,
+        Ok(_) => return Ok(Change::Unchanged("La configuración no tiene la forma conocida.".into())),
         Err(e) if fatal(&e) => return Err(e),
         Err(e) => return Ok(Change::Unchanged(format!("No pude leer la configuración: {e}."))),
     };
-    if setting.read(&before) == Some(on) {
+    if before[byte] & mask == value & mask {
         return Ok(Change::Already);
     }
-    if block(saved, id).is_none() {
+    if expected.is_some_and(|e| before[byte] != e) {
+        return Ok(Change::Unchanged("Ahora tiene un valor distinto de los dos que la app conoce.".into()));
+    }
+    if !saved {
         return Ok(Change::Unchanged("Falta el respaldo de esa parte de la configuración.".into()));
     }
-    let wanted = setting.with(before, on);
-    if let Err(e) = adapter.converse(tipm().address, &Order::Open) {
+    let mut wanted = before.clone();
+    wanted[byte] = before[byte] & !mask | value & mask;
+    let place = module.address;
+    if let Err(e) = adapter.converse(place, &Order::Open) {
         // Pudo abrirse aunque la respuesta se perdiera.
-        let _ = adapter.converse(tipm().address, &Order::Close);
-        return Ok(Change::Unchanged(format!("La central no abrió la sesión para configurarla: {e}.")));
+        let _ = adapter.converse(place, &Order::Close);
+        return Ok(Change::Unchanged(format!("No abrió la sesión para configurarlo: {e}.")));
     }
-    let sent = adapter.write_long(tipm().address, &Order::write(id, wanted));
+    let sent = adapter.write_long(place, &Order::write(id, &wanted));
     // Lo que vale es lo que quedó, no lo que dijo.
-    let mut now = settled(adapter, id);
+    let mut now = settled(adapter, module, id);
     let mut restored = false;
-    if now.is_some_and(|d| d != wanted && d != before) {
-        let _ = adapter.write_long(tipm().address, &Order::write(id, before));
-        now = settled(adapter, id);
+    if now.as_ref().is_some_and(|d| *d != wanted && *d != before) {
+        let _ = adapter.write_long(place, &Order::write(id, &before));
+        now = settled(adapter, module, id);
         restored = true;
     }
-    let _ = adapter.converse(tipm().address, &Order::Close);
-    let reason = sent.err().map_or("La central no guardó el cambio".into(), |e| format!("La central no hizo el cambio: {e}"));
-    let before_data = before.to_vec();
+    let _ = adapter.converse(place, &Order::Close);
+    let reason = sent.err().map_or("No guardó el cambio".into(), |e| format!("No hizo el cambio: {e}"));
     Ok(match now {
         Some(data) if data == wanted => Change::Done,
         Some(data) if data == before && restored => {
             Change::Unchanged("Quedó distinto de lo pedido, así que volví a poner lo que tenía.".into())
         }
         Some(data) if data == before => Change::Unchanged(format!("{reason}.")),
-        Some(_) => {
-            Change::Uncertain { before: before_data, why: "La configuración quedó distinta y no pude devolverla.".into() }
-        }
-        None => Change::Uncertain { before: before_data, why: "Mandé el cambio, pero no pude leer cómo quedó.".into() },
+        Some(_) => Change::Uncertain { before, why: "La configuración quedó distinta y no pude devolverla.".into() },
+        None => Change::Uncertain { before, why: "Mandé el cambio, pero no pude leer cómo quedó.".into() },
     })
 }
 
-/// `None` si no tiene el largo conocido: en ese caso no se toca.
-fn read_block(adapter: &mut Adapter, id: u8) -> Result<Option<Block>, RequestError> {
-    let response = adapter.request(tipm().address, &read(&[0x21, id]))?;
-    Ok(response[2..].try_into().ok())
+fn read_block(adapter: &mut Adapter, module: &Module, id: u8) -> Result<Vec<u8>, RequestError> {
+    Ok(adapter.request(module.address, &read(&[0x21, id]))?[2..].to_vec())
 }
 
-/// Le da tiempo a la central para guardar, e insiste si está ocupada.
-fn settled(adapter: &mut Adapter, id: u8) -> Option<Block> {
+/// Le da tiempo a guardar, e insiste si está ocupado.
+fn settled(adapter: &mut Adapter, module: &Module, id: u8) -> Option<Vec<u8>> {
     (0..4).find_map(|_| {
         std::thread::sleep(Duration::from_millis(300));
-        read_block(adapter, id).ok().flatten()
+        read_block(adapter, module, id).ok()
     })
 }
 
@@ -348,7 +372,9 @@ mod tests {
             assert_eq!(setting.bit.count_ones(), 1);
             let before = block(&real(), setting.block).unwrap();
             for on in [true, false] {
-                let after = setting.with(before, on);
+                let edit = setting.edit(on);
+                let mut after = before;
+                after[edit.byte] = before[edit.byte] & !edit.mask | edit.value & edit.mask;
                 assert_eq!(setting.read(&after), Some(on));
                 let changed: u32 = before.iter().zip(after).map(|(a, b)| (a ^ b).count_ones()).sum();
                 assert!(changed <= 1, "{}", setting.name);

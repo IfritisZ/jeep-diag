@@ -15,7 +15,7 @@ use jeep_diag::request::is_read_service;
 use jeep_diag::settings::{self, SETTINGS};
 use jeep_diag::sim::{GearboxSpeaks, ODOMETER, Simulator, VIN};
 use jeep_diag::vehicle::{self, MODULES, Outcome, PCM, TCM};
-use jeep_diag::worker::{self, Command, Event, Target};
+use jeep_diag::worker::{self, Choice, Command, Event, Target};
 
 type Requests = Arc<Mutex<Vec<Vec<u8>>>>;
 
@@ -539,7 +539,7 @@ fn a_wrong_number_is_not_found() {
             findings.push(explore::Finding { question: question.clone(), data });
         }
     }
-    assert_eq!(findings.len(), 2);
+    assert_eq!(findings.len(), 3);
     assert!(odometer::locate(ODOMETER, dash, &findings).is_some());
     assert!(odometer::locate(ODOMETER + 50, dash, &findings).is_none());
     assert!(requests.lock().unwrap().iter().all(|r| is_read_service(r[0])));
@@ -573,23 +573,23 @@ fn the_led_option_changes_one_bit_and_can_be_undone() {
     assert_eq!((state, result), (([false, false], vec![]), None));
     assert!(!sent.iter().any(|t| t.starts_with("STPX") || t.starts_with("10")), "leer no abre sesión ni escribe");
 
-    let (state, result, sent) = run(Some((&SETTINGS[0], true)));
+    let (state, result, sent) = run(Some((Choice::Known(&SETTINGS[0]), true)));
     assert_eq!(state, ([true, false], vec!["Bloque 03, dato 1: 10 → 12".to_owned()]));
     assert!(result.unwrap().0);
     assert_eq!(writes(&sent), ["STPXD:3B0312BE0202020200000300000000 00".replace(' ', "")]);
     assert!(sent.contains(&"1081".to_owned()), "debe cerrar la sesión");
 
-    let (_, result, sent) = run(Some((&SETTINGS[0], true)));
+    let (_, result, sent) = run(Some((Choice::Known(&SETTINGS[0]), true)));
     assert!(result.unwrap().1.contains("Ya estaba") && writes(&sent).is_empty());
 
     // Las altas se suman a las bajas, y se sacan sin tocarlas.
-    let (state, _, sent) = run(Some((&SETTINGS[1], true)));
+    let (state, _, sent) = run(Some((Choice::Known(&SETTINGS[1]), true)));
     assert_eq!(state.0, [true, true]);
     assert_eq!(writes(&sent), ["STPXD:3B0316BE020202020000030000000000"]);
-    let (state, ..) = run(Some((&SETTINGS[1], false)));
+    let (state, ..) = run(Some((Choice::Known(&SETTINGS[1]), false)));
     assert_eq!(state.0, [true, false]);
 
-    let (state, result, sent) = run(Some((&SETTINGS[0], false)));
+    let (state, result, sent) = run(Some((Choice::Known(&SETTINGS[0]), false)));
     assert_eq!(state, ([false, false], vec![]));
     assert!(result.unwrap().0);
     assert_eq!(writes(&sent), ["STPXD:3B0310BE020202020000030000000000"]);
@@ -609,14 +609,14 @@ fn a_refused_led_change_leaves_everything_as_it_was() {
     let (mut adapter, _) = connect(simulator);
     for setting in &SETTINGS {
         let first = saved(&mut adapter);
-        let result = change(&mut adapter, setting, !setting.is_on(&first).unwrap(), &first).unwrap();
+        let result = change(&mut adapter, setting.edit(!setting.is_on(&first).unwrap()), true).unwrap();
         assert!(matches!(&result, Change::Unchanged(why) if why.contains("clave")), "{result:?}");
         assert_eq!(saved(&mut adapter), first);
     }
 
     // Sin respaldo no se escribe.
     let (mut adapter, requests) = connect(Simulator::frozen_at(0.0));
-    let result = change(&mut adapter, &SETTINGS[1], true, &Default::default()).unwrap();
+    let result = change(&mut adapter, SETTINGS[1].edit(true), false).unwrap();
     assert!(matches!(result, Change::Unchanged(_)));
     assert!(requests.lock().unwrap().iter().all(|r| is_read_service(r[0])));
 }
@@ -628,10 +628,10 @@ fn every_setting_goes_and_comes_back() {
     let first = settings::read_config(&mut adapter).unwrap();
     for setting in &SETTINGS {
         let on = setting.is_on(&first).unwrap();
-        assert_eq!(change(&mut adapter, setting, !on, &first).unwrap(), Change::Done);
+        assert_eq!(change(&mut adapter, setting.edit(!on), true).unwrap(), Change::Done);
         let now = settings::read_config(&mut adapter).unwrap();
         assert_eq!((setting.is_on(&now), settings::differences(&first, &now).len()), (Some(!on), 1));
-        assert_eq!(change(&mut adapter, setting, on, &first).unwrap(), Change::Done);
+        assert_eq!(change(&mut adapter, setting.edit(on), true).unwrap(), Change::Done);
         assert_eq!(settings::read_config(&mut adapter).unwrap(), first);
     }
 }
@@ -649,4 +649,90 @@ fn the_steering_sensor_and_the_missing_tire_module_are_told_apart() {
     simulator.equipment[0] |= 1;
     let (mut adapter, _) = connect(simulator);
     assert_eq!(vehicle::scan(&mut adapter, vehicle::find("TPM").unwrap()).unwrap().outcome, Outcome::Silent);
+}
+
+/// Foto, cambiar las unidades en el menú del tablero, comparar, y desde ahí cambiarlas aquí.
+#[test]
+fn an_option_is_learned_from_the_dashboard_and_then_changed() {
+    use jeep_diag::learn;
+    use jeep_diag::settings::{Change, change};
+    let simulator = Simulator::frozen_at(0.0);
+    let units = Arc::clone(&simulator.units);
+    let (mut adapter, requests) = connect(simulator);
+    let cluster = vehicle::find("CCN").unwrap();
+    let mut photo = || {
+        let found = explore::questions()[0]
+            .iter()
+            .filter_map(|q| match explore::ask(&mut adapter, cluster, q).unwrap() {
+                Answer::Data(data) => Some(explore::Finding { question: q.clone(), data }),
+                _ => None,
+            })
+            .collect();
+        learn::steady(&mut adapter, cluster, found, |_| true).unwrap().unwrap()
+    };
+    let before = photo();
+    *units.lock().unwrap() = 1;
+    let (mut found, other) = learn::compare(cluster, 148_213.0, &before, &photo());
+    assert!(other.is_empty() && found.len() == 1, "{found:?} {other:?}");
+    assert!(requests.lock().unwrap().iter().all(|r| is_read_service(r[0])), "aprender solo lee");
+
+    let mut miles = found.remove(0);
+    miles.name = "Unidades en millas".into();
+    // Sobrevive en el archivo del auto, y lo inválido no entra.
+    let mut known = jeep_diag::knowledge::Knowledge::default();
+    known.learn(miles.clone());
+    let text = known.text() + "opcion;WCM;10;7;1;00;01;llave\n";
+    let known = jeep_diag::knowledge::Knowledge::parse(&text);
+    assert_eq!(known.learned, [miles.clone()]);
+
+    assert_eq!(change(&mut adapter, miles.edit(false).unwrap(), true).unwrap(), Change::Done);
+    assert_eq!(*units.lock().unwrap(), 0);
+    assert_eq!(change(&mut adapter, miles.edit(true).unwrap(), true).unwrap(), Change::Done);
+    assert_eq!(*units.lock().unwrap(), 1);
+    // Un tercer valor: la app no sabe qué es y no lo toca.
+    *units.lock().unwrap() = 5;
+    assert!(matches!(change(&mut adapter, miles.edit(false).unwrap(), true).unwrap(), Change::Unchanged(_)));
+    assert_eq!(*units.lock().unwrap(), 5);
+}
+
+/// Sin saber dónde está el odómetro no se aprende nada; con él, la foto queda para después.
+#[test]
+fn learning_waits_for_the_odometer() {
+    let root = std::env::temp_dir().join(format!("jeep-diag-foto-{}", std::process::id()));
+    let (sender, events) = mpsc::channel();
+    let commands = worker::spawn(root.clone(), move |e| drop(sender.send(e)));
+    let next = || events.recv_timeout(Duration::from_secs(30)).expect("el hilo dejó de contestar");
+    let cluster = vehicle::find("CCN").unwrap();
+    commands.send(Command::Connect(Target::Simulator)).unwrap();
+    let photo = || {
+        commands.send(Command::Photo(cluster)).unwrap();
+        let mut errors = Vec::new();
+        loop {
+            match next() {
+                Event::Error(why) => errors.push(why),
+                Event::PhotoTaken { count, .. } => return (count, errors),
+                _ => {}
+            }
+        }
+    };
+    let (count, errors) = photo();
+    assert!(count.is_none() && errors[0].contains("odómetro"), "{errors:?}");
+    commands.send(Command::FindOdometer { km: ODOMETER }).unwrap();
+    while !matches!(next(), Event::OdometerSearched { found: Some(_) }) {}
+    assert_eq!(photo(), (Some(1), vec![]));
+
+    // La foto sobrevive a desconectarse, que es lo que hay que hacer para usar otro programa.
+    commands.send(Command::Disconnect).unwrap();
+    commands.send(Command::Connect(Target::Simulator)).unwrap();
+    commands.send(Command::Compare(cluster)).unwrap();
+    let (found, other) = loop {
+        match next() {
+            Event::Compared { found, other, .. } => break (found, other),
+            Event::Error(why) => panic!("{why}"),
+            _ => {}
+        }
+    };
+    assert!(found.is_empty() && other.is_empty());
+    commands.send(Command::Disconnect).unwrap();
+    std::fs::remove_dir_all(&root).ok();
 }

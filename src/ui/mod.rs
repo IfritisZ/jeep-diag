@@ -35,9 +35,10 @@ use crate::jeep::{CENTER, Doors, HOME, Jeep, Point, View};
 use crate::knowledge::{Knowledge, Named};
 use crate::link::{self, PortInfo};
 use crate::live::{SPEED, Sample};
-use crate::settings::{Config, SETTINGS, Setting};
+use crate::learn::Learned;
+use crate::settings::{Config, SETTINGS};
 use crate::vehicle::{self, EngineSnapshot, MODULES, Module, ModuleReport, Outcome, Version};
-use crate::worker::{self, Command, Event, Target};
+use crate::worker::{self, Choice, Command, Event, Target};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
@@ -224,10 +225,12 @@ pub struct JeepApp {
     clearing: usize,
     clear_open: bool,
     /// Lo que se pregunta antes de cambiar: cuál opción, y cómo quedaría.
-    setting_wanted: (usize, bool),
+    setting_wanted: (Choice, bool),
     setting_open: bool,
     /// Las opciones del auto, y qué cambió desde la primera lectura.
     config: Option<(Config, Vec<String>)>,
+    /// Lo que cambió en un computador desde su foto, con el nombre que se le va escribiendo.
+    compared: Option<(usize, Vec<Learned>, Vec<String>)>,
     /// La ventana que pide lo que marca el tablero, y lo que se ha escrito en ella.
     odometer_open: bool,
     odometer_typed: String,
@@ -302,9 +305,10 @@ impl JeepApp {
             error_open: false,
             clearing: 0,
             clear_open: false,
-            setting_wanted: (0, true),
+            setting_wanted: (Choice::Known(&SETTINGS[0]), true),
             setting_open: false,
             config: None,
+            compared: None,
             odometer_open: false,
             odometer_typed: String::new(),
             odometer_focus: false,
@@ -419,7 +423,7 @@ impl JeepApp {
     }
 
     /// Sin `change`, solo lee.
-    pub fn configure(&mut self, change: Option<(&'static Setting, bool)>) {
+    pub fn configure(&mut self, change: Option<(Choice, bool)>) {
         if self.is_idle() {
             self.activity = Activity::Configuring;
             self.send(Command::Configure { change });
@@ -427,9 +431,20 @@ impl JeepApp {
     }
 
     /// Abre la pregunta; no cambia nada todavía.
-    pub fn ask_setting(&mut self, index: usize, on: bool) {
-        self.setting_wanted = (index.min(SETTINGS.len() - 1), on);
+    pub fn ask_setting(&mut self, choice: Choice, on: bool) {
+        self.setting_wanted = (choice, on);
         self.setting_open = true;
+    }
+
+    /// La foto de un computador, o qué cambió desde ella. Solo leen.
+    pub fn learn(&mut self, module: usize, compare: bool) {
+        if self.is_idle() {
+            let target = &MODULES[module];
+            self.exploring = Some(module);
+            self.compared = None;
+            self.activity = Activity::Exploring { done: 0, total: 1, found: 0 };
+            self.send(if compare { Command::Compare(target) } else { Command::Photo(target) });
+        }
     }
 
     /// Abre la pregunta; no borra nada todavía.
@@ -601,6 +616,7 @@ impl JeepApp {
                     self.odometer_typed.clear();
                     self.known = Knowledge::default();
                     self.config = None;
+                    self.compared = None;
                     self.link = Link::On { adapter, simulated, folder };
                 }
                 Event::Disconnected => {
@@ -657,6 +673,13 @@ impl JeepApp {
                 }
                 Event::ConfigStarted => self.activity = Activity::Configuring,
                 Event::Config { config, changes } => self.config = Some((config, changes)),
+                Event::PhotoTaken { count: Some(count), .. } => {
+                    ctx.toast(Some(Icon::Check), format!("Foto guardada: {count} datos. Ahora cambia una sola cosa."));
+                }
+                Event::PhotoTaken { count: None, .. } => {}
+                Event::Compared { module, found, other } => {
+                    self.compared = index_of(module).map(|i| (i, found, other));
+                }
                 Event::ConfigFinished { result } => {
                     self.activity = Activity::Idle;
                     match result {

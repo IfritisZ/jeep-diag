@@ -66,6 +66,8 @@ pub struct Simulator {
     pub lights: [u8; 14],
     pub equipment: [u8; 14],
     pub lights_locked: bool,
+    /// Las unidades del tablero, que también se cambian desde su propio menú.
+    pub units: Arc<Mutex<u8>>,
     configuring: bool,
     incoming: Vec<u8>,
     outgoing: VecDeque<u8>,
@@ -115,6 +117,7 @@ impl Simulator {
             lights: [0x10, 0xBE, 2, 2, 2, 2, 0, 0, 3, 0, 0, 0, 0, 0],
             equipment: [0x3E, 0x02, 0x05, 0, 2, 2, 3, 1, 3, 0x90, 0x80, 0x1E, 0x92, 0],
             lights_locked: false,
+            units: Arc::default(),
             configuring: false,
             incoming: Vec::new(),
             outgoing: VecDeque::new(),
@@ -303,6 +306,19 @@ impl Simulator {
                     }
                     [0x22, 0xF1, 0x87] => [&[0x62, 0xF1, 0x87][..], b"SIMULADOR2"].concat(),
                     [0x22, ..] => refuse(0x31),
+                    // El segundo dato es la unidad: 0 kilómetros, 1 millas.
+                    [0x21, 0x10] => {
+                        vec![0x61, 0x10, 0x55, *self.units.lock().expect("unidades"), 0x66, 0x77, 0x88, 0x99, 0xAA]
+                    }
+                    [0x21, ..] => refuse(0x12),
+                    [0x10, session] => {
+                        self.configuring = *session == 0x92;
+                        vec![0x50, *session]
+                    }
+                    [0x3B, 0x10, data @ ..] if self.configuring && data.len() == 7 => {
+                        *self.units.lock().expect("unidades") = data[1];
+                        vec![0x7B, 0x10]
+                    }
                     _ => refuse(0x11),
                 },
             ),
