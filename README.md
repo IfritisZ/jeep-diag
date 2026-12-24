@@ -6,9 +6,9 @@ codes of every control unit it can reach, live sensors, and data specific to eac
 **[Download the latest version](https://github.com/IfritisZ/openOBD/releases/latest)** ·
 [User guide](docs/user-guide.md) · [Supported cars](docs/supported-cars.md) · [Contributing](CONTRIBUTING.md)
 
-https://github.com/user-attachments/assets/aa517f99-0309-4024-aa2a-32b1956a0495
+https://github.com/user-attachments/assets/4b25104f-bd0e-4274-b7c0-e2e6bdf8f201
 
-Shown with the simulated cars. [Video file](docs/video/openobd-demo.mp4) · [Credits](docs/video/CREDITS.md)
+Shown with the simulated cars; turn the sound on. [Video file](docs/video/openobd-demo.mp4) · [Credits](docs/video/CREDITS.md)
 
 The app is in English and Spanish.
 
