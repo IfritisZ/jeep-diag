@@ -1,6 +1,6 @@
-//! La biblioteca de autos: qué computadores tiene cada marca, qué datos entrega cada modelo y
-//! cómo se traducen. Los archivos los arma `herramientas/biblioteca.py` desde proyectos públicos
-//! (OBDb, opendbc y dtc-database); lo que dicen no se ha comprobado con esta app.
+//! The car library: which control units each make has, which data each model returns and how they are
+//! converted. The files are built by `tools/library.py` from public projects (OBDb, opendbc and
+//! dtc-database); what they say has not been verified with this app.
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
@@ -9,8 +9,8 @@ use crate::elm::{Address, Bus};
 use crate::mazda;
 use crate::vehicle::{ACCENT, MAZDA, Module, PCM, TCM};
 
-const CARS: &str = include_str!("../recursos/autos.txt");
-const CODES: &str = include_str!("../recursos/codigos_marcas.txt");
+const CARS: &str = include_str!("../assets/cars.txt");
+const CODES: &str = include_str!("../assets/codes_makes.txt");
 
 struct Brand {
     name: &'static str,
@@ -19,12 +19,12 @@ struct Brand {
 }
 
 struct Library {
-    /// Una pregunta y sus datos, tal como vienen en el archivo.
+    /// A question and its values, just as they come in the file.
     questions: Vec<(&'static str, Vec<&'static str>)>,
     brands: Vec<Brand>,
 }
 
-/// El Accent lleva su propia lista: la de la marca mezcla los de autos eléctricos e híbridos.
+/// The Accent has its own list: the make's one mixes in electric and hybrid cars.
 static ACCENT_MODULES: LazyLock<Vec<Module>> = LazyLock::new(|| [TCM, PCM].into_iter().chain(&ACCENT).cloned().collect());
 
 static LIBRARY: LazyLock<Library> = LazyLock::new(|| {
@@ -46,7 +46,7 @@ static LIBRARY: LazyLock<Library> = LazyLock::new(|| {
                 let model = library.brands.last_mut().and_then(|b| b.models.last_mut());
                 model.into_iter().for_each(|m| m.1 = rest);
             }
-            // El dato de una pregunta: su primer campo puede venir vacío.
+            // A question's value: its first field may be empty.
             _ => library.questions.last_mut().into_iter().for_each(|q| q.1.push(line)),
         }
     }
@@ -64,7 +64,7 @@ fn fixed(text: String) -> &'static str {
     Box::leak(text.into_boxed_str())
 }
 
-/// Dos computadores del mismo tipo se distinguen por su dirección.
+/// Two control units of the same type are told apart by their address.
 fn tell_apart(modules: &mut [Module]) {
     let mut count = BTreeMap::new();
     modules.iter().for_each(|m| *count.entry(m.name).or_insert(0) += 1);
@@ -73,12 +73,12 @@ fn tell_apart(modules: &mut [Module]) {
     }
 }
 
-/// «7E0,7E8,,engine». El motor y la caja de la norma ya están en la lista.
+/// "7E0,7E8,,engine". The standard engine and gearbox are already in the list.
 fn module(text: &'static str) -> Option<Module> {
     let mut fields = text.split(',');
     let address = address(&mut fields)?;
     let kind = fields.next().unwrap_or_default();
-    // En los autos de 29 bits, el motor y la caja se encuentran al conectar.
+    // In 29-bit cars, the engine and gearbox are found on connecting.
     let known = [PCM.address, TCM.address].contains(&address) || address.tx > 0x7FF && ["engine", "transmission"].contains(&kind);
     let (name, what) = describe(kind);
     let short = fixed(short(address));
@@ -92,7 +92,7 @@ fn module(text: &'static str) -> Option<Module> {
     })
 }
 
-/// La sigla de un computador sin nombre propio dice su dirección completa.
+/// The short name of a unit without a name of its own is its full address.
 pub fn short(address: Address) -> String {
     let Address { tx, rx, ext, .. } = address;
     match ext {
@@ -141,7 +141,7 @@ fn address<'a>(fields: &mut impl Iterator<Item = &'a str>) -> Option<Address> {
     Some(Address { tx, rx, ext, bus: Bus::Main })
 }
 
-/// Un auto de la biblioteca: la marca y, si se sabe, el modelo.
+/// A car in the library: the make and, if known, the model.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CarId {
     brand: u16,
@@ -156,7 +156,7 @@ pub fn models(brand: &str) -> Vec<&'static str> {
     LIBRARY.brands.iter().filter(|b| b.name == brand).flat_map(|b| b.models.iter().map(|m| m.0)).collect()
 }
 
-/// La biblioteca escribe los guiones como espacios: «CX 5» es el CX-5.
+/// The library writes hyphens as spaces: "CX 5" is the CX-5.
 pub fn display(model: &str) -> String {
     match model.split_once(' ') {
         Some((start @ ("CX" | "MX" | "C" | "CR" | "HR" | "BR" | "ZR" | "WR"), rest)) => format!("{start}-{rest}"),
@@ -164,7 +164,7 @@ pub fn display(model: &str) -> String {
     }
 }
 
-/// Un modelo vacío es «no sé cuál».
+/// An empty model means "I don't know which one".
 pub fn find(brand: &str, model: &str) -> Option<CarId> {
     let index = LIBRARY.brands.iter().position(|b| b.name == brand)?;
     let models = &LIBRARY.brands[index].models;
@@ -172,10 +172,10 @@ pub fn find(brand: &str, model: &str) -> Option<CarId> {
     Some(CarId { brand: index as u16, model })
 }
 
-/// La marca sale de los tres primeros caracteres del chasis. El modelo casi nunca se puede
-/// saber: cada fábrica lo anota a su manera.
+/// The make comes from the first three characters of the VIN. The model can hardly ever be known: each
+/// factory writes it its own way.
 pub fn from_vin(vin: &str) -> Option<CarId> {
-    // JM3 en Norteamérica; JMZ, JM0, JM6 o JM7 en el resto. Después van el modelo y la generación.
+    // JM3 in North America; JMZ, JM0, JM6 or JM7 elsewhere. Then come the model and the generation.
     if vin.starts_with("JM") && vin.get(3..5) == Some("KF") {
         return find("Mazda", "CX-5").or_else(|| find("Mazda", "CX 5"));
     }
@@ -200,7 +200,7 @@ impl CarId {
         if (self.brand(), self.model()) == ("Hyundai", Some("Accent")) { &ACCENT_MODULES } else { &self.entry().modules }
     }
 
-    /// Lo que se le puede preguntar a un computador de este modelo.
+    /// What a control unit of this model can be asked.
     pub fn questions(self, address: Address, year: Option<u16>) -> Vec<Question> {
         let Some(model) = self.model else { return Vec::new() };
         let used = self.entry().models[usize::from(model)].1;
@@ -213,8 +213,8 @@ impl CarId {
     }
 }
 
-/// «2018-2020», «-2018», «2025-», «2019+2021», o «2028-2020» para todos menos esos de en medio.
-/// Sin saber el año se pregunta igual: lo peor que pasa es que no conteste.
+/// "2018-2020", "-2018", "2025-", "2019+2021", or "2028-2020" for all except those in between. With an
+/// unknown year it is asked anyway: the worst that can happen is no answer.
 fn applies(rule: &str, year: Option<u16>) -> bool {
     let (Some(year), false) = (year, rule.is_empty()) else { return true };
     let Some((from, to)) = rule.split_once('-') else { return rule.split('+').any(|y| y.parse() == Ok(year)) };
@@ -237,9 +237,9 @@ impl Question {
     }
 }
 
-/// Un dato: en qué bits de la respuesta está y cómo se convierte.
+/// A value: which bits of the answer it is in and how it is converted.
 pub struct Signal {
-    /// Qué es, si es uno de los datos comunes a todos los autos.
+    /// What it is, if it is one of the values common to all cars.
     pub metric: &'static str,
     english: &'static str,
     start: usize,
@@ -251,7 +251,7 @@ pub struct Signal {
     add: f64,
     least: f64,
     most: f64,
-    /// Desde aquí hacia abajo, o hacia arriba, significa «sin dato».
+    /// From here down, or up, it means "no data".
     empty_below: Option<f64>,
     empty_above: Option<f64>,
     unit: &'static str,
@@ -294,7 +294,7 @@ impl Signal {
         Some(if self.signed { (raw << unused) as i64 >> unused } else { raw as i64 })
     }
 
-    /// `None` si el dato no viene, o si está fuera de lo que puede marcar.
+    /// `None` if the value is not there, or is outside what it can read.
     pub fn value(&self, data: &[u8]) -> Option<f64> {
         let value = self.raw(data)? as f64 * self.multiply / self.divide + self.add;
         let empty = self.empty_below.is_some_and(|e| value <= e) || self.empty_above.is_some_and(|e| value >= e);
@@ -318,19 +318,19 @@ impl Signal {
             "milesPerHour" => (value * 1.609_344, "km/h"),
             other => (value, UNITS.iter().find(|(name, _)| *name == other).map_or("", |(_, unit)| unit)),
         };
-        // Un voltaje de 0,95 necesita sus dos decimales; un odómetro, ninguno.
+        // A voltage of 0.95 needs its two decimals; an odometer, none.
         let digits = if value.abs() < 10.0 { 2 } else { usize::from(value.abs() < 1000.0) };
         let number = format!("{value:.digits$}");
         let number = if number.contains('.') { number.trim_end_matches('0').trim_end_matches('.') } else { &number };
         Some(format!("{} {unit}", number.replace('.', ",")).trim_end().to_owned())
     }
 
-    /// En español si es de los comunes; si no, como viene en la biblioteca, en inglés.
+    /// In Spanish if it is a common one; otherwise as it comes in the library, in English.
     pub fn name(&self) -> &'static str {
         METRICS.iter().find(|(metric, _)| *metric == self.metric).map_or(self.english, |(_, name)| name)
     }
 
-    /// En kilómetros, si es el odómetro.
+    /// In kilometres, if it is the odometer.
     pub fn odometer(&self, data: &[u8]) -> Option<f64> {
         let factor = match (self.metric, self.unit) {
             ("odometer", "kilometers") => 1.0,
@@ -342,7 +342,7 @@ impl Signal {
     }
 }
 
-/// Lo que significa un código en una marca, en inglés. Primero lo que dice la marca.
+/// What a code means in a make, in English. What the make says comes first.
 pub fn code(brand: Option<&str>, code: &str) -> Option<&'static str> {
     static BY_BRAND: LazyLock<Vec<(&str, BTreeMap<&str, &str>)>> = LazyLock::new(|| {
         let mut lists = vec![("", BTreeMap::new())];
@@ -421,8 +421,8 @@ const METRICS: [(&str, &str); 48] = [
     ("driveMode", "Modo de manejo"),
 ];
 
-/// Comienzo del chasis → marca. Son los códigos de fábrica de la norma ISO 3780. En los que una
-/// fábrica usa para varias marcas (Chrysler) va la más común; la persona puede corregirlo.
+/// Start of the VIN → make. These are the factory codes of the ISO 3780 standard. For those a factory uses
+/// for several makes (Chrysler) the most common one is listed; the person can correct it.
 const MAKERS: &[(&str, &str)] = &[
     ("JM", "Mazda"), ("3MZ", "Mazda"), ("3MY", "Mazda"), ("MM6", "Mazda"), ("MM7", "Mazda"), ("MM8", "Mazda"),
     ("7MM", "Mazda"), ("4F2", "Mazda"), ("4F4", "Mazda"), ("1YV", "Mazda"),
@@ -478,13 +478,13 @@ const MAKERS: &[(&str, &str)] = &[
     ("LMG", "GAC"),
 ];
 
-/// Los computadores que se encuentran al buscar y que la tabla de Mazda nombra.
+/// The control units found by searching that Mazda's table names.
 pub fn extra(tx: u32) -> Option<&'static str> {
     mazda::EXTRAS.iter().find(|(extra, _)| *extra == tx).map(|(_, name)| *name)
 }
 
-/// Un computador de la biblioteca por su sigla. Como la sigla dice la dirección, da lo mismo de
-/// qué marca salga.
+/// A library control unit by its short name. Since the short name gives the address, it does not matter
+/// which make it comes from.
 pub fn by_short(short: &str) -> Option<&'static Module> {
     LIBRARY.brands.iter().flat_map(|b| &b.modules).find(|m| m.short == short)
 }
@@ -495,11 +495,11 @@ mod tests {
     use crate::request::ReadRequest;
 
     fn cx5() -> CarId {
-        // Número inventado.
+        // Made-up number.
         from_vin("JM3KFBDM0N0000000").unwrap()
     }
 
-    /// Lo que diría un computador del CX-5 con esa respuesta.
+    /// What a CX-5 control unit would say with that answer.
     fn told(short: &str, question: &[u8], data: &[u8]) -> Vec<(&'static str, String)> {
         let address = cx5().modules().iter().find(|m| m.short == short).unwrap().address;
         let asked = cx5().questions(address, Some(2022)).into_iter().filter(|q| q.bytes == question);
@@ -517,16 +517,16 @@ mod tests {
         }
         assert_eq!(from_vin("S1MULAD0R00000000"), None);
         for (_, brand) in MAKERS {
-            assert!(find(brand, "").is_some(), "{brand} no está en la biblioteca");
+            assert!(find(brand, "").is_some(), "{brand} is not in the library");
         }
     }
 
     #[test]
     fn known_values_are_translated() {
         assert_eq!(told("TCM", &[0x22, 0x1E, 0x1C], &[0x05, 0x50]), [("Aceite de la caja", "85 °C".to_owned())]);
-        assert_eq!(told("TCM", &[0x22, 0x1E, 0x1C], &[0xFF, 0xB0]), [("Aceite de la caja", "-5 °C".to_owned())], "bajo cero");
+        assert_eq!(told("TCM", &[0x22, 0x1E, 0x1C], &[0xFF, 0xB0]), [("Aceite de la caja", "-5 °C".to_owned())], "below zero");
         assert_eq!(told("IC", &[0x22, 0x2A, 0x06], &[0xB6]), [("Presión delantera izquierda", "2,5 bar".to_owned())]);
-        assert_eq!(told("IC", &[0x22, 0x2A, 0x06], &[0xFF]), [], "sin sensor no hay presión");
+        assert_eq!(told("IC", &[0x22, 0x2A, 0x06], &[0xFF]), [], "no sensor, no pressure");
         assert_eq!(told("IC", &[0x22, 0xDD, 0x01], &[0x00, 0xC3, 0x50]), [("Odómetro", "50000 km".to_owned())]);
         assert_eq!(told("DSC", &[0x22, 0x2B, 0x06], &[]), []);
     }
@@ -561,7 +561,7 @@ mod tests {
     fn codes_depend_on_the_brand() {
         assert_eq!(code(Some("Mazda"), "P1101"), Some("Mass Air Flow Sensor Circuit Out Of Self-Test Range"));
         assert_eq!(code(None, "P1101"), None);
-        // Los de la norma están en español en la otra lista.
+        // The standard ones are in Spanish in the other list.
         assert_eq!(crate::dtc::explain_in("U0121", Some("Toyota")), "Sin comunicación con el módulo ABS");
     }
 

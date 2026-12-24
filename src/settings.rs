@@ -1,19 +1,18 @@
-//! Las opciones del auto que guarda la central (TIPM).
+//! The car's options stored in the TIPM (the fuse box and body computer).
 //!
-//! Es lo único que esta app **configura**. En el JK las opciones de casi todo el auto viven en
-//! la central, que se las informa a los demás computadores. No se le puede mandar "activa
-//! esto": guarda bloques de datos y hay que escribirlos enteros. Por eso se lee el bloque de
-//! este auto, se cambia un solo bit, se escribe y se vuelve a leer. Nunca se escribe un bloque
-//! que no haya salido, segundos antes, del mismo auto.
+//! This is the only thing the app **configures**. In the JK almost every option of the car lives in the
+//! TIPM, which passes them on to the other control units. It cannot be told "turn this on": it stores blocks
+//! of data that have to be written whole. So this car's block is read, a single bit is changed, it is
+//! written and read again. A block that did not come from the same car seconds earlier is never written.
 //!
-//! De dónde sale cada cosa:
-//! - Abrir sesión `10 92`, leer `21 xx`, escribir `3B xx`, cerrar `10 81`: publicado para la
-//!   TIPM de las van Chrysler, que usa la misma dirección (chryslerminivan.net, "What you
-//!   never thought possible"). Leer y escribir el bloque 03 funcionó en un JK 2012 real.
-//! - Qué bit es cada opción: el orden de la lista publicada, de menor a mayor. En el bloque 0B
-//!   calza con un ejemplo resuelto ahí mismo (los datos `2D 32`), y en el 03 lo confirmó un JK
-//!   real: con el segundo bit dejaron de fallar solo las luces bajas.
-//! - Quedan fuera a propósito la llave, el inmovilizador y lo que no está ubicado con certeza.
+//! Where each thing comes from:
+//! - Open session `10 92`, read `21 xx`, write `3B xx`, close `10 81`: published for the TIPM of
+//!   Chrysler minivans, which uses the same address (chryslerminivan.net, "What you never
+//!   thought possible"). Reading and writing block 03 worked on a real 2012 JK.
+//! - Which bit is each option: the order of the published list, from lowest to highest. In block 0B
+//!   it matches an example worked out there (the data `2D 32`), and in 03 a real JK confirmed it:
+//!   with the second bit only the low beams stopped failing.
+//! - The key, the immobiliser and anything not located with certainty are left out on purpose.
 
 use std::time::Duration;
 
@@ -26,28 +25,28 @@ const NORMAL: u8 = 0x81;
 const LIGHTS: u8 = 0x03;
 const EQUIPMENT: u8 = 0x0B;
 const DRIVETRAIN: u8 = 0x0C;
-/// Los dos bloques que se escriben miden lo mismo.
+/// The two blocks that get written have the same length.
 const LENGTH: usize = 14;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Proof {
-    /// Cambiado en un JK real, con el efecto esperado.
+    /// Changed on a real JK, with the expected effect.
     Works,
-    /// Cambiado en un JK real: se guarda, pero no hizo lo que se buscaba.
+    /// Changed on a real JK: it is saved, but did not do what was wanted.
     NoEffect,
-    /// Publicado para otros Chrysler; nadie la ha cambiado en un JK con esta app.
+    /// Published for other Chryslers; nobody has changed it on a JK with this app.
     Untried,
 }
 
-/// Una opción que se puede prender o apagar.
+/// An option that can be turned on or off.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Setting {
     pub name: &'static str,
-    /// Cómo se llama cada posición: apagada y prendida.
+    /// What each position is called: off and on.
     pub states: [&'static str; 2],
     pub what: &'static str,
     pub proof: Proof,
-    /// Con qué computador tiene que ver, aunque la guarde la central.
+    /// Which control unit it relates to, even though the TIPM stores it.
     pub about: &'static str,
     block: u8,
     byte: usize,
@@ -128,7 +127,7 @@ pub static SETTINGS: [Setting; 7] = [
 ];
 
 impl Setting {
-    /// `None` si la central no entregó ese bloque o no tiene la forma conocida.
+    /// `None` if the TIPM did not return that block or it does not have the known shape.
     pub fn is_on(&self, config: &Config) -> Option<bool> {
         self.read(&block(config, self.block)?)
     }
@@ -142,7 +141,7 @@ impl Setting {
         Edit { module: tipm(), block: self.block, length: LENGTH, byte: self.byte, mask: self.bit, value, expected: None }
     }
 
-    /// Si el bloque de esta opción está en el respaldo.
+    /// Whether this option's block is in the backup.
     pub fn is_saved(&self, config: &Config) -> bool {
         block(config, self.block).is_some()
     }
@@ -158,26 +157,25 @@ fn block(config: &Config, id: u8) -> Option<Block> {
     config.get(&id)?.as_slice().try_into().ok()
 }
 
-/// Los bloques de configuración de la central que se guardan como respaldo.
+/// The TIPM configuration blocks saved as a backup.
 const BLOCKS: [u8; 12] = [0x01, 0x02, 0x03, 0x04, 0x05, 0x0A, 0x0B, 0x0C, 0x0D, 0x17, 0x18, 0x50];
 
 pub type Config = std::collections::BTreeMap<u8, Vec<u8>>;
 
 fn tipm() -> &'static Module {
-    vehicle::find("TIPM").expect("la central está en la lista")
+    vehicle::find("TIPM").expect("the TIPM is in the list")
 }
 
-/// Con qué ruedas y diferencial cree el auto que anda. Solo se muestra: la caja guarda su
-/// propia copia y no se sabe cambiar las dos a la vez.
+/// Which wheels and axle ratio the car thinks it has. Only shown: the gearbox keeps its own copy and how to
+/// change both at once is not known.
 ///
-/// Deducido: en dos JK 2012 reales los números calzan con la caja de transferencia (2,72) y
-/// con ruedas de fábrica.
+/// Deduced: on two real 2012 JKs the numbers match the transfer case (2.72) and the factory wheels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Drivetrain {
-    /// En milésimas.
+    /// In thousandths.
     pub axle: u16,
     pub low_range: u16,
-    /// El contorno de la rueda, en milímetros.
+    /// The wheel's circumference, in millimetres.
     pub tire: u16,
 }
 
@@ -192,29 +190,30 @@ impl Drivetrain {
         sensible.then_some(found)
     }
 
-    /// La altura de la rueda, en centímetros.
+    /// The wheel's height, in centimetres.
     pub fn height(&self) -> f64 {
         f64::from(self.tire) / std::f64::consts::PI / 10.0
     }
 
-    /// Cuánto más grande es una rueda que la configurada, en por ciento.
+    /// How much larger a wheel is than the configured one, in percent.
     pub fn difference(&self, tire: Tire) -> f64 {
         (tire.height / self.height() - 1.0) * 100.0
     }
 }
 
-/// Más que esto ya no es la forma de medir: en los dos JK leídos, lo de fábrica queda a menos de 2 %.
+/// More than this is no longer down to how it is measured: on the two JKs read, the factory size is within
+/// 2%.
 pub const TIRE_TOLERANCE: f64 = 3.0;
 
-/// Una medida de las que van escritas en el costado de la rueda.
+/// One of the sizes written on the side of the tyre.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tire {
-    /// Sin aplastar, en centímetros.
+    /// Unloaded, in centimetres.
     pub height: f64,
 }
 
 impl Tire {
-    /// Entiende «255/75R17», «LT255/75 R17» y las de pulgadas, «33x12.50R15».
+    /// Understands "255/75R17", "LT255/75 R17" and the inch ones, "33x12.50R15".
     pub fn parse(text: &str) -> Option<Self> {
         let text = text.trim().to_uppercase().replace(',', ".");
         let numbers: Vec<f64> = text
@@ -237,7 +236,7 @@ impl Tire {
     }
 }
 
-/// ¿El auto dice traer sensores de presión? `None` si no lo dice con claridad.
+/// Does the car say it has pressure sensors? `None` if it does not say so clearly.
 pub fn has_tire_pressure(adapter: &mut Adapter) -> Result<Option<bool>, RequestError> {
     let sensors = &SETTINGS[4];
     Ok(match read_block(adapter, tipm(), sensors.block) {
@@ -251,7 +250,7 @@ fn fatal(e: &RequestError) -> bool {
     matches!(e, RequestError::Adapter(_) | RequestError::Bus(_))
 }
 
-/// Lista cerrada de lo que se le manda a un computador para esto, además de leer.
+/// Closed list of what is sent to a control unit for this, besides reading.
 enum Order {
     Open,
     Close,
@@ -278,21 +277,21 @@ impl Request for Order {
     }
 }
 
-/// Un cambio concreto: qué bits de qué dato, y qué valor les toca.
+/// One specific change: which bits of which value, and what they should be.
 #[derive(Clone, Copy, Debug)]
 pub struct Edit {
     pub(crate) module: &'static Module,
     pub(crate) block: u8,
-    /// El largo que debe tener el bloque; si tiene otro, no es el conocido y no se toca.
+    /// The length the block must have; if it is different, it is not the known one and is left alone.
     pub(crate) length: usize,
     pub(crate) byte: usize,
     pub(crate) mask: u8,
     pub(crate) value: u8,
-    /// Lo que debería haber ahora, si solo se admite un valor de partida.
+    /// What should be there now, if only one starting value is allowed.
     pub(crate) expected: Option<u8>,
 }
 
-/// Toda la configuración que la central entregue. Solo lee.
+/// All the configuration the TIPM returns. Only reads.
 pub fn read_config(adapter: &mut Adapter) -> Result<Config, RequestError> {
     let mut config = Config::new();
     for id in BLOCKS {
@@ -307,7 +306,7 @@ pub fn read_config(adapter: &mut Adapter) -> Result<Config, RequestError> {
     Ok(config)
 }
 
-/// En qué se diferencian dos lecturas, dato por dato.
+/// How two readings differ, value by value.
 pub fn differences(before: &Config, now: &Config) -> Vec<String> {
     let mut found = Vec::new();
     for (id, new) in now {
@@ -324,18 +323,18 @@ pub fn differences(before: &Config, now: &Config) -> Vec<String> {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Change {
-    /// Escrito y comprobado.
+    /// Written and verified.
     Done,
-    /// Ya estaba así: no se escribió nada.
+    /// It was already like that: nothing was written.
     Already,
-    /// No se cambió, y se comprobó que quedó como estaba.
+    /// It was not changed, and it was verified to be as it was.
     Unchanged(String),
-    /// No se pudo comprobar cómo quedó, o quedó distinto de antes.
+    /// How it ended up could not be verified, or it ended up different from before.
     Uncertain { before: Vec<u8>, why: String },
 }
 
-/// Hace un cambio y comprueba. `saved` dice si ese bloque ya está respaldado en el disco: si
-/// no, no se escribe.
+/// Makes a change and verifies it. `saved` tells whether that block is already backed up on disk: if not, it
+/// is not written.
 pub fn change(adapter: &mut Adapter, edit: Edit, saved: bool) -> Result<Change, RequestError> {
     let Edit { module, block: id, length, byte, mask, value, expected } = edit;
     let before = match read_block(adapter, module, id) {
@@ -357,12 +356,12 @@ pub fn change(adapter: &mut Adapter, edit: Edit, saved: bool) -> Result<Change, 
     wanted[byte] = before[byte] & !mask | value & mask;
     let place = module.address;
     if let Err(e) = adapter.converse(place, &Order::Open) {
-        // Pudo abrirse aunque la respuesta se perdiera.
+        // It may have opened even if the answer was lost.
         let _ = adapter.converse(place, &Order::Close);
         return Ok(Change::Unchanged(format!("No abrió la sesión para configurarlo: {e}.")));
     }
     let sent = adapter.write_long(place, &Order::write(id, &wanted));
-    // Lo que vale es lo que quedó, no lo que dijo.
+    // What counts is how it ended up, not what it said.
     let mut now = settled(adapter, module, id);
     let mut restored = false;
     if now.as_ref().is_some_and(|d| *d != wanted && *d != before) {
@@ -387,7 +386,7 @@ fn read_block(adapter: &mut Adapter, module: &Module, id: u8) -> Result<Vec<u8>,
     Ok(adapter.request(module.address, &read(&[0x21, id]))?[2..].to_vec())
 }
 
-/// Le da tiempo a guardar, e insiste si está ocupado.
+/// Gives it time to save, and tries again if it is busy.
 fn settled(adapter: &mut Adapter, module: &Module, id: u8) -> Option<Vec<u8>> {
     (0..4).find_map(|_| {
         std::thread::sleep(Duration::from_millis(300));
@@ -399,7 +398,7 @@ fn settled(adapter: &mut Adapter, module: &Module, id: u8) -> Option<Vec<u8>> {
 mod tests {
     use super::*;
 
-    /// Lo que entregó un JK 2012 real, de fábrica.
+    /// What a real 2012 JK returned, from the factory.
     fn real() -> Config {
         Config::from([
             (0x03, vec![0x10, 0xBE, 2, 2, 2, 2, 0, 0, 3, 0, 0, 0, 0, 0]),
@@ -412,7 +411,7 @@ mod tests {
     fn each_setting_changes_only_its_own_bit() {
         let mut places = std::collections::BTreeSet::new();
         for setting in &SETTINGS {
-            assert!(places.insert((setting.block, setting.byte, setting.bit)), "{} repite lugar", setting.name);
+            assert!(places.insert((setting.block, setting.byte, setting.bit)), "{} repeats a place", setting.name);
             assert_eq!(setting.bit.count_ones(), 1);
             let before = block(&real(), setting.block).unwrap();
             for on in [true, false] {
@@ -424,16 +423,16 @@ mod tests {
                 assert!(changed <= 1, "{}", setting.name);
             }
         }
-        // La llave y el control remoto (bits 2 y 3 del equipamiento) no se ofrecen.
+        // The key and the remote control (bits 2 and 3 of the equipment) are not offered.
         assert!(!places.contains(&(EQUIPMENT, 0, 0x04)) && !places.contains(&(EQUIPMENT, 0, 0x08)));
     }
 
     #[test]
     fn the_solved_example_reads_as_published() {
-        // El ejemplo de chryslerminivan.net: con sensores de presión, sin brújula, con botones en el volante.
+        // The chryslerminivan.net example: with pressure sensors, no compass, with steering wheel buttons.
         let van = Config::from([(0x0B, vec![0x2D, 0x32, 0, 0, 2, 1, 3, 0, 0xFF, 0x32, 1, 0x5A, 0xB2, 1])]);
         assert_eq!([4, 5, 6].map(|i: usize| SETTINGS[i].is_on(&van)), [Some(true), Some(false), Some(true)]);
-        assert_eq!(SETTINGS[0].is_on(&van), None, "ese bloque no está");
+        assert_eq!(SETTINGS[0].is_on(&van), None, "that block is missing");
     }
 
     #[test]
@@ -441,7 +440,7 @@ mod tests {
         let config = real();
         assert_eq!(SETTINGS.each_ref().map(|s| s.is_on(&config).unwrap()), [false, false, false, true, false, true, true]);
         assert_eq!(Drivetrain::from_config(&config), Some(Drivetrain { axle: 3210, low_range: 2720, tire: 2525 }));
-        // La van del foro no trae diferencial ahí.
+        // The forum's minivan does not have an axle ratio there.
         let van = Config::from([(0x0C, vec![0, 0, 3, 0xE8, 3, 0xE8, 8, 0xA7, 8, 0xA7, 0, 4, 8, 0x12, 0xB4, 0xC0, 0, 2, 0])]);
         assert_eq!(Drivetrain::from_config(&van), None);
     }
@@ -451,7 +450,7 @@ mod tests {
         let configured = Drivetrain::from_config(&real()).unwrap();
         assert_eq!(configured.height().round(), 80.0);
         let off = |text| Tire::parse(text).map(|t| configured.difference(t).round());
-        // La de fábrica calza; la chica y las de 35 pulgadas, no.
+        // The factory one matches; the small one and the 35-inch ones do not.
         assert_eq!(off("255/75R17"), Some(1.0));
         assert_eq!(off(" lt255/75 r17 "), off("255/75R17"));
         assert_eq!(off("225/75R16"), Some(-7.0));
@@ -460,7 +459,7 @@ mod tests {
         for wrong in ["", "255", "255/75", "9/75R17", "255/750R17", "hola", "33x99R15", "1.2.3/4R5"] {
             assert_eq!(Tire::parse(wrong), None, "{wrong}");
         }
-        // El otro JK leído, con ruedas de 16.
+        // The other JK that was read, with 16-inch wheels.
         let other = Drivetrain { tire: 2357, ..configured };
         assert!(other.difference(Tire::parse("225/75R16").unwrap()).abs() < TIRE_TOLERANCE);
     }

@@ -1,4 +1,4 @@
-//! Conversación con el adaptador: cualquiera compatible con ELM327. Probado con un vLinker FS.
+//! Conversation with the adapter: any ELM327-compatible one. Tested with a vLinker FS.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -8,8 +8,8 @@ use crate::link::Link;
 use crate::vehicle::{Family, Generation};
 use crate::request::{ClearOrder, ReadRequest, Request};
 
-/// Órdenes para el adaptador mismo; no llegan al auto. Es una lista cerrada, sin
-/// "texto libre", para que tampoco se pueda reconfigurar el adaptador para siempre.
+/// Commands for the adapter itself; they do not reach the car. It is a closed list, with no "free text", so
+/// the adapter cannot be permanently reconfigured either.
 #[derive(Clone, Copy, Debug)]
 enum Setup {
     Reset,
@@ -24,16 +24,16 @@ enum Setup {
     Identify,
     IdentifyExtended,
     Voltage,
-    /// Los tres bits altos de una dirección de 29 bits.
+    /// The three high bits of a 29-bit address.
     Priority(u32),
     SendTo(u32),
     ListenTo(u32),
-    /// Para los que comparten dirección: el byte que dice a cuál va. Vacío, deja de usarse.
+    /// For units that share an address: the byte that says which one it is for. Empty stops using it.
     Extended(Option<u8>),
     FlowControlTo(u32),
     FlowControlData(Option<u8>),
     FlowControlManual,
-    /// Quién le contesta a quién, para mandar un mensaje largo por partes.
+    /// Who answers whom, for sending a long message in parts.
     LongMessagePair(Address),
 }
 
@@ -48,7 +48,7 @@ impl Setup {
             Self::CanFormatting => "ATCAF1".into(),
             Self::Network(network) => network.order().into(),
             Self::AdaptiveTiming => "ATAT1".into(),
-            Self::AnswerTimeout => "ATST64".into(), // 100 × 4 ms = 0,4 s
+            Self::AnswerTimeout => "ATST64".into(), // 100 × 4 ms = 0.4 s
             Self::Identify => "ATI".into(),
             Self::IdentifyExtended => "STI".into(),
             Self::Voltage => "ATRV".into(),
@@ -67,7 +67,7 @@ impl Setup {
     }
 }
 
-/// La dirección más alta de las de 11 bits. Las que pasan de ahí son de 29.
+/// The highest 11-bit address. Anything above it is 29-bit.
 const SHORT: u32 = 0x7FF;
 
 fn full(id: u32) -> String {
@@ -76,22 +76,22 @@ fn full(id: u32) -> String {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RequestError {
-    /// El módulo no contestó nada.
+    /// The module answered nothing.
     NoAnswer,
-    /// Contestó que no: `(servicio, motivo)`.
+    /// It answered no: `(service, reason)`.
     Refused(u8, u8),
-    /// Pidió tiempo ("respuesta pendiente") y no alcanzó a contestar.
+    /// It asked for time ("response pending") and did not answer soon enough.
     StillPending,
-    /// Llegó algo, pero cortado o con errores. Nunca se muestra como dato.
+    /// Something arrived, but cut short or with errors. It is never shown as data.
     Garbled(String),
-    /// El adaptador no logra hablar con el auto.
+    /// The adapter cannot talk to the car.
     Bus(String),
-    /// Falla del adaptador o del cable.
+    /// Adapter or cable failure.
     Adapter(String),
 }
 
 impl RequestError {
-    /// Fallas en las que no tiene sentido seguir preguntando.
+    /// Failures after which there is no point in asking more.
     pub fn is_fatal(&self) -> bool {
         matches!(self, Self::Adapter(_))
     }
@@ -130,12 +130,12 @@ fn refusal_text(code: u8) -> String {
     format!("{text} ({code:02X})")
 }
 
-/// Direcciones CAN de un módulo: a cuál se le pregunta y desde cuál contesta.
+/// A module's CAN addresses: which one is asked and which one answers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Address {
     pub tx: u32,
     pub rx: u32,
-    /// En BMW y algunos Toyota, varios computadores comparten dirección y este byte los distingue.
+    /// In BMW and some Toyota cars, several control units share an address and this byte tells them apart.
     pub ext: Option<u8>,
     pub bus: Bus,
 }
@@ -145,29 +145,29 @@ impl Address {
         Self { tx, rx, ext: None, bus: Bus::Main }
     }
 
-    /// Como manda la norma: contesta ocho más arriba.
+    /// As the standard says: it answers eight higher.
     pub const fn plus8(tx: u32) -> Self {
         Self::new(tx, tx + 8)
     }
 
-    /// La forma de la norma en los autos de 29 bits.
+    /// The standard's form in 29-bit cars.
     pub const fn wide(unit: u8) -> Self {
         let unit = unit as u32;
         Self::new(0x18DA_00F1 | unit << 8, 0x18DA_F100 | unit)
     }
 }
 
-/// Las redes que llegan al conector.
+/// The networks that reach the connector.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Bus {
-    /// La de las patas 6 y 14. Todo auto con OBD por CAN la tiene.
+    /// The one on pins 6 and 14. Every car with OBD over CAN has it.
     Main,
-    /// La de las patas 3 y 11, a 125 kbit/s, que tienen algunos. Solo la alcanzan los
-    /// adaptadores con órdenes ST (vLinker FS, OBDLink MX+ y EX).
+    /// The one on pins 3 and 11, at 125 kbit/s, which some cars have. Only adapters with ST commands can
+    /// reach it (vLinker FS, OBDLink MX+ and EX).
     Second,
 }
 
-/// Cómo se habla en la red: su velocidad y el largo de sus direcciones.
+/// How the network talks: its speed and the length of its addresses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Network {
     Fast11,
@@ -207,21 +207,21 @@ pub struct Adapter {
     link: Box<dyn Link>,
     traffic: TrafficLog,
     target: Option<Address>,
-    /// El byte de dirección que el adaptador tiene puesto ahora.
+    /// The address byte the adapter has set right now.
     extended: Option<u8>,
     out_of_step: bool,
     network: Network,
-    /// Hay autos con la red a 250 kbit/s, la mitad de lo común.
+    /// Some cars run the network at 250 kbit/s, half the usual speed.
     pub(crate) slow: bool,
-    /// Falso si el adaptador, o el auto, no tiene la segunda red.
+    /// False if the adapter, or the car, does not have the second network.
     pub(crate) second_bus: bool,
-    /// Qué auto es, si ya se le preguntó.
+    /// Which car it is, if it has been asked already.
     pub(crate) family: Option<Family>,
-    /// Lo que dijo la persona. Vale solo si el chasis no lo aclara.
+    /// What the person said. It only counts if the VIN does not settle it.
     pub(crate) assumed: Option<Family>,
-    /// Qué Wrangler es, si ya se sabe. De eso depende dónde está cada computador.
+    /// Which Wrangler it is, if known. Where each control unit is depends on it.
     pub(crate) generation: Option<Generation>,
-    /// Los que en este auto están en otra dirección: la de la lista, y la que vale.
+    /// The ones that are at another address in this car: the listed one, and the valid one.
     pub(crate) moved: BTreeMap<u32, Address>,
 }
 
@@ -229,7 +229,7 @@ const COMMAND_LIMIT: Duration = Duration::from_millis(1500);
 const REQUEST_LIMIT: Duration = Duration::from_secs(6);
 
 impl Adapter {
-    /// Prepara el adaptador. Falla si al otro lado no hay algo compatible con ELM327.
+    /// Sets the adapter up. Fails if there is nothing ELM327-compatible at the other end.
     pub fn start(link: Box<dyn Link>, traffic: TrafficLog) -> Result<(Self, AdapterInfo), String> {
         let mut adapter = Self {
             link,
@@ -251,7 +251,7 @@ impl Adapter {
         for step in [Setup::EchoOff, Setup::HeadersOn, Setup::Network(Network::Fast11)] {
             adapter.setup(step).map_err(|e| e.to_string())?;
         }
-        // Comodidades: los adaptadores baratos no las tienen todas, y sin ellas igual se puede leer.
+        // Conveniences: cheap adapters do not have them all, and reading works without them.
         for step in [
             Setup::LinefeedsOff,
             Setup::SpacesOff,
@@ -270,7 +270,7 @@ impl Adapter {
         Ok((adapter, AdapterInfo { name, voltage }))
     }
 
-    /// ¿Este auto usa direcciones de 29 bits?
+    /// Does this car use 29-bit addresses?
     pub fn is_wide(&self) -> bool {
         self.moved.values().any(|a| a.tx > SHORT)
     }
@@ -279,7 +279,7 @@ impl Adapter {
         self.family
     }
 
-    /// Dónde está de verdad en este auto.
+    /// Where it really is in this car.
     pub fn resolve(&self, address: Address) -> Address {
         self.moved.get(&address.tx).copied().filter(|_| address.ext.is_none()).unwrap_or(address)
     }
@@ -288,25 +288,26 @@ impl Adapter {
         self.ask(Setup::Voltage)
     }
 
-    /// Envía una lectura a un módulo y devuelve la respuesta completa y verificada.
+    /// Sends a read to a module and returns the complete, verified answer.
     pub fn request(&mut self, to: Address, request: &ReadRequest) -> Result<Vec<u8>, RequestError> {
         self.deliver(to, request)
     }
 
-    /// Manda borrar los códigos de un módulo. Quien revisa si corresponde es [`crate::clear`].
+    /// Sends the command to clear a module's codes. Whether it is appropriate is checked in
+    /// [`crate::clear`].
     pub(crate) fn clear(&mut self, to: Address, order: ClearOrder) -> Result<(), RequestError> {
         self.deliver(to, &order).map(drop)
     }
 
-    /// Para el respaldo de la TCM: abre sesión, pide la llave y lee memoria. Qué se envía lo
-    /// decide [`crate::backup`], que no arma nada que escriba en el auto.
+    /// For the TCM backup: opens a session, asks for the key and reads memory. What is sent is decided by
+    /// [`crate::backup`], which builds nothing that writes to the car.
     pub(crate) fn converse(&mut self, to: Address, request: &dyn Request) -> Result<Vec<u8>, RequestError> {
         self.deliver(to, request)
     }
 
-    /// Manda, una sola vez, un mensaje que no cabe en un trozo CAN. Necesita un adaptador con
-    /// órdenes ST (vLinker, OBDLink); si no las entiende, no sale nada hacia el auto.
-    /// El único que lo usa es [`crate::settings`].
+    /// Sends, only once, a message that does not fit in one CAN frame. It needs an adapter with ST commands
+    /// (vLinker, OBDLink); if it does not understand them, nothing goes out to the car. Only
+    /// [`crate::settings`] uses it.
     pub(crate) fn write_long(&mut self, to: Address, request: &dyn Request) -> Result<(), RequestError> {
         let to = self.resolve(to);
         self.select(to)?;
@@ -332,7 +333,7 @@ impl Adapter {
                 break;
             }
         }
-        // Que falle la segunda red no dice nada de la principal: ese auto no la tiene.
+        // The second network failing says nothing about the main one: that car does not have it.
         if to.bus == Bus::Second && matches!(outcome, Err(RequestError::Bus(_))) {
             self.second_bus = false;
             return Err(RequestError::NoAnswer);
@@ -344,22 +345,23 @@ impl Adapter {
         if self.target == Some(to) && self.network == self.network_of(to) {
             return Ok(());
         }
-        // Mientras no terminen los pasos no hay destino válido.
+        // Until the steps finish there is no valid destination.
         self.target = None;
         self.switch(self.network_of(to))?;
         if to.tx > SHORT {
             self.setup(Setup::Priority(to.tx))?;
         }
         self.setup(Setup::SendTo(to.tx))?;
-        // Sin este byte la pregunta le llegaría a otro, así que no es opcional.
+        // Without this byte the question would reach another unit, so it is not optional.
         if to.ext != self.extended {
             if !self.prefer(Setup::Extended(to.ext))? {
                 return Err(RequestError::NoAnswer);
             }
             self.extended = to.ext;
         }
-        // Sin filtro igual se descarta lo que no es del computador. Sin control de flujo propio,
-        // el adaptador usa el de la norma; si no alcanza, la respuesta queda cortada y se avisa.
+        // Without a filter, anything not from the unit is discarded anyway. Without custom flow control, the
+        // adapter uses the standard one; if that is not enough, the answer is cut short and that is
+        // reported.
         for step in [
             Setup::ListenTo(to.rx),
             Setup::FlowControlTo(to.tx),
@@ -382,7 +384,7 @@ impl Adapter {
         }
     }
 
-    /// Cambia de red. Si el adaptador no sabe hacerlo, sigue en la que estaba.
+    /// Switches networks. If the adapter cannot do it, it stays on the current one.
     fn switch(&mut self, network: Network) -> Result<(), RequestError> {
         if self.network == network {
             return Ok(());
@@ -397,7 +399,7 @@ impl Adapter {
         Ok(())
     }
 
-    /// Un ajuste del que se puede prescindir. Contesta si el adaptador lo aceptó.
+    /// A setting that can be done without. Returns whether the adapter accepted it.
     fn prefer(&mut self, step: Setup) -> Result<bool, RequestError> {
         Ok(self.exchange(&step.text(), COMMAND_LIMIT)?.contains("OK"))
     }
@@ -418,11 +420,11 @@ impl Adapter {
         (!line.contains('?')).then(|| line.to_owned())
     }
 
-    /// Envía una línea y espera el signo `>` con que el adaptador dice "listo".
+    /// Sends a line and waits for the `>` sign with which the adapter says "ready".
     fn exchange(&mut self, line: &str, limit: Duration) -> Result<String, RequestError> {
         let broken = |e: std::io::Error| RequestError::Adapter(format!("se cortó la conexión ({e})"));
         if self.out_of_step {
-            // Vacía lo que haya quedado de antes, para no confundirlo con esta respuesta.
+            // Drains whatever was left from before, so it is not mistaken for this answer.
             self.link.send(b"\r").map_err(broken)?;
             self.read_until_prompt(Duration::from_millis(400)).map_err(broken)?;
             self.out_of_step = false;
@@ -447,7 +449,7 @@ impl Adapter {
             for &byte in &buffer[..count] {
                 match byte {
                     b'>' => return Ok((tidy(&text), true)),
-                    0 => {} // el manual del ELM327 indica ignorar los ceros
+                    0 => {} // the ELM327 manual says to ignore the zeros
                     b'\r' | b'\n' => text.push('\n'),
                     _ => text.push(char::from(byte)),
                 }
@@ -461,7 +463,7 @@ fn tidy(text: &str) -> String {
     text.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n")
 }
 
-/// Convierte el texto del adaptador en la respuesta del módulo.
+/// Turns the adapter's text into the module's answer.
 fn interpret(text: &str, from: Address, request: &dyn Request) -> Result<Vec<u8>, RequestError> {
     let upper = text.to_ascii_uppercase();
     let has = |words: &[&str]| words.iter().find(|w| upper.contains(**w)).map(|w| (*w).to_owned());
@@ -499,8 +501,8 @@ fn interpret(text: &str, from: Address, request: &dyn Request) -> Result<Vec<u8>
     Err(RequestError::NoAnswer)
 }
 
-/// Une los trozos de un mensaje largo (ISO-TP). Si falta uno, es un error:
-/// media lista de códigos parecería una lista completa.
+/// Joins the pieces of a long message (ISO-TP). If one is missing it is an error: half a list of codes would
+/// look like a complete list.
 fn reassemble(text: &str, from: Address) -> Result<Vec<Vec<u8>>, String> {
     struct Partial {
         data: Vec<u8>,
@@ -514,7 +516,7 @@ fn reassemble(text: &str, from: Address) -> Result<Vec<Vec<u8>>, String> {
         if id != from.rx {
             continue;
         }
-        // Con dirección extendida, el primer byte dice para quién es, no trae datos.
+        // With extended addressing, the first byte says who it is for; it carries no data.
         if from.ext.is_some() && !data.is_empty() {
             data.remove(0);
         }
@@ -559,8 +561,8 @@ fn reassemble(text: &str, from: Address) -> Result<Vec<Vec<u8>>, String> {
     }
 }
 
-/// "7E9037F1812" → (0x7E9, [03, 7F, 18, 12]). Lo que no es un mensaje CAN da `None`. Con tres
-/// dígitos de dirección el largo es impar; con los ocho de 29 bits, par.
+/// "7E9037F1812" → (0x7E9, [03, 7F, 18, 12]). Anything that is not a CAN message gives `None`. With three
+/// address digits the length is odd; with the eight of 29 bits, even.
 fn parse_frame(line: &str) -> Option<(u32, Vec<u8>)> {
     let digits: String = line.chars().filter(|c| !c.is_whitespace()).collect();
     let start = if digits.len() % 2 == 1 { 3 } else { 8 };
@@ -627,7 +629,7 @@ mod tests {
         assert!(matches!(interpret("CAN ERROR", Address::new(0, 0x7E9), &r), Err(RequestError::Bus(_))));
         assert!(matches!(interpret("7E90261 <RX ERROR", Address::new(0, 0x7E9), &r), Err(RequestError::Garbled(_))));
         assert!(matches!(interpret("?", Address::new(0, 0x7E9), &r), Err(RequestError::Adapter(_))));
-        // Una respuesta atrasada a otra pregunta no sirve como respuesta a esta.
+        // A late answer to another question is not an answer to this one.
         assert_eq!(interpret("7E90361310A", Address::new(0, 0x7E9), &r), Err(RequestError::NoAnswer));
     }
 

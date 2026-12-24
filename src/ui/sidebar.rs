@@ -1,9 +1,9 @@
-//! Columna izquierda: páginas, los computadores y el estado de la conexión.
+//! Left column: pages, the control units and the connection status.
 
 use rust_glass::prelude::*;
 
 use super::look::{self, FAINT, HAIRLINE, ICE, INK, Press, SMALL, SOFT};
-use super::{JeepApp, Link, Page, Status, Update};
+use super::{OpenObdApp, Link, Page, Status, Update};
 use crate::vehicle::{Family, half_on, model_year};
 use crate::worker::Command;
 
@@ -20,10 +20,10 @@ const PAGES: [(Page, Icon, &str); 4] = [
     (Page::Technical, Icon::Keyboard, "Técnico"),
 ];
 
-pub fn show(app: &mut JeepApp, ctx: &mut Context, area: Rect) {
+pub fn show(app: &mut OpenObdApp, ctx: &mut Context, area: Rect) {
     const FOOTER: f32 = 68.0;
     const PAD: f32 = 12.0;
-    // Solo se ofrece sin el auto conectado: instalar cierra la app.
+    // Only offered without the car connected: installing closes the app.
     let offered = matches!(app.link, Link::Off) && matches!(app.update, Update::Ready(_)) || matches!(app.update, Update::Installing);
     let notice = if offered { 44.0 } else { 0.0 };
     region(ctx, "navegacion", area, |ui| {
@@ -82,12 +82,12 @@ fn group_name(ui: &mut Ui, name: &str) {
     ui.padded(vec2(8.0, 3.0), |ui| look::text(ui, name, SMALL, Weight::Medium, FAINT));
 }
 
-/// La biblioteca junta los computadores de todos los modelos de la marca: los que no contestan
-/// no se muestran, porque lo normal es que ese auto no los traiga.
-fn all_modules(app: &mut JeepApp, ui: &mut Ui) {
+/// The library combines the control units of all the make's models: the ones that do not answer are not
+/// shown, because that car normally does not have them.
+fn all_modules(app: &mut OpenObdApp, ui: &mut Ui) {
     group_name(ui, "Computadores");
     let mut absent = 0;
-    // El motor primero.
+    // The engine first.
     let mut order: Vec<usize> = (0..app.modules().len()).collect();
     order.sort_by_key(|&i| app.modules()[i].short != "PCM");
     for i in order {
@@ -104,7 +104,7 @@ fn all_modules(app: &mut JeepApp, ui: &mut Ui) {
     }
 }
 
-fn subtitle(app: &JeepApp) -> String {
+fn subtitle(app: &OpenObdApp) -> String {
     if app.is_simulated() {
         return "Simulador, datos inventados".into();
     }
@@ -116,7 +116,7 @@ fn subtitle(app: &JeepApp) -> String {
     }
 }
 
-fn page_row(app: &mut JeepApp, ui: &mut Ui, page: Page, icon: Icon, name: &str) {
+fn page_row(app: &mut OpenObdApp, ui: &mut Ui, page: Page, icon: Icon, name: &str) {
     let active = app.page == page && (page != Page::Car || app.selected.is_none());
     let (r, hovered, clicked) = look::press_row(ui, 34.0, active, name);
     let layout = ui.layout_text(name, &TextStyle::new(look::BODY).weight(Weight::Medium));
@@ -134,7 +134,7 @@ fn page_row(app: &mut JeepApp, ui: &mut Ui, page: Page, icon: Icon, name: &str) 
     }
 }
 
-fn module_row(app: &mut JeepApp, ui: &mut Ui, i: usize) {
+fn module_row(app: &mut OpenObdApp, ui: &mut Ui, i: usize) {
     let status = app.status(i);
     let active = app.selected == Some(i) && app.page == Page::Car;
     let module = &app.modules()[i];
@@ -152,7 +152,7 @@ fn module_row(app: &mut JeepApp, ui: &mut Ui, i: usize) {
     let faulty = matches!(status, Status::Faults(_));
     let weight = if faulty { Weight::Bold } else { Weight::Regular };
     let state = ui.layout_text(&state, &TextStyle::new(SMALL).weight(weight));
-    // La sigla es la misma que usan los manuales y los demás programas de diagnóstico.
+    // The short name is the same one used by manuals and other diagnostic programs.
     let short = ui.layout_text(module.short, &TextStyle::new(11.0).mono());
     let name = ui.layout_text(module.name, &TextStyle::new(13.0));
     let middle = r.center().y;
@@ -165,7 +165,7 @@ fn module_row(app: &mut JeepApp, ui: &mut Ui, i: usize) {
         p.fill(dot, Corner::Capsule, status.color());
     }
     p.text(vec2(r.min.x + 26.0, middle - short.size.y / 2.0), &short, if active || hovered { SOFT } else { FAINT });
-    // Las siglas de la biblioteca pueden ser más largas.
+    // The library's short names can be longer.
     let indent = (r.min.x + 68.0).max(r.min.x + 34.0 + short.size.x);
     p.text(vec2(indent, middle - name.size.y / 2.0), &name, ink);
     let at = vec2(r.max.x - 9.0 - state.size.x, middle - state.size.y / 2.0);
@@ -177,7 +177,7 @@ fn module_row(app: &mut JeepApp, ui: &mut Ui, i: usize) {
     }
 }
 
-fn connection(app: &mut JeepApp, ui: &mut Ui) {
+fn connection(app: &mut OpenObdApp, ui: &mut Ui) {
     let r = ui.max_rect;
     let (color, title, detail) = match &app.link {
         Link::Off => (FAINT, "Sin conexión", format!("Versión {}", env!("CARGO_PKG_VERSION"))),

@@ -1,0 +1,28 @@
+name: Car or adapter report
+description: You tried openOBD on a car or adapter. Tell us what worked.
+body:
+  - type: markdown
+    attributes:
+      value: "**Do not upload the records folder.** Your VIN is in it, also inside the raw messages. English or Spanish are both fine."
+  - type: input
+    id: car
+    attributes: { label: "Make, model, year and engine", placeholder: "Mazda CX-5 2022, 2.5 petrol" }
+    validations: { required: true }
+  - type: input
+    id: adapter
+    attributes: { label: "Adapter and how it connects", placeholder: "vLinker FS, USB" }
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: "openOBD version and system", placeholder: "0.16.0, Windows 11" }
+    validations: { required: true }
+  - type: textarea
+    id: answered
+    attributes: { label: "What answered and what did not", description: "Short names of the control units are enough. Say if the engine was running." }
+    validations: { required: true }
+  - type: checkboxes
+    id: private
+    attributes:
+      label: Privacy
+      options:
+        - { label: "There is no VIN in what I wrote or attached", required: true }

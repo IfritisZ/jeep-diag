@@ -1,15 +1,15 @@
-//! La pregunta antes de borrar códigos.
+//! The question before clearing codes.
 
 use rust_glass::prelude::*;
 
 use super::look::{self, BODY, INK, Press};
-use super::JeepApp;
+use super::OpenObdApp;
 use crate::vehicle::{PCM, TCM};
 use crate::worker::Command;
 
 const WIDTH: f32 = 420.0;
 
-pub fn show(app: &mut JeepApp, ctx: &mut Context) {
+pub fn show(app: &mut OpenObdApp, ctx: &mut Context) {
     let Some(module) = app.modules().get(app.clearing) else { return };
     let mut open = app.clear_open;
     let mut agreed = false;
@@ -42,7 +42,7 @@ pub fn show(app: &mut JeepApp, ctx: &mut Context) {
             }
         });
     });
-    // Escape la cierra desde adentro.
+    // Escape closes it from inside.
     app.clear_open &= open;
     if agreed {
         app.send(Command::Clear(module));

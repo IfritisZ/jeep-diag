@@ -1,4 +1,4 @@
-//! El Wrangler JK, con sus piezas en su lugar.
+//! The Wrangler JK, with its parts in place.
 
 use std::f32::consts::TAU;
 
@@ -31,9 +31,9 @@ pub(crate) fn draw(doors: Doors) -> Shape {
     }
 }
 
-/// Las luces del Wrangler, que son las que su central vigila.
+/// The Wrangler's lights, which are the ones its TIPM monitors.
 impl Shape {
-    /// El contorno de una luz de afuera, y su centro.
+    /// The outline of an exterior light, and its centre.
     pub fn lamp(&self, lamp: Lamp, left: bool) -> (Vec<Segment>, Point) {
         let side = if left { 1.0 } else { -1.0 };
         let (front, rear) = (self.wheelbase / 2.0, -self.wheelbase / 2.0);
@@ -64,7 +64,7 @@ impl Shape {
         (pen.segments, center)
     }
 
-    /// Para ver juntas la central y una luz: desde dónde, y hacia qué punto.
+    /// To see the TIPM and a light together: from where, and towards which point.
     pub fn lamp_framing(&self, from: Point, lamp: Lamp, left: bool) -> (View, Point) {
         let (_, at) = self.lamp(lamp, left);
         let rear = lamp == Lamp::Rear;
@@ -79,7 +79,7 @@ impl Shape {
     }
 }
 
-/// Punto del costado de la cabina, que se cierra hacia el techo.
+/// A point on the side of the cabin, which narrows towards the roof.
 fn cabin(x: f32, z: f32) -> Point {
     [x, 0.745 - (z - BELT) / (EAVE - BELT) * 0.105, z]
 }
@@ -108,7 +108,7 @@ fn body(doors: Doors, f: f32, r: f32) -> Pen {
     pen
 }
 
-/// Parrilla de siete ranuras, faros redondos y parachoques.
+/// Seven-slot grille, round headlights and bumper.
 fn front_end(pen: &mut Pen, f: f32, nose: f32) {
     let shape = [
         (-0.60, 0.70),
@@ -153,7 +153,7 @@ fn front_end(pen: &mut Pen, f: f32, nose: f32) {
         pen.face(&[near[2], near[3], far[3], far[2]]);
         pen.path(&[near[1], far[1], far[2], near[2]]);
         pen.path(&[far[2], far[3], near[3]]);
-        // Neblinero y gancho.
+        // Fog light and tow hook.
         let fog = [front - 0.028, side * 0.655, 0.548];
         pen.weight(0.6).tone(Tone::Lamp).disc(fog, Axis::X, 0.042, 16);
         pen.ring(fog, Axis::X, 0.05, 18);
@@ -185,14 +185,14 @@ fn hood(pen: &mut Pen, f: f32, nose: f32, cowl: f32) {
     for i in [2, 4] {
         pen.path(&along(i)[1..]);
     }
-    // Costado del vano del motor, entre el capó y el tapabarro.
+    // Side of the engine bay, between the hood and the fender.
     pen.faces_both(&[[nose - 0.02, 0.60, 1.03], [cowl, 0.70, 1.15], [cowl, 0.72, SILL], [nose - 0.02, 0.60, 0.70]]);
     pen.weight(0.8).both_sides(&[[cowl, 0.70, 1.15], [cowl, 0.72, SILL]]);
-    // Broches del capó.
+    // Hood latches.
     pen.weight(0.6).both_sides(&[[f + 0.20, 0.632, 1.085], [f + 0.20, 0.645, 1.02], [f + 0.16, 0.648, 1.02], [f + 0.16, 0.636, 1.09]]);
 }
 
-/// Tapabarros planos y anchos.
+/// Flat, wide fenders.
 fn fenders(pen: &mut Pen, f: f32, r: f32) {
     let front = [
         (f + 0.57, 0.72),
@@ -222,7 +222,7 @@ fn fenders(pen: &mut Pen, f: f32, r: f32) {
             pen.both_sides(&[[p.0, OUT, p.1], [p.0, inner, p.1]]);
         }
     }
-    // Intermitente delantero.
+    // Front turn signal.
     pen.weight(0.6).both_sides(&[
         [f + 0.545, 0.80, 0.80],
         [f + 0.545, 0.90, 0.80],
@@ -232,7 +232,7 @@ fn fenders(pen: &mut Pen, f: f32, r: f32) {
     ]);
 }
 
-/// La tina: costados bajo la línea de las ventanas.
+/// The tub: sides below the window line.
 fn tub(pen: &mut Pen, r: f32, cowl: f32, tail: f32) {
     pen.tone(Tone::Body);
     pen.faces_both(&[[cowl, 0.72, SILL], [r + 0.63, 0.755, SILL], [r + 0.63, 0.755, BELT], [cowl, 0.72, BELT - 0.02]]);
@@ -243,11 +243,11 @@ fn tub(pen: &mut Pen, r: f32, cowl: f32, tail: f32) {
     pen.both_sides(&[[r - 0.53, 0.755, 0.66], [tail, 0.755, 0.66]]);
 }
 
-/// Parabrisas, puertas, ventanas y techo duro.
+/// Windshield, doors, windows and hard top.
 fn top(pen: &mut Pen, doors: Doors, f: f32, r: f32, cowl: f32, tail: f32) {
     let (base, brow, stern) = (cowl - 0.03, f - 1.00, r - 0.60);
 
-    // Marco del parabrisas, y el vidrio dentro.
+    // Windshield frame, and the glass inside it.
     let frame = [[base, -0.70, 1.165], [base, 0.70, 1.165], [brow, 0.635, EAVE], [brow, -0.635, EAVE]];
     let pane = [
         [base - 0.045, -0.625, 1.24],
@@ -269,7 +269,7 @@ fn top(pen: &mut Pen, doors: Doors, f: f32, r: f32, cowl: f32, tail: f32) {
         pen.line([base - 0.02, y, 1.20], [base - 0.075, y + 0.40, 1.285]);
     }
 
-    // Techo.
+    // Roof.
     let roof = [
         crowned(brow, 0.635, EAVE, EAVE + 0.012),
         crowned(brow - 0.10, 0.64, EAVE + 0.012, 1.80),
@@ -290,7 +290,7 @@ fn top(pen: &mut Pen, doors: Doors, f: f32, r: f32, cowl: f32, tail: f32) {
     pen.path(&crowned(f - 1.66, 0.64, EAVE + 0.012, 1.80));
     pen.line([brow - 0.10, 0.0, 1.80], [f - 1.66, 0.0, 1.80]);
 
-    // Puertas: contorno, bisagras a la vista, manilla y ventana.
+    // Doors: outline, exposed hinges, handle and window.
     let mut hinge = f - 0.76;
     let lengths: &[f32] = if doors == Doors::Two { &[0.92] } else { &[0.87, 0.74] };
     let mut window_front = hinge - 0.02;
@@ -324,7 +324,7 @@ fn top(pen: &mut Pen, doors: Doors, f: f32, r: f32, cowl: f32, tail: f32) {
             [end + 0.19, Y + 0.01, 1.09],
             [end + 0.19, Y + 0.01, 1.055],
         ]);
-        // La ventana delantera sigue la inclinación del parabrisas.
+        // The front window follows the slope of the windshield.
         let lean = if is_rear { 0.0 } else { 0.29 };
         let pane = [
             cabin(window_front - 0.045, 1.215),
@@ -338,7 +338,7 @@ fn top(pen: &mut Pen, doors: Doors, f: f32, r: f32, cowl: f32, tail: f32) {
         hinge = end - 0.035;
         window_front = hinge + 0.035;
     }
-    // Triángulo entre el parabrisas y la puerta.
+    // Triangle between the windshield and the door.
     let post = f - 0.78;
     pen.tone(Tone::Body).faces_both(&[[base, 0.70, 1.165], cabin(post, BELT), cabin(post - 0.31, EAVE), [brow, 0.635, EAVE]]);
 
@@ -352,7 +352,7 @@ fn top(pen: &mut Pen, doors: Doors, f: f32, r: f32, cowl: f32, tail: f32) {
     frame_window(pen, &outer, &quarter);
     pen.weight(1.0).both_sides(&[outer[1], outer[2]]);
 
-    // Portalón de vidrio.
+    // Glass tailgate.
     let hatch = [[tail + 0.02, -0.70, BELT], [tail + 0.02, 0.70, BELT], [stern, 0.62, EAVE], [stern, -0.62, EAVE]];
     let glass = [
         [tail + 0.022, -0.60, 1.235],
@@ -368,7 +368,7 @@ fn top(pen: &mut Pen, doors: Doors, f: f32, r: f32, cowl: f32, tail: f32) {
     pen.weight(0.7).tone(Tone::Glass).face(&glass);
     pen.closed(&glass);
 
-    // Espejos.
+    // Mirrors.
     for side in [-1.0f32, 1.0] {
         let (a, b) = (side * 0.80, side * 0.925);
         pen.weight(0.8).tone(Tone::Body).block([f - 0.90, a.min(b), 1.225], [f - 0.83, a.max(b), 1.375]);
@@ -377,7 +377,7 @@ fn top(pen: &mut Pen, doors: Doors, f: f32, r: f32, cowl: f32, tail: f32) {
     pen.weight(0.5).line([cowl + 0.10, -0.70, 1.13], [cowl + 0.02, -0.71, 1.70]);
 }
 
-/// Portalón, luces, parachoques trasero y rueda de repuesto.
+/// Tailgate, lights, rear bumper and spare wheel.
 fn back(pen: &mut Pen, r: f32, tail: f32) {
     pen.tone(Tone::Body).face(&[[tail, -0.755, 0.66], [tail, 0.755, 0.66], [tail, 0.755, BELT], [tail, -0.755, BELT]]);
     pen.weight(0.9).across(tail, 0.755, 0.66);
@@ -407,7 +407,7 @@ fn back(pen: &mut Pen, r: f32, tail: f32) {
     }
 }
 
-/// Piso, chasis, ejes y cardanes.
+/// Floor, frame, axles and driveshafts.
 fn underside(pen: &mut Pen, f: f32, r: f32, nose: f32, tail: f32) {
     pen.tone(Tone::Dark).face(&[[nose - 0.05, -0.60, 0.70], [nose - 0.05, 0.60, 0.70], [f - 0.62, 0.60, 0.60], [f - 0.62, -0.60, 0.60]]);
     pen.face(&[[f - 0.62, -0.72, SILL], [f - 0.62, 0.72, SILL], [tail, 0.75, 0.66], [tail, -0.75, 0.66]]);
@@ -429,7 +429,7 @@ fn underside(pen: &mut Pen, f: f32, r: f32, nose: f32, tail: f32) {
     }
 }
 
-/// Lo que se alcanza a ver por las ventanas.
+/// What can be seen through the windows.
 fn interior(pen: &mut Pen, f: f32) {
     let dash = f - 0.90;
     pen.weight(0.35).tone(Tone::Dark);
@@ -451,7 +451,7 @@ fn interior(pen: &mut Pen, f: f32) {
         pen.face(&head);
         pen.closed(&head);
     }
-    // Barra antivuelco.
+    // Roll bar.
     pen.weight(0.4).both_sides(&[[f - 1.86, 0.62, BELT], [f - 1.86, 0.57, 1.64], [f - 1.86, 0.50, 1.70], [f - 1.86, 0.0, 1.70]]);
 }
 
@@ -467,7 +467,7 @@ fn parts(f: f32, r: f32, wheels: &[Point; 4]) -> Vec<Part> {
         parts.push(Part { module, segments: pen.segments, anchor, view });
     };
 
-    // La caja NAG1: campana, cuerpo con sus tres juegos de engranajes, cola y cárter.
+    // The NAG1 gearbox: bell housing, case with its three gear sets, tail and oil pan.
     let gearbox = [
         (f - 0.38, 0.225),
         (f - 0.52, 0.19),
@@ -485,7 +485,7 @@ fn parts(f: f32, r: f32, wheels: &[Point; 4]) -> Vec<Part> {
         pen.weight(0.9).cuboid([f - 0.62, -0.15, 0.45], [f - 1.03, 0.15, 0.52]);
     });
 
-    // Motor de cuatro cilindros en línea.
+    // Inline four-cylinder engine.
     add("PCM", [f - 0.05, 0.0, 1.07], ENGINE_BAY, &|pen| {
         pen.cuboid([f + 0.22, -0.20, 0.62], [f - 0.36, 0.20, 0.96]);
         pen.cuboid([f + 0.20, -0.11, 0.96], [f - 0.34, 0.11, 1.04]);
@@ -500,7 +500,7 @@ fn parts(f: f32, r: f32, wheels: &[Point; 4]) -> Vec<Part> {
         }
     });
 
-    // Bomba del ABS, discos de freno y cañerías.
+    // ABS pump, brake discs and lines.
     add("ABS", [f, -0.66, 0.56], View::degrees(-58.0, 12.0, 1.7), &|pen| {
         pen.cuboid([f - 0.30, 0.38, 0.84], [f - 0.46, 0.54, 0.98]);
         for wheel in wheels {
@@ -548,7 +548,7 @@ fn parts(f: f32, r: f32, wheels: &[Point; 4]) -> Vec<Part> {
         ]);
     });
 
-    // El volante, inclinado hacia el conductor.
+    // The steering wheel, tilted towards the driver.
     let steering = [dash - 0.24, 0.38, 1.13];
     let on_wheel = move |radius: f32, turn: f32| {
         let (sin, cos) = (turn * TAU).sin_cos();
@@ -580,7 +580,7 @@ fn parts(f: f32, r: f32, wheels: &[Point; 4]) -> Vec<Part> {
         }
     });
 
-    // El JK tiene salidas de aire redondas.
+    // The JK has round air vents.
     add("HVAC", [dash, -0.62, 1.20], CABIN, &|pen| {
         for y in [-0.62, -0.12, 0.12, 0.62] {
             pen.ring([dash, y, 1.155], Axis::X, 0.042, 16);
@@ -617,7 +617,7 @@ mod tests {
     fn every_module_has_a_part_and_every_part_a_module() {
         let jeep = draw(Doors::Two);
         for module in &MODULES {
-            assert!(jeep.part(module).is_some(), "{} no está en el dibujo", module.short);
+            assert!(jeep.part(module).is_some(), "{} is not in the drawing", module.short);
         }
         assert_eq!(jeep.parts.len(), MODULES.len());
     }
@@ -631,9 +631,9 @@ mod tests {
                 let max = all().map(|p| p[axis]).fold(f32::MIN, f32::max);
                 max - all().map(|p| p[axis]).fold(f32::MAX, f32::min)
             };
-            assert!(length.contains(&extent(0)), "largo {}", extent(0));
-            assert!((1.75..1.90).contains(&extent(1)), "ancho {}", extent(1));
-            assert!((1.75..1.90).contains(&extent(2)), "alto {}", extent(2));
+            assert!(length.contains(&extent(0)), "length {}", extent(0));
+            assert!((1.75..1.90).contains(&extent(1)), "width {}", extent(1));
+            assert!((1.75..1.90).contains(&extent(2)), "height {}", extent(2));
         }
     }
 }

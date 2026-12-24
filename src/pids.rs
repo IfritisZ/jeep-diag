@@ -1,4 +1,4 @@
-//! Sensores del motor según la norma OBD (SAE J1979). Iguales en cualquier auto.
+//! Engine sensors per the OBD standard (SAE J1979). The same in any car.
 
 use crate::elm::{Adapter, RequestError};
 use crate::vehicle::{PCM, read};
@@ -29,14 +29,14 @@ impl Group {
     }
 }
 
-/// Un valor dentro de la respuesta a un sensor. Algunos sensores entregan varios.
+/// One value within a sensor's answer. Some sensors return several.
 pub struct Pid {
     pub id: u8,
     pub name: &'static str,
     pub unit: &'static str,
     pub group: Group,
     length: usize,
-    /// Bit del primer byte que avisa si este valor existe; cero si no aplica.
+    /// Bit of the first byte that tells whether this value exists; zero if it does not apply.
     present: u8,
     convert: fn(&[u8]) -> f64,
 }
@@ -55,7 +55,7 @@ impl Measurement {
     }
 }
 
-/// Con coma decimal, y decimales solo cuando aportan.
+/// With a decimal comma, and decimals only when they add something.
 pub fn number(value: f64) -> String {
     let digits = if value.abs() < 100.0 && value.fract().abs() > 0.049 { 1 } else { 0 };
     format!("{value:.digits$}").replace('.', ",")
@@ -95,7 +95,7 @@ const fn pid(
     Pid { id, name, unit, group, length, present: 0, convert }
 }
 
-/// Uno de los varios valores de un sensor compuesto.
+/// One of the several values of a compound sensor.
 const fn piece(
     (id, present): (u8, u8),
     group: Group,
@@ -157,7 +157,7 @@ pub const PIDS: &[Pid] = &[
     pid(0xA6, History, "Odómetro", "km", 4, |d| (word(d) * 65_536.0 + word(&d[2..])) / 10.0),
 ];
 
-/// El primer valor de un sensor; el único, para la mayoría.
+/// A sensor's first value; the only one, for most.
 pub fn find(id: u8) -> Option<&'static Pid> {
     PIDS.iter().find(|p| p.id == id)
 }
@@ -173,7 +173,7 @@ impl Pid {
     }
 }
 
-/// Todos los valores que trae la respuesta a un sensor.
+/// All the values in a sensor's answer.
 pub fn translate(id: u8, data: &[u8]) -> Vec<Measurement> {
     PIDS.iter().filter(|p| p.id == id).filter_map(|p| p.measurement(data)).collect()
 }
@@ -183,7 +183,7 @@ pub fn measure(adapter: &mut Adapter, pid: &Pid) -> Result<Measurement, RequestE
     pid.measurement(&response[2..]).ok_or_else(|| RequestError::Garbled(format!("{} llegó corto", pid.name)))
 }
 
-/// Un dato que falte no detiene la lectura; un cable suelto o un bus caído sí.
+/// A missing value does not stop the reading; a loose cable or a dead bus does.
 pub fn optional<T>(result: Result<T, RequestError>) -> Result<Option<T>, RequestError> {
     match result {
         Ok(value) => Ok(Some(value)),
@@ -192,8 +192,8 @@ pub fn optional<T>(result: Result<T, RequestError>) -> Result<Option<T>, Request
     }
 }
 
-/// Pregunta al motor qué tiene, en el servicio 01 (sensores) o 06 (revisiones).
-/// Vienen en listas de 32; el último lugar de cada una avisa si existe la siguiente.
+/// Asks the engine what it has, in service 01 (sensors) or 06 (tests). They come in lists of 32; the last
+/// place of each one tells whether the next exists.
 pub fn supported(adapter: &mut Adapter, service: u8) -> Result<Vec<u8>, RequestError> {
     let mut found = Vec::new();
     for base in (0x00..=0xE0u8).step_by(0x20) {
@@ -225,7 +225,7 @@ mod tests {
 
     #[test]
     fn a_sensor_with_several_values_reports_only_the_ones_it_has() {
-        // Sensores 1 y 3 presentes: 300 °C y 250 °C.
+        // Sensors 1 and 3 present: 300 °C and 250 °C.
         let data = [0x05, 0x0D, 0x48, 0x00, 0x00, 0x0B, 0x54, 0x00, 0x00];
         let found: Vec<_> = translate(0x78, &data).iter().map(|m| (m.name, m.value)).collect();
         assert_eq!(found, [("Escape, sensor 1", 300.0), ("Escape, sensor 3", 250.0)]);

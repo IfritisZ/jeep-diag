@@ -1,18 +1,18 @@
 [package]
-name = "jeep-diag"
+name = "openobd"
 version = "0.16.0"
 edition = "2024"
-description = "openOBD: diagnóstico de autos con un adaptador OBD"
+description = "openOBD: car diagnostics with any ELM327-compatible OBD adapter"
 license = "MIT"
 repository = "https://github.com/IfritisZ/openOBD"
 publish = false
 
 [lib]
-name = "jeep_diag"
+name = "openobd"
 path = "src/lib.rs"
 
 [[bin]]
-name = "jeep-diag"
+name = "openobd"
 path = "src/main.rs"
 
 [dependencies]
@@ -22,7 +22,7 @@ rust-glass = "=0.4.0"
 serialport = { version = "4.10.1", default-features = false }
 sha2 = "0.10"
 
-# El dibujo se calcula punto a punto: sin optimizar se arrastra.
+# The drawing is computed pixel by pixel: without optimisation it crawls.
 [profile.dev]
 opt-level = 1
 
@@ -37,7 +37,7 @@ strip = true
 [dev-dependencies]
 png = "0.18"
 
-# Las mismas versiones que ya trae rust-glass; solo para la barra de la ventana.
+# The same versions rust-glass already brings; only for the window's title bar.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSView", "NSWindow"] }

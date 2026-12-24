@@ -1,6 +1,6 @@
-//! El odómetro. La norma OBD lo incluye solo en autos recientes y el fabricante no
-//! publica dónde lo guarda. Se encuentra al revés: la persona dice qué marca el
-//! tablero, y se busca ese número entre los datos que entregan los computadores.
+//! The odometer. The OBD standard only includes it in recent cars and the manufacturer does not publish
+//! where it is stored. It is found backwards: the person says what the dashboard shows, and that number is
+//! searched for in the data the control units return.
 
 use crate::elm::{Adapter, RequestError};
 use crate::explore::Finding;
@@ -8,36 +8,36 @@ use crate::knowledge::{Knowledge, Named};
 use crate::pids;
 use crate::vehicle::{self, Family, Module, PCM, read};
 
-/// Con este nombre queda guardado entre los datos del auto.
+/// This is the name it is saved under among the car's data.
 pub const NAME: &str = "Odómetro";
-/// Con menos cifras aparecería por casualidad en cualquier parte.
+/// With fewer digits it would turn up anywhere by chance.
 pub const LEAST: u32 = 1_000;
 pub const MOST: u32 = 1_500_000;
 
-/// Dónde buscar primero.
+/// Where to look first.
 const FIRST: [&str; 6] = ["CCN", "TIPM", "IC", "FBCM", "PCM", "ABS"];
 
-/// Unidades en que podría estar guardado, llevadas a kilómetros.
+/// Units it could be stored in, converted to kilometres.
 const SCALES: [f64; 5] = [1.0, 0.1, 0.125, 1.609_344, 0.160_934_4];
 
-/// Los computadores en el orden en que conviene revisarlos.
+/// The control units in the order they are worth checking.
 pub fn places(family: Family) -> Vec<&'static Module> {
     let mut modules: Vec<_> = family.modules().iter().filter(|m| crate::explore::is_allowed(m)).collect();
     modules.sort_by_key(|m| FIRST.iter().position(|f| *f == m.short).unwrap_or(if m.name.starts_with("Tablero") { 0 } else { FIRST.len() }));
     modules
 }
 
-/// Lo que escribió la persona: acepta puntos, espacios y «km».
+/// What the person typed: accepts dots, spaces and "km".
 pub fn typed(text: &str) -> Option<u32> {
-    // Un decimal, como en 148.213,4, no cuenta.
+    // One decimal, as in 148.213,4, does not count.
     let whole = text.split(',').next()?.trim().trim_end_matches("km").trim_end();
     let plain = whole.chars().all(|c| c.is_ascii_digit() || c == '.' || c == ' ');
     let digits: String = whole.chars().filter(char::is_ascii_digit).collect();
     digits.parse().ok().filter(|km| plain && (LEAST..=MOST).contains(km))
 }
 
-/// El lugar donde está ese número, si está. En tres o cuatro bytes: en dos sobrarían
-/// las coincidencias.
+/// Where that number is, if it is there. In three or four bytes: with two there would be too many
+/// coincidences.
 pub fn locate(km: u32, module: &Module, findings: &[Finding]) -> Option<Named> {
     let shown = f64::from(km);
     for factor in SCALES {
@@ -54,7 +54,7 @@ pub fn locate(km: u32, module: &Module, findings: &[Finding]) -> Option<Named> {
                         unit: "km".to_owned(),
                         name: NAME.to_owned(),
                     };
-                    // El tablero corta los decimales, y pudo avanzar uno entre medio.
+                    // The dashboard cuts off the decimals, and may have moved on by one in the meantime.
                     if named.value(&finding.data).is_some_and(|v| v >= shown - 1.0 && v < shown + 2.0) {
                         return Some(named);
                     }
@@ -65,8 +65,8 @@ pub fn locate(km: u32, module: &Module, findings: &[Finding]) -> Option<Named> {
     None
 }
 
-/// Lo lee de donde se haya encontrado antes, de la norma si el motor lo trae, o de donde diga la
-/// biblioteca.
+/// Reads it from wherever it was found before, from the standard if the engine has it, or from where the
+/// library says.
 pub fn read_from(adapter: &mut Adapter, known: &Knowledge, year: Option<u16>) -> Result<Option<f64>, RequestError> {
     for named in known.names.iter().filter(|n| n.name.trim().eq_ignore_ascii_case(NAME)) {
         let Some(module) = vehicle::find(&named.module) else { continue };
@@ -84,7 +84,7 @@ pub fn read_from(adapter: &mut Adapter, known: &Knowledge, year: Option<u16>) ->
     vehicle::library_odometer(adapter, year)
 }
 
-/// 148213.4 → «148.213 km»
+/// 148213.4 → "148.213 km"
 pub fn text(km: f64) -> String {
     let digits = (km.max(0.0) as u64).to_string();
     let mut out = String::new();
@@ -108,13 +108,13 @@ mod tests {
 
     #[test]
     fn the_number_on_the_dash_is_found_in_the_usual_units() {
-        // 148.213 km: en kilómetros, en décimas, y en millas (92.095).
+        // 148,213 km: in kilometres, in tenths, and in miles (92,095).
         assert_eq!(found(148_213, &[9, 0x02, 0x42, 0xF5, 7]), Some((1, 3, 1.0)));
         assert_eq!(found(148_213, &[0x16, 0x9D, 0x96]), Some((0, 3, 0.1)));
         assert_eq!(found(148_213, &[0, 0, 0x01, 0x67, 0xBF]), Some((2, 3, 1.609_344)));
         assert_eq!(found(148_213, &[0x02, 0x42]), None);
         assert_eq!(found(148_213, &[]), None);
-        assert_eq!(found(148_213, &[0x02, 0x43, 0x10]), None, "27 km de diferencia ya es otro número");
+        assert_eq!(found(148_213, &[0x02, 0x43, 0x10]), None, "27 km off is already another number");
     }
 
     #[test]

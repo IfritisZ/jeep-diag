@@ -1,15 +1,15 @@
-//! Explorador: pregunta a un módulo, uno por uno, qué datos tiene, y después los
-//! vuelve a leer para mostrar cuáles cambian.
+//! Explorer: asks a module, one by one, which data it has, and then reads them again to show which ones
+//! change.
 //!
-//! El fabricante no publica qué significa cada dato. Esto los encuentra sin
-//! diccionario: si al mover la palanca cambia un solo byte, ese byte es la palanca.
+//! The manufacturer does not publish what each value means. This finds them without a dictionary: if moving
+//! the shifter changes a single byte, that byte is the shifter.
 
 use crate::elm::{Adapter, RequestError};
 use crate::pids;
 use crate::request::hex;
 use crate::vehicle::{Module, PCM, read};
 
-/// Un dato que el módulo entrega, con sus bytes tal cual.
+/// A value the module returns, with its raw bytes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Finding {
     pub question: Vec<u8>,
@@ -22,12 +22,12 @@ impl Finding {
     }
 }
 
-/// Los airbags quedan fuera por prudencia, aunque estas preguntas solo leen.
+/// The airbags are left out as a precaution, even though these questions only read.
 pub fn is_allowed(module: &Module) -> bool {
     !module.is_airbag()
 }
 
-/// Las preguntas, agrupadas por servicio.
+/// The questions, grouped by service.
 pub fn questions() -> [Vec<Vec<u8>>; 3] {
     [
         (0x01..=0xFFu8).map(|id| vec![0x21, id]).collect(),
@@ -36,12 +36,12 @@ pub fn questions() -> [Vec<Vec<u8>>; 3] {
     ]
 }
 
-/// Hace una pregunta. `None` si el módulo no tiene ese dato.
+/// Asks one question. `None` if the module does not have that value.
 pub fn ask(adapter: &mut Adapter, module: &Module, question: &[u8]) -> Result<Answer, RequestError> {
     match adapter.request(module.address, &read(question)) {
         Ok(response) => Ok(Answer::Data(response[question.len()..].to_vec())),
         Err(e) if e.is_fatal() || matches!(e, RequestError::Bus(_)) => Err(e),
-        // "No conozco este servicio", o que exige una sesión: preguntar el resto es perder tiempo.
+        // "I do not know this service", or it requires a session: asking the rest wastes time.
         Err(RequestError::Refused(_, 0x11 | 0x7E | 0x7F | 0x80)) => Ok(Answer::NoService),
         Err(RequestError::NoAnswer) => Ok(Answer::Silence),
         Err(_) => Ok(Answer::Nothing),
@@ -56,8 +56,8 @@ pub enum Answer {
     Silence,
 }
 
-/// Explorar son cientos de preguntas: se hace detenido. Si el motor no informa la
-/// velocidad, no se da por hecho que lo esté.
+/// Exploring means hundreds of questions: it is done while stopped. If the engine does not report the speed,
+/// it is not assumed to be stopped.
 pub fn is_stopped(adapter: &mut Adapter) -> Result<bool, RequestError> {
     let speed = pids::optional(adapter.request(PCM.address, &read(&[0x01, 0x0D])))?;
     Ok(speed.and_then(|r| r.get(2).copied()).is_some_and(|kmh| kmh == 0))

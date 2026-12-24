@@ -1,15 +1,15 @@
-//! La pregunta antes de cambiar una opción del auto.
+//! The question before changing one of the car's options.
 
 use rust_glass::prelude::*;
 
-use super::JeepApp;
+use super::OpenObdApp;
 use super::look::{self, BODY, INK, Press};
 use crate::settings::Proof;
 use crate::worker::Choice;
 
 const WIDTH: f32 = 440.0;
 
-pub fn show(app: &mut JeepApp, ctx: &mut Context) {
+pub fn show(app: &mut OpenObdApp, ctx: &mut Context) {
     let (choice, on) = app.setting_wanted.clone();
     let mut open = app.setting_open;
     let mut agreed = false;
@@ -50,7 +50,7 @@ pub fn show(app: &mut JeepApp, ctx: &mut Context) {
             }
         });
     });
-    // Escape la cierra desde adentro.
+    // Escape closes it from inside.
     app.setting_open &= open;
     if agreed {
         app.configure(Some((choice, on)));

@@ -1,12 +1,12 @@
-//! Lo propio de Mazda: de dónde salió cada dirección. Los datos del CX-5 están en la biblioteca.
+//! Mazda specifics: where each address came from. The CX-5's data is in the library.
 
-/// Leído con esta app el 24-12-2026, con el motor andando.
+/// Read with this app on 2026-12-24, with the engine running.
 pub const CONFIRMED: &str = "confirmada en un CX-5 2022 real";
 pub const SEEN_2022: &str = "vista en varios CX-5 2022 por el proyecto opendbc; por confirmar en este auto";
 pub const LISTED: &str = "tabla pública de computadores Mazda (CarCoding); por confirmar en este auto";
 
-/// Otros de Mazda. Se prueban al buscar. Climatización, los radares de atrás y el segundo de
-/// carrocería se nombraron por el número de pieza que dieron en un CX-5 2022; el resto, por la tabla pública.
+/// Other Mazda units. They are tried when searching. Climate, the rear radars and the second body unit were
+/// named after the part number they gave in a 2022 CX-5; the rest, after the public table.
 pub const EXTRAS: [(u32, &str); 12] = [
     (0x733, "Climatización"),
     (0x7B7, "Carrocería, segundo computador"),

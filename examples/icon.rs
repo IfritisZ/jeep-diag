@@ -1,10 +1,10 @@
-//! Dibuja el ícono de la app: `cargo run --example icono -- icono.png`
+//! Draws the app icon: `cargo run --example icon -- icon.png`
 
 use std::fs::File;
 
-use jeep_diag::shape::{Body, CENTER, Camera, Doors, Shape, View};
+use openobd::shape::{Body, CENTER, Camera, Doors, Shape, View};
 use rust_glass::headless::Headless;
-use jeep_diag::raster::{Canvas, outline};
+use openobd::raster::{Canvas, outline};
 use rust_glass::{App, Color, Context, FrameInfo, Rect, rect, vec2};
 
 const SIDE: u32 = 1024;
@@ -13,7 +13,7 @@ struct Icon;
 
 impl App for Icon {
     fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
-        // Los márgenes y la esquina son los de los íconos de macOS.
+        // The margins and the corner are those of macOS icons.
         let tile = rect(100.0, 100.0, 824.0, 824.0);
         let jeep = Shape::new(Body::Wrangler(Doors::Two));
         let view = View { yaw: -0.98, pitch: 0.16, zoom: 1.0 };
@@ -28,7 +28,7 @@ impl App for Icon {
             p.line(vec2(at, 104.0), vec2(at, 920.0), 1.5, Color::white(0.05));
             p.line(vec2(104.0, at), vec2(920.0, at), 1.5, Color::white(0.05));
         }
-        let gearbox = jeep.part(jeep_diag::vehicle::TCM).map(|part| part.segments.as_slice()).unwrap_or_default();
+        let gearbox = jeep.part(openobd::vehicle::TCM).map(|part| part.segments.as_slice()).unwrap_or_default();
         let whole = Rect { min: vec2(0.0, 0.0), max: vec2(1.0, 1.0) };
         p.image(tile, 0.0, shaded, whole, Color::WHITE);
         let mut lines = Vec::new();
@@ -46,12 +46,12 @@ impl App for Icon {
 }
 
 fn main() -> Result<(), String> {
-    let path = std::env::args().nth(1).ok_or("indica el archivo")?;
+    let path = std::env::args().nth(1).ok_or("give the output file")?;
     let mut host = Headless::new(SIDE, SIDE, 1.0)?;
     host.ctx.clear_color = Color::rgba(0.0, 0.0, 0.0, 0.0);
     host.settle(&mut Icon, 0.5);
     let mut pixels = host.pixels();
-    // Fuera de la placa redondeada el ícono es transparente.
+    // Outside the rounded tile the icon is transparent.
     for (i, pixel) in pixels.chunks_exact_mut(4).enumerate() {
         let (x, y) = ((i as u32 % SIDE) as f32 + 0.5, (i as u32 / SIDE) as f32 + 0.5);
         let corner = |v: f32| ((v - 512.0).abs() - (412.0 - 185.0)).max(0.0);

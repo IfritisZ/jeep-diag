@@ -1,6 +1,6 @@
-# Autos: qué datos entrega cada uno y cómo se traducen. Lo arma herramientas/biblioteca.py; no se edita a mano.
-# Obra derivada de OBDb (https://github.com/OBDb), licencia CC BY-SA 4.0: este archivo tiene esa misma licencia.
-# Direcciones de computadores, además, de opendbc (https://github.com/commaai/opendbc), licencia MIT.
+# Cars: which data each one returns and how it is converted. Built by tools/library.py; not edited by hand.
+# Derived from OBDb (https://github.com/OBDb), CC BY-SA 4.0 licence: this file has that same licence.
+# Control unit addresses also come from opendbc (https://github.com/commaai/opendbc), MIT licence.
 >18DA11F1,18DAF111,,222611
 ;Air/gas ratio;64;16;;29.4;65535;;;29.4;;;scalar;
 >18DA11F1,18DAF111,,222612

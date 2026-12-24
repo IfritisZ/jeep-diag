@@ -1,4 +1,4 @@
-//! Modo sin ventana: lee todo, graba unos segundos y muestra el resultado.
+//! Windowless mode: reads everything, records a few seconds and prints the result.
 
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -42,7 +42,7 @@ pub fn run(target: Target, seconds: u64, root: PathBuf) -> Result<(), String> {
                 send(Command::ReadAll)?;
             }
             Event::Vin(found) => vin = found,
-            // Llega al conectar y de nuevo al leer todo.
+            // Arrives on connecting and again when reading everything.
             Event::Family(found) if told.as_ref() != Some(&(vin.clone(), found)) => {
                 told = Some((vin.clone(), found));
                 family = found;

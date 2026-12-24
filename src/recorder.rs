@@ -1,4 +1,4 @@
-//! Lo que queda guardado: tráfico, informe de códigos y grabaciones.
+//! What gets saved: traffic, code reports and recordings.
 
 use std::fs::{self, File};
 use std::io::{self, Write};
@@ -17,11 +17,18 @@ use crate::settings::{Config, Drivetrain};
 use crate::software::Program;
 use crate::vehicle::{EngineSnapshot, Family, HALF_ON, Module, ModuleReport, Outcome, PCM, TCM, half_on, model_year};
 
+/// `openOBD` in the user's folder. Whoever used the app when it was called Jeep Diag keeps the old folder:
+/// what was learned about each car is there, and an older copy of the app may still be using it.
 pub fn default_root() -> PathBuf {
-    std::env::home_dir().unwrap_or_else(|| PathBuf::from(".")).join("JeepDiag")
+    root_in(&std::env::home_dir().unwrap_or_else(|| PathBuf::from(".")))
 }
 
-/// Una carpeta por conexión.
+fn root_in(home: &Path) -> PathBuf {
+    let (new, old) = (home.join("openOBD"), home.join("JeepDiag"));
+    if !new.exists() && old.is_dir() { old } else { new }
+}
+
+/// One folder per connection.
 pub struct Session {
     pub folder: PathBuf,
     simulated: bool,
@@ -51,7 +58,7 @@ impl Session {
         Recording::create(self.folder.join(format!("datos_{}.csv", self.recordings)), names)
     }
 
-    /// Lo que entregó un módulo, y debajo cada cambio con su hora.
+    /// What a module returned, and below it each change with its time.
     pub fn exploration_file(&mut self, module: &Module, found: &[Finding]) -> io::Result<(PathBuf, File)> {
         self.explorations += 1;
         let path = self.folder.join(format!("explorar_{}_{}.txt", module.short, self.explorations));
@@ -74,7 +81,7 @@ impl Session {
         Ok(path)
     }
 
-    /// Una copia del programa de la caja, con una nota al lado que explica qué es.
+    /// A copy of the gearbox software, with a note next to it that explains what it is.
     pub fn tcm_dump(&mut self, start: u32, bytes: &[u8]) -> io::Result<PathBuf> {
         self.dumps += 1;
         let path = self.folder.join(format!("copia_TCM_{}.bin", self.dumps));
@@ -95,7 +102,7 @@ impl Session {
         Ok(path)
     }
 
-    /// La configuración de la central, y en qué cambió desde la primera lectura de este auto.
+    /// The TIPM configuration, and how it changed since this car was first read.
     pub fn config_file(&mut self, config: &Config, changes: &[String]) -> io::Result<()> {
         self.configs += 1;
         let mut file = File::create(self.folder.join(format!("configuracion_TIPM_{}.txt", self.configs)))?;
@@ -116,7 +123,7 @@ impl Session {
         file.sync_all()
     }
 
-    /// Lo que había antes de borrar. Debajo se anota cómo quedó.
+    /// What was there before clearing. How it ended up is noted below it.
     pub fn backup(&mut self, module: &Module, report: &FullReport) -> io::Result<File> {
         self.backups += 1;
         let path = self.folder.join(format!("antes_de_borrar_{}_{}.txt", module.short, self.backups));
@@ -127,8 +134,8 @@ impl Session {
     }
 }
 
-/// Se escribe línea a línea, sin guardar nada en memoria: si se corta la energía
-/// en plena falla, lo grabado hasta ahí sobrevive.
+/// It is written line by line, keeping nothing in memory: if the power goes in the middle of a fault, what
+/// was recorded so far survives.
 pub struct Recording {
     pub path: PathBuf,
     pub rows: usize,
@@ -148,7 +155,7 @@ impl Recording {
         Ok(Self { path, rows: 0, file })
     }
 
-    /// Punto y coma, y coma decimal, para que Excel en español lo abra bien.
+    /// Semicolons, and decimal commas, so Excel in Spanish opens it properly.
     pub fn write(&mut self, sample: &Sample) -> io::Result<()> {
         let decimal = |v: f64| format!("{v:.2}").replace('.', ",");
         let row: Vec<String> = [decimal(sample.seconds), if sample.marked { "FALLA" } else { "" }.to_owned()]
@@ -197,7 +204,7 @@ impl FullReport<'_> {
             ));
         }
 
-        // En los demás autos la lista trae computadores que ese modelo puede no tener.
+        // For the other cars the list includes control units that model may not have.
         let wrangler = self.car.family == Family::Wrangler;
         let shown = |m: &&ModuleReport| wrangler || m.outcome != Outcome::Silent;
         for m in self.modules.iter().filter(shown) {
@@ -277,5 +284,21 @@ impl FullReport<'_> {
             }
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn records_from_the_old_name_are_still_found() {
+        let home = std::env::temp_dir().join(format!("openobd-home-{}", std::process::id()));
+        assert_eq!(root_in(&home), home.join("openOBD"));
+        fs::create_dir_all(home.join("JeepDiag")).unwrap();
+        assert_eq!(root_in(&home), home.join("JeepDiag"));
+        fs::create_dir_all(home.join("openOBD")).unwrap();
+        assert_eq!(root_in(&home), home.join("openOBD"));
+        fs::remove_dir_all(&home).unwrap();
     }
 }

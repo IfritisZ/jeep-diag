@@ -1,7 +1,7 @@
-//! El plano con el auto: dibujo, giro con el mouse y elección de piezas.
+//! The blueprint with the car: drawing, rotating with the mouse and selecting parts.
 //!
-//! El cuerpo tiene volumen: una imagen sombreada con las líneas visibles encima.
-//! Solo se recalcula cuando la cámara se mueve.
+//! The body has volume: a shaded image with the visible lines on top. It is only recomputed when the camera
+//! moves.
 
 use std::rc::Rc;
 
@@ -12,13 +12,13 @@ use rust_glass::text::TextLayout;
 
 use super::hover::{Zone, nearest};
 use super::look::{self, BODY, FAINT, HAIRLINE, ICE, INK, RAISED};
-use super::{Activity, JeepApp, Status, title_block};
+use super::{Activity, OpenObdApp, Status, title_block};
 use crate::dtc;
 use crate::shape::{Body, Camera, HOME, Point, Segment, Shape, View};
 use crate::raster::{Canvas, Trace, outline};
 use crate::vehicle::Module;
 
-/// Fondo de papel de plano para toda la ventana.
+/// Blueprint paper background for the whole window.
 pub fn blueprint(ctx: &mut Context) {
     let sheet = ctx.screen.expand(64.0);
     let glow = Rect::from_center_size(ctx.screen.center() - vec2(70.0, 40.0), ctx.screen.size() * 0.42);
@@ -39,7 +39,7 @@ pub fn blueprint(ctx: &mut Context) {
     }
 }
 
-/// El último dibujo del cuerpo, que sirve mientras no cambie el punto de vista.
+/// The last drawing of the body, good for as long as the viewpoint does not change.
 #[derive(Default)]
 pub struct Drawing {
     key: Option<(Camera, Rect, Body)>,
@@ -61,7 +61,7 @@ impl Drawing {
         if !moved && self.crisp {
             return;
         }
-        // En movimiento basta un punto de imagen por punto; quieto, toda la definición.
+        // While moving, one image point per point is enough; when still, full resolution.
         let scale = if moved { 1.0 } else { ctx.pixels_per_point.max(2.0) };
         let canvas = Canvas::render(camera, area, scale, &shape.faces);
         let (width, height, pixels) = canvas.image();
@@ -87,7 +87,7 @@ impl Drawing {
     }
 }
 
-/// Cuadrícula del suelo, que se desvanece al alejarse del auto.
+/// Ground grid, which fades away from the car.
 fn floor() -> Vec<(Segment, f32)> {
     let mut lines = Vec::new();
     let mut line = |from: Point, to: Point| {
@@ -108,7 +108,7 @@ fn floor() -> Vec<(Segment, f32)> {
     lines
 }
 
-pub fn car(app: &mut JeepApp, ctx: &mut Context, area: Rect) {
+pub fn car(app: &mut OpenObdApp, ctx: &mut Context, area: Rect) {
     region(ctx, "escenario", area, |ui| {
         ui.clip = area;
         let id = ui.make_id("auto");
@@ -118,7 +118,7 @@ pub fn car(app: &mut JeepApp, ctx: &mut Context, area: Rect) {
         let camera = animated_camera(app, ui.ctx, id, area);
         let zones = zones(&app.shape, &camera, app.modules());
         if response.held || app.drawing.is_moving(&camera) {
-            // Mientras el auto gira, las piezas pasan bajo un mouse que no apunta a nada.
+            // While the car rotates, the parts pass under a mouse that is not pointing at anything.
             app.hover.clear();
         } else {
             app.hover.update(&zones, response.pointer.filter(|_| response.hovered), ui.ctx.time);
@@ -133,7 +133,7 @@ pub fn car(app: &mut JeepApp, ctx: &mut Context, area: Rect) {
         if response.double_clicked {
             app.select(None);
         } else if response.clicked && moved.length() < 5.0 {
-            // Se abre lo que está iluminado; si el clic fue muy rápido, lo que hay ahí.
+            // What is lit up opens; if the click was too quick, whatever is there.
             let there = || response.pointer.and_then(|p| nearest(&zones, p)).map(|(module, _)| module);
             if let Some(module) = app.hover.current().or_else(there) {
                 app.select(Some(module));
@@ -151,7 +151,7 @@ pub fn car(app: &mut JeepApp, ctx: &mut Context, area: Rect) {
     });
 }
 
-fn steer(app: &mut JeepApp, ui: &mut Ui, id: Id, area: Rect, response: &Response) {
+fn steer(app: &mut OpenObdApp, ui: &mut Ui, id: Id, area: Rect, response: &Response) {
     if response.held {
         app.view.yaw += response.delta.x * 0.008;
         app.view.pitch = (app.view.pitch + response.delta.y * 0.006).clamp(-0.05, 1.35);
@@ -162,7 +162,7 @@ fn steer(app: &mut JeepApp, ui: &mut Ui, id: Id, area: Rect, response: &Response
     }
 }
 
-fn animated_camera(app: &JeepApp, ctx: &mut Context, id: Id, area: Rect) -> Camera {
+fn animated_camera(app: &OpenObdApp, ctx: &mut Context, id: Id, area: Rect) -> Camera {
     const FLIGHT: Tuning = Tuning::new(0.5, 0.95);
     let (_, focus) = app.framing();
     let mut follow = |name: &str, target: f32| ctx.animate(id.with(name), target, FLIGHT);
@@ -172,12 +172,12 @@ fn animated_camera(app: &JeepApp, ctx: &mut Context, id: Id, area: Rect) -> Came
         zoom: follow("zoom", app.view.zoom),
     };
     let focus = [follow("x", focus[0]), follow("y", focus[1]), follow("z", focus[2])];
-    // El auto queda un poco abajo, para dejar arriba el lugar de las etiquetas.
+    // The car sits slightly low, to leave room at the top for the labels.
     let room = Rect { min: area.min + vec2(16.0, 80.0), max: area.max - vec2(16.0, 84.0) };
     Camera::new(view, focus, room, app.shape.wheelbase)
 }
 
-/// Lo que ocupa cada pieza en pantalla, para saber cuál señala el mouse.
+/// The space each part takes on screen, to know which one the mouse points at.
 pub fn zones(shape: &Shape, camera: &Camera, modules: &[Module]) -> Vec<Zone> {
     let on_screen = |p: Point| camera.project(p).0;
     modules
@@ -191,11 +191,11 @@ pub fn zones(shape: &Shape, camera: &Camera, modules: &[Module]) -> Vec<Zone> {
         .collect()
 }
 
-fn paint(app: &JeepApp, ui: &mut Ui, id: Id, camera: &Camera, area: Rect) {
-    // Con una pieza elegida, el cuerpo se vuelve casi transparente.
+fn paint(app: &OpenObdApp, ui: &mut Ui, id: Id, camera: &Camera, area: Rect) {
+    // With a part selected, the body becomes almost transparent.
     let opened = ui.ctx.animate_bool(id.with("abierto"), app.selected.is_some(), Tuning::SMOOTH).clamp(0.0, 1.0);
 
-    // Barrido de luz de adelante hacia atrás mientras se lee el auto.
+    // A sweep of light from front to back while the car is being read.
     let reading = matches!(app.activity, Activity::Reading { .. });
     let sweep = reading.then(|| {
         ui.ctx.request_repaint();
@@ -215,10 +215,10 @@ fn paint(app: &JeepApp, ui: &mut Ui, id: Id, camera: &Camera, area: Rect) {
         out
     };
 
-    // Las piezas se encienden y se apagan de a poco.
+    // The parts light up and fade out gradually.
     let glow: Vec<f32> = (0..app.modules().len()).map(|i| part_glow(app, ui.ctx, id, i)).collect();
 
-    // Un poco más corto, para que dos trazos translúcidos no sumen un punto al unirse.
+    // Slightly shorter, so two translucent strokes do not add up to a dot where they meet.
     let trim = |from: Vec2, to: Vec2, width: f32| {
         let length = (to - from).length().max(0.001);
         let cut = (width * 0.42).min(length * 0.25) / length;
@@ -249,7 +249,7 @@ fn paint(app: &JeepApp, ui: &mut Ui, id: Id, camera: &Camera, area: Rect) {
         }
     }
 
-    // Las piezas van por dentro: se ven a través del cuerpo solo si importan.
+    // The parts are inside: they are seen through the body only if they matter.
     for (i, module) in app.modules().iter().enumerate() {
         let Some(part) = app.shape.part(module) else { continue };
         let status = app.status(i);
@@ -276,8 +276,8 @@ fn paint(app: &JeepApp, ui: &mut Ui, id: Id, camera: &Camera, area: Rect) {
     }
 }
 
-/// Una luz con falla se ve encendida en rojo, donde está en el auto.
-fn failed_lamps(app: &JeepApp, ui: &mut Ui, area: Rect, camera: &Camera) {
+/// A faulty light is shown lit in red, where it is on the car.
+fn failed_lamps(app: &OpenObdApp, ui: &mut Ui, area: Rect, camera: &Camera) {
     let tipm = app.modules().iter().position(|m| m.short == "TIPM");
     let named = tipm.is_some() && (app.selected == tipm || app.hover.current() == tipm);
     for (code, lamp, left) in app.failed_lamps() {
@@ -296,7 +296,7 @@ fn failed_lamps(app: &JeepApp, ui: &mut Ui, area: Rect, camera: &Camera) {
     }
 }
 
-/// Una etiqueta suelta, centrada bajo un punto y sin salirse del dibujo.
+/// A loose label, centred below a point and kept inside the drawing.
 fn chip(ui: &mut Ui, area: Rect, top: Vec2, text: &Rc<TextLayout>, glow: f32) {
     let size = vec2(text.size.x + 24.0, 28.0);
     let left = (top.x - size.x / 2.0).clamp(area.min.x + 12.0, (area.max.x - 12.0 - size.x).max(area.min.x + 12.0));
@@ -307,13 +307,13 @@ fn chip(ui: &mut Ui, area: Rect, top: Vec2, text: &Rc<TextLayout>, glow: f32) {
     p.text(vec2(place.min.x + 12.0, place.center().y - text.size.y / 2.0), text, INK.alpha(glow));
 }
 
-fn part_glow(app: &JeepApp, ctx: &mut Context, id: Id, module: usize) -> f32 {
+fn part_glow(app: &OpenObdApp, ctx: &mut Context, id: Id, module: usize) -> f32 {
     let hot = app.selected == Some(module) || app.hover.current() == Some(module);
     ctx.animate_bool(id.with(("pieza", module)), hot, Tuning::new(0.18, 1.0)).clamp(0.0, 1.0)
 }
 
-/// La cota entre ejes, como en un plano de verdad.
-fn wheelbase_mark(app: &JeepApp, ui: &mut Ui, camera: &Camera) {
+/// The wheelbase dimension, as in a real blueprint.
+fn wheelbase_mark(app: &OpenObdApp, ui: &mut Ui, camera: &Camera) {
     if app.selected.is_some() {
         return;
     }
@@ -335,15 +335,15 @@ fn wheelbase_mark(app: &JeepApp, ui: &mut Ui, camera: &Camera) {
     for x in [-half, half] {
         p.line(camera.project([x, y - 0.09, 0.0]).0, camera.project([x, y + 0.09, 0.0]).0, 1.0, ink);
     }
-    // Del lado de abajo de la línea, según hacia dónde caiga.
+    // On the lower side of the line, depending on which way it falls.
     let falls_right = (front.x - rear.x) * (front.y - rear.y) >= 0.0;
     let side = if falls_right { -label.size.x - 10.0 } else { 10.0 };
     p.text(rear.lerp(front, 0.5) + vec2(side, 6.0), &label, ink);
 }
 
-/// La altura de rueda y el diferencial que el auto tiene configurados, acotados en su lugar.
-/// Es lo que él cree, no una medida: por eso dice «según el auto».
-fn drivetrain_marks(app: &JeepApp, ui: &mut Ui, area: Rect, camera: &Camera) {
+/// The wheel height and the axle ratio the car has configured, dimensioned in place. It is what the car
+/// believes, not a measurement: that is why it says "according to the car".
+fn drivetrain_marks(app: &OpenObdApp, ui: &mut Ui, area: Rect, camera: &Camera) {
     if app.selected.is_some() {
         return;
     }
@@ -357,8 +357,8 @@ fn drivetrain_marks(app: &JeepApp, ui: &mut Ui, area: Rect, camera: &Camera) {
         vec2(at.x.clamp(area.min.x + 12.0, most), at.y)
     };
 
-    // Pegada a la cara de afuera de la rueda delantera, con una línea de referencia desde lo
-    // más alto y otra desde donde toca el suelo.
+    // Right next to the outer face of the front wheel, with one reference line from the highest point and
+    // another from where it touches the ground.
     let (x, y, top) = (half + app.shape.tire + 0.25, -1.02, 2.0 * app.shape.tire);
     let (low, high) = (camera.project([x, y, 0.0]).0, camera.project([x, y, top]).0);
     let tall = ui.layout_text(&format!("{} cm de rueda", decimal(d.height(), 1)), &style);
@@ -372,10 +372,10 @@ fn drivetrain_marks(app: &JeepApp, ui: &mut Ui, area: Rect, camera: &Camera) {
     p.text(at, &tall, ink);
     p.text(at + vec2(0.0, tall.size.y + 1.0), &source, ICE.alpha(0.4));
 
-    // El eje trasero: un punto en la maza y una línea hasta su texto.
+    // The rear axle: a dot on the hub and a line to its text.
     let hub = camera.project([-half, -0.98, app.shape.tire]).0;
     let ground = camera.project([-half, -1.30, 0.0]).0;
-    // En dos renglones, para no cruzar la cota entre ejes.
+    // On two lines, so it does not cross the wheelbase dimension.
     let name = ui.layout_text("diferencial", &style);
     let ratio = ui.layout_text(&decimal(f64::from(d.axle) / 1000.0, 2), &style);
     let at = inside(vec2(ground.x - name.size.x - 12.0, ground.y + 2.0), name.size);
@@ -387,9 +387,9 @@ fn drivetrain_marks(app: &JeepApp, ui: &mut Ui, area: Rect, camera: &Camera) {
     p.text(at + vec2(0.0, name.size.y + 1.0), &ratio, ink);
 }
 
-/// Etiquetas arriba, unidas con una línea a su pieza: las que tienen códigos, o la
-/// elegida. La de la pieza bajo el mouse va junto a ella, sin correr a las demás.
-fn callouts(app: &mut JeepApp, ui: &mut Ui, id: Id, area: Rect, camera: &Camera) {
+/// Labels at the top, joined to their part by a line: those with codes, or the selected one. The label of
+/// the part under the mouse goes next to it, without moving the others.
+fn callouts(app: &mut OpenObdApp, ui: &mut Ui, id: Id, area: Rect, camera: &Camera) {
     const HEIGHT: f32 = 32.0;
     struct Callout {
         module: usize,
@@ -410,9 +410,9 @@ fn callouts(app: &mut JeepApp, ui: &mut Ui, id: Id, area: Rect, camera: &Camera)
         let Some(part) = app.shape.part(module) else { continue };
         let anchor = camera.project(part.anchor).0;
         let faults = matches!(app.status(i), Status::Faults(_));
-        // Con una pieza elegida, las demás etiquetas solo estorban.
+        // With a part selected, the other labels only get in the way.
         let wanted = if app.selected.is_some() { false } else { faults };
-        // De los que un modelo puede no traer, se marcan los que contestaron.
+        // Of those a model may not have, the ones that answered are marked.
         let absent = !app.is_wrangler() && app.status(i) == Status::Silent;
         if absent && app.selected != Some(i) {
             continue;
@@ -433,7 +433,7 @@ fn callouts(app: &mut JeepApp, ui: &mut Ui, id: Id, area: Rect, camera: &Camera)
         }
     }
 
-    // Con muchas fallas no caben los nombres completos: quedan las siglas.
+    // With many faults the full names do not fit: only the short ones remain.
     if shown.iter().map(|c| c.width + 10.0).sum::<f32>() > area.width() - 22.0 {
         for c in &mut shown {
             let count = app.reports[c.module].as_ref().map_or(0, |r| r.codes.len());
@@ -444,7 +444,7 @@ fn callouts(app: &mut JeepApp, ui: &mut Ui, id: Id, area: Rect, camera: &Camera)
         c.left = c.anchor.x - c.width / 2.0;
     }
 
-    // Ordenadas como sus piezas, para que las líneas no se crucen.
+    // Ordered like their parts, so the lines do not cross.
     shown.sort_by(|a, b| a.anchor.x.total_cmp(&b.anchor.x));
     let mut edge = area.min.x + 16.0;
     for c in &mut shown {
@@ -457,7 +457,7 @@ fn callouts(app: &mut JeepApp, ui: &mut Ui, id: Id, area: Rect, camera: &Camera)
         limit = c.left - 10.0;
     }
 
-    // Justo sobre el techo, o pegadas arriba si el acercamiento lo saca de la vista.
+    // Just above the roof, or stuck to the top if zooming takes it out of view.
     let roof = [[-1.0, 0.63, 1.8], [-1.0, -0.63, 1.8], [0.3, 0.63, 1.8], [0.3, -0.63, 1.8]];
     let roof = roof.map(|p| camera.project(p).0.y).into_iter().fold(f32::MAX, f32::min);
     let highest = if title_block::is_shown(app) { title_block::bottom(app) + 12.0 } else { 64.0_f32.max(app.top + 24.0) };
@@ -465,7 +465,7 @@ fn callouts(app: &mut JeepApp, ui: &mut Ui, id: Id, area: Rect, camera: &Camera)
 
     for c in shown {
         let id = ui.make_id(("etiqueta", c.module));
-        // Relativo al borde, para que no se atrase cuando cambia el tamaño de la ventana.
+        // Relative to the edge, so it does not lag when the window size changes.
         let left = area.min.x + ui.ctx.animate(id.with("x"), c.left - area.min.x, Tuning::SMOOTH);
         let chip = rect(left, top, c.width, HEIGHT);
         let color = app.status(c.module).color();
@@ -495,18 +495,18 @@ fn callouts(app: &mut JeepApp, ui: &mut Ui, id: Id, area: Rect, camera: &Camera)
     for (module, anchor, glow) in hints {
         let text = ui.layout_text(&callout_text(app, module), &style);
         let above = anchor.y - 44.0;
-        // Bajo la pieza, si arriba taparía las etiquetas fijas.
+        // Below the part, if above it would cover the fixed labels.
         let top = if above < top + HEIGHT + 8.0 { anchor.y + 16.0 } else { above };
         chip(ui, area, vec2(anchor.x, top), &text, glow);
     }
 }
 
-fn callout_text(app: &JeepApp, module: usize) -> String {
+fn callout_text(app: &OpenObdApp, module: usize) -> String {
     format!("{}: {}", app.modules()[module].name, app.status(module).text())
 }
 
-/// Recuerda cómo se usa, solo mientras nadie ha movido nada.
-fn hint(app: &JeepApp, ui: &mut Ui, area: Rect) {
+/// A reminder of how it is used, only while nobody has moved anything.
+fn hint(app: &OpenObdApp, ui: &mut Ui, area: Rect) {
     if app.view != HOME || app.selected.is_some() || app.is_connected() {
         return;
     }

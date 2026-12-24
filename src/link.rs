@@ -1,4 +1,4 @@
-//! El cable: enviar y recibir bytes, sin saber qué significan.
+//! The cable: sending and receiving bytes, without knowing what they mean.
 
 use std::io::{self, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -6,7 +6,7 @@ use std::time::Duration;
 
 pub trait Link: Send {
     fn send(&mut self, bytes: &[u8]) -> io::Result<()>;
-    /// Devuelve 0 si por ahora no hay nada que leer.
+    /// Returns 0 if there is nothing to read for now.
     fn receive(&mut self, buffer: &mut [u8]) -> io::Result<usize>;
 }
 
@@ -41,10 +41,10 @@ impl Link for SerialLink {
     }
 }
 
-/// Los adaptadores Wi-Fi: mandan lo mismo que el cable, por la red.
+/// Wi-Fi adapters: they send the same as the cable, over the network.
 pub struct WifiLink(TcpStream);
 
-/// La dirección con que vienen de fábrica casi todos.
+/// The factory address of almost all of them.
 pub const WIFI: &str = "192.168.0.10:35000";
 
 impl WifiLink {
@@ -81,16 +81,16 @@ pub struct PortInfo {
     pub is_usb: bool,
 }
 
-/// Puertos disponibles, con los USB primero.
+/// Available ports, USB ones first.
 pub fn list_ports() -> Vec<PortInfo> {
     let mut ports: Vec<PortInfo> = serialport::available_ports()
         .unwrap_or_default()
         .into_iter()
-        // macOS muestra cada puerto dos veces; el "tty" se queda esperando al abrir.
+        // macOS shows each port twice; the "tty" one hangs waiting on open.
         .filter(|p| !p.port_name.starts_with("/dev/tty."))
-        // Estos los trae macOS siempre; ninguno es un adaptador.
+        // macOS always has these; none of them is an adapter.
         .filter(|p| !p.port_name.ends_with("Bluetooth-Incoming-Port") && !p.port_name.ends_with("debug-console"))
-        // En Linux, los puertos de la placa que no son de nadie.
+        // On Linux, the motherboard ports that nothing uses.
         .filter(|p| !p.port_name.starts_with("/dev/ttyS"))
         .map(|p| {
             let short = p.port_name.trim_start_matches("/dev/").to_owned();
@@ -142,7 +142,7 @@ mod tests {
             told.extend_from_slice(&buffer[..count]);
         }
         assert_eq!((&adapter.join().unwrap(), told.as_slice()), (b"ATZ\r", &b"ELM327 v1.5\r>"[..]));
-        // Al cortarse avisa, en vez de esperar para siempre.
+        // When cut off it reports it, instead of waiting forever.
         assert!((0..50).any(|_| link.receive(&mut buffer).is_err()));
     }
 }

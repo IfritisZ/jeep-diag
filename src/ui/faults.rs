@@ -1,4 +1,4 @@
-//! Cómo se muestran las fallas: qué pasa, si está pasando ahora, y qué revisar.
+//! How faults are shown: what is happening, whether it is happening now, and what to check.
 
 use rust_glass::accessibility::Role;
 use rust_glass::context::Cursor;
@@ -19,7 +19,7 @@ fn color(urgency: Urgency) -> Color {
     }
 }
 
-/// Lleno si está fallando; un anillo si solo quedó en la memoria.
+/// Filled if it is failing; a ring if it only stayed in memory.
 fn mark(p: &mut Painter, center: Vec2, urgency: Urgency) {
     let dot = Rect::from_center_size(center, vec2(8.0, 8.0));
     if urgency == Urgency::Past {
@@ -29,14 +29,14 @@ fn mark(p: &mut Painter, center: Vec2, urgency: Urgency) {
     }
 }
 
-/// Las guías y los nombres propios valen solo para su auto.
+/// The guides and the manufacturer names are only valid for their own car.
 type Brand = Option<&'static str>;
 
 fn title(group: &Group, brand: Brand) -> &'static str {
     group.guide.and_then(|g| g.title).unwrap_or_else(|| dtc::explain_in(&group.codes[0].code, brand))
 }
 
-/// "1 activo ahora, 2 guardados".
+/// "1 activo ahora, 2 guardados" (1 active now, 2 stored).
 pub fn tally(codes: &[Dtc]) -> String {
     const STATES: [(&str, &str, &str); 7] = [
         ("Activo ahora", "activo ahora", "activos ahora"),
@@ -56,12 +56,12 @@ pub fn tally(codes: &[Dtc]) -> String {
     parts.collect::<Vec<_>>().join(", ")
 }
 
-/// El color de lo más urgente.
+/// The colour of the most urgent one.
 pub fn worst(codes: &[Dtc]) -> Option<Color> {
     codes.iter().map(|c| c.state().1).min().map(color)
 }
 
-/// "Activo ahora: P0730. Guardado: P0732, P0734".
+/// "Activo ahora: P0730. Guardado: P0732, P0734" (active now, stored).
 fn by_state(codes: &[&Dtc]) -> String {
     let mut sorted: Vec<_> = codes.iter().map(|c| (c.state(), c.display_code())).collect();
     sorted.sort_by_key(|((_, urgency), _)| *urgency);
@@ -75,7 +75,7 @@ fn by_state(codes: &[&Dtc]) -> String {
     out.iter().map(|(state, list)| format!("{state}: {}", list.join(", "))).collect::<Vec<_>>().join(". ")
 }
 
-/// Las fallas de un computador, una tarjeta por problema.
+/// A control unit's faults, one card per problem.
 pub fn cards(ui: &mut Ui, module: &Module, codes: &[Dtc], family: Family) {
     for (i, group) in guide::groups(codes, family == Family::Wrangler).iter().enumerate() {
         ui.space(4.0);
@@ -135,7 +135,7 @@ fn code_row(ui: &mut Ui, code: &Dtc, guided: bool) {
     mark(&mut p, vec2(left - 11.0, middle), urgency);
 }
 
-/// Texto que se puede apretar, para abrir o cerrar algo.
+/// Text that can be pressed, to open or close something.
 fn link(ui: &mut Ui, label: &str, icon: Icon) -> bool {
     let text = ui.layout_text(label, &TextStyle::new(13.0).weight(Weight::Medium));
     let r = ui.allocate_response(vec2(text.size.x + 20.0, 26.0), Sense::Press);
@@ -155,7 +155,7 @@ fn link(ui: &mut Ui, label: &str, icon: Icon) -> bool {
     r.clicked
 }
 
-/// Un computador con fallas, en el resumen. Contesta si lo apretaron.
+/// A control unit with faults, in the summary. Returns whether it was pressed.
 pub fn summary(ui: &mut Ui, module: &Module, codes: &[Dtc], family: Family) -> bool {
     const INSET: f32 = 14.0;
     const TEXT: f32 = INSET + 19.0;
@@ -207,7 +207,7 @@ mod tests {
 
     #[test]
     fn each_code_keeps_its_own_state_in_the_summary() {
-        // P0730 activo, P0732 y P0734 guardados.
+        // P0730 active, P0732 and P0734 stored.
         let list = Reading::Kwp.decode(&[0x58, 3, 0x07, 0x32, 0x20, 0x07, 0x30, 0x60, 0x07, 0x34, 0x20]).unwrap();
         let codes: Vec<&Dtc> = list.codes.iter().collect();
         assert_eq!(by_state(&codes), "Activo ahora: P0730. Guardado: P0732, P0734");

@@ -1,14 +1,13 @@
-//! En Mac, la ventana sin barra de título aparte: el fondo de la app llega hasta arriba
-//! y los tres botones quedan encima.
+//! On Mac, the window without a separate title bar: the app's background reaches the top and the three
+//! buttons sit over it.
 
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSApplication, NSTitlebarSeparatorStyle, NSWindowStyleMask, NSWindowTitleVisibility};
 
-/// Alto de la franja de los botones. Desde ahí se arrastra la ventana, así que no lleva
-/// nada que apretar.
+/// Height of the strip with the buttons. The window is dragged from there, so nothing pressable goes in it.
 pub const STRIP: f32 = 32.0;
 
-/// Contesta si alcanzó a hacerlo.
+/// Returns whether it managed to do it.
 pub fn blend_title_bar() -> bool {
     let Some(main_thread) = MainThreadMarker::new() else { return false };
     let windows = NSApplication::sharedApplication(main_thread).windows();
@@ -17,7 +16,7 @@ pub fn blend_title_bar() -> bool {
     };
     window.setTitlebarAppearsTransparent(true);
     window.setTitlebarSeparatorStyle(NSTitlebarSeparatorStyle::None);
-    // Sigue teniendo título para el Dock y la lista de ventanas.
+    // It still has a title for the Dock and the window list.
     window.setTitleVisibility(NSWindowTitleVisibility::Hidden);
     window.setStyleMask(window.styleMask() | NSWindowStyleMask::FullSizeContentView);
     true

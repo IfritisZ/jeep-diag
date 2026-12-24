@@ -1,4 +1,4 @@
-//! La ventana: estado, avisos que llegan del hilo del auto y distribución general.
+//! The window: state, messages arriving from the car thread and overall layout.
 
 mod bar;
 mod car_dialog;
@@ -69,22 +69,22 @@ enum Activity {
     #[default]
     Idle,
     Reading { name: &'static str, step: usize, total: usize },
-    /// Pedida, pero todavía probando qué datos entrega el auto.
+    /// Requested, but still trying which data the car returns.
     StartingLive,
     Live,
     Exploring { done: usize, total: usize, found: usize },
-    /// Busca computadores fuera de la lista.
+    /// Looks for control units outside the list.
     Discovering { done: usize, total: usize, found: usize },
-    /// Ya encontró los datos y los relee para ver cuáles cambian.
+    /// It already found the data and reads them again to see which ones change.
     Watching,
     Clearing { name: &'static str },
-    /// Copiando el programa de la caja: cuántos bytes van.
+    /// Copying the gearbox software: how many bytes so far.
     BackingUp { bytes: usize },
-    /// Leyendo o cambiando las opciones del auto.
+    /// Reading or changing the car's options.
     Configuring,
 }
 
-/// Una versión nueva de la app.
+/// A new version of the app.
 #[derive(Clone, Default)]
 enum Update {
     #[default]
@@ -93,10 +93,10 @@ enum Update {
     Installing,
 }
 
-/// Lo encontrado al explorar un computador.
+/// What was found when exploring a control unit.
 struct Exploration {
     findings: Vec<Finding>,
-    /// Cuándo cambió por última vez cada byte; nunca es menos infinito.
+    /// When each byte last changed; never is minus infinity.
     changed_at: Vec<Vec<f64>>,
     changes: Vec<u32>,
 }
@@ -120,13 +120,13 @@ impl Exploration {
     }
 }
 
-/// El dato al que se le está poniendo nombre, con lo escrito hasta ahora.
+/// The value being named, with what has been typed so far.
 struct Naming {
     module: usize,
     short: &'static str,
     question: Vec<u8>,
     offset: usize,
-    /// La pestaña elegida: la primera es un byte.
+    /// The selected tab: the first one is one byte.
     length: usize,
     name: String,
     unit: String,
@@ -150,7 +150,7 @@ impl Naming {
         }
     }
 
-    /// `None` si algún número está mal escrito.
+    /// `None` if some number is badly written.
     fn named(&self) -> Option<Named> {
         let decimal = |text: &str| text.trim().replace(',', ".").parse().ok().filter(|v: &f64| v.is_finite());
         Some(Named {
@@ -166,13 +166,13 @@ impl Naming {
     }
 }
 
-/// Situación de un módulo, tal como se muestra.
+/// A module's status, as shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Status {
     NotRead,
     Silent,
     NoAccess,
-    /// Contesta, pero sus fallas las guarda otro.
+    /// It answers, but another unit stores its faults.
     Elsewhere,
     NotFitted,
     Clean,
@@ -203,14 +203,14 @@ impl Status {
     }
 }
 
-pub struct JeepApp {
+pub struct OpenObdApp {
     root: PathBuf,
     events: Receiver<Event>,
     notify: Sender<Event>,
     commands: Option<Sender<Command>>,
     connect_first: Option<Target>,
 
-    /// Si al abrir se busca una versión nueva. Las imágenes y las pruebas no salen a internet.
+    /// Whether a new version is looked for on opening. The screenshots and tests do not go online.
     seek_updates: bool,
     update: Update,
     update_open: bool,
@@ -224,47 +224,49 @@ pub struct JeepApp {
     ports_checked: Option<f64>,
     error: String,
     error_open: bool,
-    /// De qué computador se pregunta si borrar los códigos.
+    /// Which control unit the clear-codes question is about.
     clearing: usize,
     clear_open: bool,
-    /// Lo que se pregunta antes de cambiar: cuál opción, y cómo quedaría.
+    /// What is asked before changing: which option, and what it would become.
     setting_wanted: (Choice, bool),
     setting_open: bool,
-    /// Las opciones del auto, y qué cambió desde la primera lectura.
+    /// The car's options, and what changed since the first reading.
     config: Option<(Config, Vec<String>)>,
-    /// La medida de rueda que escribió la persona, para compararla.
+    /// The tyre size the person typed, to compare it.
     tire_typed: String,
-    /// Lo que cambió en un computador desde su foto, con el nombre que se le va escribiendo.
+    /// What changed in a control unit since its snapshot, with the name being typed for it.
     compared: Option<(usize, Vec<Learned>, Vec<String>)>,
-    /// La ventana que pide lo que marca el tablero, y lo que se ha escrito en ella.
+    /// The window that asks what the dashboard shows, and what has been typed in it.
     odometer_open: bool,
     odometer_typed: String,
-    /// Recién abierta: el cursor parte en su campo.
+    /// Just opened: the cursor starts in its field.
     odometer_focus: bool,
     seeking_odometer: bool,
-    /// La ventana para elegir el auto, y lo que se ha escrito para buscarlo.
+    /// The window for choosing the car, and what has been typed to find it.
     car_open: bool,
     car_typed: String,
     car_focus: bool,
-    /// La dirección del adaptador, si es Wi-Fi.
+    /// The adapter's address, if it is Wi-Fi.
     wifi: Option<String>,
+    /// Which one of [`Target::SIMULATED`] is chosen in the list.
+    simulated_car: usize,
 
-    /// Lo que ocupan arriba los botones de la ventana, si van sobre la app.
+    /// The space the window buttons take at the top, if they sit over the app.
     top: f32,
     page: Page,
     tab: usize,
     selected: Option<usize>,
     hover: hover::Hover,
-    /// Uno por cada computador de la lista de este auto.
+    /// One for each control unit in this car's list.
     reports: Vec<Option<ModuleReport>>,
-    /// Los que contestaron fuera de la lista de la app.
+    /// The ones that answered outside the app's list.
     others: Vec<ModuleReport>,
     known: Knowledge,
-    /// La configuración del último auto leído, para el plano mientras no hay conexión.
+    /// The configuration of the last car read, for the drawing while there is no connection.
     last_config: Config,
     naming: Option<Naming>,
     vin: Option<String>,
-    /// Ya se le preguntó al auto, haya contestado o no.
+    /// The car has already been asked, whether it answered or not.
     vin_asked: bool,
     odometer: Option<f64>,
     engine: Option<EngineSnapshot>,
@@ -283,11 +285,11 @@ pub struct JeepApp {
     running: Option<Check>,
     progress: Option<Progress>,
     verdicts: [Option<Verdict>; Check::ALL.len()],
-    /// Posibles patinajes en lo grabado, y hasta qué segundo se buscó.
+    /// Possible slips in the recording, and up to which second they were looked for.
     flares: Vec<Flare>,
     analyzed: f64,
 
-    /// Qué auto es; de eso salen la lista de computadores y el dibujo.
+    /// Which car it is; the list of control units and the drawing come from it.
     family: Family,
     body: Body,
     shape: Shape,
@@ -296,7 +298,7 @@ pub struct JeepApp {
     wheel_angle: f32,
 }
 
-impl JeepApp {
+impl OpenObdApp {
     pub fn new(root: PathBuf) -> Self {
         let (notify, events) = mpsc::channel();
         let (update_notify, update_events) = mpsc::channel();
@@ -336,6 +338,7 @@ impl JeepApp {
             car_typed: String::new(),
             car_focus: false,
             wifi: None,
+            simulated_car: 0,
             top: 0.0,
             page: Page::Car,
             tab: 0,
@@ -373,7 +376,7 @@ impl JeepApp {
         }
     }
 
-    /// Junta la barra de título con la app. Solo en Mac: en los demás la dibuja el sistema.
+    /// Merges the title bar with the app. Only on Mac: elsewhere the system draws it.
     #[cfg(target_os = "macos")]
     fn blend_title_bar(&mut self) {
         if mac_window::blend_title_bar() {
@@ -381,17 +384,17 @@ impl JeepApp {
         }
     }
 
-    /// Deja arriba el lugar de los botones de la ventana, aunque no haya ventana.
+    /// Leaves the space for the window buttons at the top, even without a window.
     pub fn leave_top(&mut self, height: f32) {
         self.top = height;
     }
 
-    /// Conecta apenas abra la ventana, sin pasar por el botón.
+    /// Connects as soon as the window opens, without going through the button.
     pub fn connect_on_start(&mut self, target: Option<Target>) {
         self.connect_first = target;
     }
 
-    /// Ofrece una versión ya comprobada y, si se pide, abre la pregunta.
+    /// Offers an already verified version and, if asked, opens the question.
     pub fn offer(&mut self, release: crate::update::Release, ask: bool) {
         self.update = Update::Ready(release);
         self.update_open = ask;
@@ -410,7 +413,7 @@ impl JeepApp {
         self.page = page;
     }
 
-    /// Códigos, datos o ficha del computador elegido.
+    /// Codes, data or details of the selected control unit.
     pub fn show_tab(&mut self, tab: usize) {
         self.tab = tab;
     }
@@ -421,8 +424,8 @@ impl JeepApp {
         self.view = View { yaw: nearest_turn(self.view.yaw, target.yaw), ..target };
     }
 
-    /// Desde dónde mirar lo elegido, y hacia qué punto. Si es la central y tiene una luz
-    /// con falla, se mira desde la esquina de esa luz.
+    /// Where to look at the selection from, and towards which point. If it is the TIPM and it has a faulty
+    /// light, it is seen from that light's corner.
     fn framing(&self) -> (View, Point) {
         let module = self.selected.map(|i| &self.modules()[i]);
         let Some(part) = module.and_then(|m| self.shape.part(m)) else { return (HOME, CENTER) };
@@ -439,7 +442,7 @@ impl JeepApp {
         self.family.modules()
     }
 
-    /// Lo que la app sabe del Wrangler JK no vale para otro auto.
+    /// What the app knows about the Wrangler JK does not apply to another car.
     fn is_wrangler(&self) -> bool {
         self.family == Family::Wrangler
     }
@@ -448,7 +451,7 @@ impl JeepApp {
         self.modules().iter().position(|m| m.short == module.short)
     }
 
-    /// Abre la lista de autos.
+    /// Opens the car list.
     pub fn ask_car(&mut self) {
         self.car_open = true;
         self.car_focus = true;
@@ -459,7 +462,7 @@ impl JeepApp {
         self.car_typed = text.to_owned();
     }
 
-    /// Un modelo vacío es «no está en la lista».
+    /// An empty model means "it is not in the list".
     pub fn choose_car(&mut self, brand: &str, model: &str) {
         self.car_open = false;
         self.send(Command::Choose(brand.to_owned(), model.to_owned()));
@@ -480,7 +483,7 @@ impl JeepApp {
         self.send(Command::ReadAll);
     }
 
-    /// Guarda una copia del programa de la caja. Solo lee, no cambia nada.
+    /// Saves a copy of the gearbox software. Only reads, changes nothing.
     pub fn backup_tcm(&mut self) {
         if self.is_idle() {
             self.activity = Activity::BackingUp { bytes: 0 };
@@ -488,7 +491,7 @@ impl JeepApp {
         }
     }
 
-    /// Sin `change`, solo lee.
+    /// Without `change`, it only reads.
     pub fn configure(&mut self, change: Option<(Choice, bool)>) {
         if self.is_idle() {
             self.activity = Activity::Configuring;
@@ -496,14 +499,14 @@ impl JeepApp {
         }
     }
 
-    /// Abre la pregunta; no cambia nada todavía.
+    /// Opens the question; changes nothing yet.
     pub fn ask_setting(&mut self, choice: Choice, on: bool) {
         self.setting_wanted = (choice, on);
         self.setting_open = true;
     }
 
-    /// Ruedas y diferencial configurados: lo recién leído, lo que ya se sabía de este auto o,
-    /// sin conexión, lo del último.
+    /// Configured wheels and axle ratio: what was just read, what was already known about this car or, with
+    /// no connection, the last one's.
     fn drivetrain(&self) -> Option<Drivetrain> {
         if !self.is_wrangler() {
             return None;
@@ -517,7 +520,7 @@ impl JeepApp {
         self.tire_typed = text.to_owned();
     }
 
-    /// La foto de un computador, o qué cambió desde ella. Solo leen.
+    /// A control unit's snapshot, or what changed since it. They only read.
     pub fn learn(&mut self, module: usize, compare: bool) {
         if self.is_idle() {
             let target = &self.modules()[module];
@@ -528,7 +531,7 @@ impl JeepApp {
         }
     }
 
-    /// Abre la pregunta; no borra nada todavía.
+    /// Opens the question; clears nothing yet.
     pub fn ask_to_clear(&mut self, module: usize) {
         self.clearing = module;
         self.clear_open = true;
@@ -547,7 +550,7 @@ impl JeepApp {
         self.send(Command::Stop);
     }
 
-    /// `search`: buscar de nuevo aunque ya se sepa qué datos entrega.
+    /// `search`: search again even if it is already known which data it returns.
     pub fn explore(&mut self, module: usize, search: bool) {
         self.exploring = Some(module);
         self.explorations[module] = None;
@@ -566,21 +569,21 @@ impl JeepApp {
         self.odometer_focus = true;
     }
 
-    /// Busca entre los datos de los computadores el número que marca el tablero.
+    /// Searches the control units' data for the number the dashboard shows.
     pub fn find_odometer(&mut self, km: u32) {
         self.seeking_odometer = true;
         self.activity = Activity::Exploring { done: 0, total: 1, found: 0 };
         self.send(Command::FindOdometer { km });
     }
 
-    /// Abre la ficha para ponerle nombre a un byte.
+    /// Opens the form for naming a byte.
     pub fn name_byte(&mut self, module: usize, question: Vec<u8>, offset: usize) {
         let short = self.modules()[module].short;
         let existing = self.known.names_of(short).find(|n| n.question == question && n.offset == offset);
         self.naming = Some(Naming::new(module, short, question, offset, existing));
     }
 
-    /// El último valor de un dato con nombre: de la exploración, o de la grabación.
+    /// The last value of a named item: from exploring, or from the recording.
     fn named_value(&self, module: usize, named: &Named) -> Option<f64> {
         let explored = self.explorations[module].as_ref();
         if let Some(finding) = explored.and_then(|e| e.findings.iter().find(|f| f.question == named.question)) {
@@ -590,7 +593,7 @@ impl JeepApp {
         self.live_name(i)
     }
 
-    /// Se leen por turnos, así que el último valor puede estar unas vueltas atrás.
+    /// They are read in turns, so the last value may be a few passes back.
     fn live_name(&self, i: usize) -> Option<f64> {
         self.samples.iter().rev().take(200).find_map(|s| s.named.get(i).copied().flatten())
     }
@@ -602,7 +605,7 @@ impl JeepApp {
         self.send(Command::StartLive(check));
     }
 
-    /// Busca patinajes y avanza la prueba en curso con lo grabado hasta ahora.
+    /// Looks for slips and advances the running test with what has been recorded so far.
     fn analyze(&mut self) {
         let samples = self.samples.make_contiguous();
         self.analyzed = samples.last().map_or(0.0, |s| s.seconds);
@@ -623,7 +626,7 @@ impl JeepApp {
         Check::ALL.iter().position(|c| *c == check).unwrap_or(0)
     }
 
-    /// La grabación terminó: la prueba de manejo recién ahora da su veredicto.
+    /// The recording ended: only now does the driving test give its verdict.
     fn finish_recording(&mut self) {
         if !self.samples.is_empty() {
             self.analyze();
@@ -637,7 +640,7 @@ impl JeepApp {
         }
     }
 
-    /// Las luces del auto con falla, primero la más urgente: el código, cuál es y si es la izquierda.
+    /// The car's faulty lights, most urgent first: the code, which one it is and whether it is the left one.
     fn failed_lamps(&self) -> Vec<(&str, Lamp, bool)> {
         if !self.is_wrangler() {
             return Vec::new();
@@ -694,7 +697,7 @@ impl JeepApp {
             match event {
                 Event::Connected { adapter, simulated, folder } => {
                     self.clear_readings();
-                    // Al volver a leer se conservan: es el mismo auto hasta que conteste otra cosa.
+                    // Kept when reading again: it is the same car until something else answers.
                     self.vin = None;
                     self.vin_asked = false;
                     self.odometer = None;
@@ -801,7 +804,7 @@ impl JeepApp {
                     }
                     let since = sample.seconds - self.analyzed;
                     self.samples.push_back(sample);
-                    // Una prueba en curso contesta rápido; buscar patinajes puede esperar.
+                    // A running test responds quickly; looking for slips can wait.
                     let quick = self.running.is_some_and(|c| !c.runs_until_stopped());
                     if since >= if quick { 0.25 } else { 1.0 } {
                         self.analyze();
@@ -859,7 +862,7 @@ impl JeepApp {
         }
     }
 
-    /// El dibujo toma la forma del auto conectado. Si el chasis no se reconoce, queda como estaba.
+    /// The drawing takes the shape of the connected car. If the VIN is not recognised, it stays as it was.
     pub fn identify(&mut self, vin: Option<String>) {
         self.vin = vin;
         self.vin_asked = true;
@@ -870,7 +873,7 @@ impl JeepApp {
 
     fn reshape(&mut self) {
         let Some(body) = vehicle::body(self.family, self.vin.as_deref()) else { return };
-        // El simulador no es el auto de nadie: no se recuerda.
+        // The simulator is nobody's car: it is not remembered.
         if !self.is_simulated() {
             save_car(&self.root, self.family, body);
         }
@@ -898,7 +901,7 @@ impl JeepApp {
         self.explorations = std::iter::repeat_with(|| None).take(count).collect();
     }
 
-    /// Mientras no haya conexión, mira cada dos segundos si enchufaron el adaptador.
+    /// While there is no connection, checks every two seconds whether the adapter was plugged in.
     fn watch_ports(&mut self, ctx: &mut Context) {
         const EVERY: f64 = 2.0;
         if !matches!(self.link, Link::Off) {
@@ -907,7 +910,7 @@ impl JeepApp {
         if self.ports_checked.is_none_or(|at| ctx.time - at >= EVERY) {
             self.ports_checked = Some(ctx.time);
             let chosen = self.ports.get(self.port).map(|p| p.name.clone());
-            // Primero los USB: los Bluetooth pueden ser unos audífonos.
+            // USB ones first: a Bluetooth one could be a pair of headphones.
             self.ports = link::list_ports();
             self.ports.sort_by_key(|p| !p.is_usb);
             self.port = self.ports.iter().position(|p| Some(&p.name) == chosen.as_ref()).unwrap_or(0);
@@ -923,14 +926,14 @@ impl JeepApp {
     fn turn_wheels(&mut self, ctx: &mut Context) {
         let kmh = self.samples.back().and_then(|s| s.get(SPEED)).unwrap_or(0.0) as f32;
         if self.activity == Activity::Live && kmh > 0.0 {
-            // A escala real giraría tan rápido que se vería quieta.
+            // At real scale it would spin so fast it would look still.
             self.wheel_angle += kmh / 3.6 / self.shape.tire * ctx.dt * 0.12;
             ctx.request_repaint();
         }
     }
 }
 
-impl App for JeepApp {
+impl App for OpenObdApp {
     fn setup(&mut self, ctx: &mut Context) {
         ctx.theme.dark = true;
         ctx.theme.accent = Color::hex(0x2A76C8);
@@ -943,7 +946,7 @@ impl App for JeepApp {
         self.blend_title_bar();
         let (waker, notify) = (ctx.waker(), self.notify.clone());
         self.commands = Some(worker::spawn(self.root.clone(), move |event| {
-            // Si la ventana ya se cerró, no queda nadie a quien avisar.
+            // If the window has already closed, there is nobody left to tell.
             if notify.send(event).is_ok()
                 && let Some(waker) = &waker
             {
@@ -968,7 +971,7 @@ impl App for JeepApp {
         }
         let asking = self.error_open || self.clear_open || self.setting_open || self.odometer_open || self.update_open || self.car_open;
         if self.page == Page::Car && self.selected.is_some() && !asking && ctx.input.take_key(Key::Escape) {
-            // Primero se cierra lo que está encima.
+            // What is on top closes first.
             if self.naming.take().is_none() {
                 self.select(None);
             }
@@ -980,7 +983,7 @@ impl App for JeepApp {
         let work = Rect { min: vec2(left.max.x, screen.min.y), max: screen.max };
         let with_bar = self.is_connected() && (self.page != Page::Technical || !self.is_idle());
 
-        // La barra va sobre el auto, o debajo del contenido en las otras páginas.
+        // The bar goes over the car, or below the content on the other pages.
         let mut bar_area = work;
         let mut page = work.shrink(MARGIN);
         page.min.y = page.min.y.max(screen.min.y + self.top + 10.0);
@@ -1000,7 +1003,7 @@ impl App for JeepApp {
             Page::Technical => technical::show(self, ctx, page),
         }
         sidebar::show(self, ctx, left);
-        // En las pruebas, los botones van junto a las instrucciones.
+        // In the tests, the buttons go next to the instructions.
         if with_bar && self.page != Page::Checks {
             bar::show(self, ctx, bar_area);
         }
@@ -1013,12 +1016,12 @@ impl App for JeepApp {
     }
 }
 
-/// El mismo ángulo, pero por el camino corto desde donde está la cámara.
+/// The same angle, but by the short way round from where the camera is.
 fn nearest_turn(from: f32, to: f32) -> f32 {
     from + (to - from + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI
 }
 
-/// La configuración del auto que se leyó más recientemente. El simulador no cuenta.
+/// The configuration of the most recently read car. The simulator does not count.
 fn last_car(root: &Path) -> Config {
     let files = std::fs::read_dir(root.join("autos")).into_iter().flatten().flatten();
     files
@@ -1030,7 +1033,7 @@ fn last_car(root: &Path) -> Config {
         .unwrap_or_default()
 }
 
-/// El último auto conectado, para mostrarlo mientras no hay conexión.
+/// The last connected car, to show it while there is no connection.
 fn load_car(root: &Path) -> (Family, Body) {
     let saved = std::fs::read_to_string(root.join("ajustes.txt")).unwrap_or_default();
     let doors = match saved.lines().find_map(|l| l.strip_prefix("puertas=")) {
@@ -1054,12 +1057,12 @@ fn save_car(root: &Path, family: Family, body: Body) {
         (_, Family::Library(car)) => format!("auto={};{}\n", car.brand(), car.model().unwrap_or_default()),
         _ => return,
     };
-    // Es solo el dibujo: si no se puede guardar, no vale la pena molestar.
+    // It is only the drawing: if it cannot be saved, it is not worth a complaint.
     let _ = std::fs::create_dir_all(root);
     let _ = std::fs::write(root.join("ajustes.txt"), text);
 }
 
-/// Abre una carpeta o archivo con el programa del sistema.
+/// Opens a folder or file with the system's program.
 fn open_path(path: &Path) -> std::io::Result<()> {
     let program = if cfg!(target_os = "macos") {
         "open"
@@ -1078,40 +1081,40 @@ mod tests {
 
     #[test]
     fn the_drawing_takes_the_shape_of_the_connected_car() {
-        let root = std::env::temp_dir().join(format!("jeep-diag-forma-{}", std::process::id()));
-        let mut app = JeepApp::new(root.clone());
+        let root = std::env::temp_dir().join(format!("openobd-forma-{}", std::process::id()));
+        let mut app = OpenObdApp::new(root.clone());
         assert_eq!((app.body, app.modules().len()), (Body::Other, 2));
         app.identify(Some("1C4BJWDG0CL000000".into()));
         assert_eq!((app.body, app.shape.wheelbase), (Body::Wrangler(Doors::Four), Doors::Four.wheelbase()));
-        // Al abrir la próxima vez parte con el último auto conectado.
-        assert_eq!(JeepApp::new(root.clone()).body, Body::Wrangler(Doors::Four));
-        // Un chasis que no se pudo leer o no se conoce no cambia nada.
+        // The next time it opens, it starts with the last connected car.
+        assert_eq!(OpenObdApp::new(root.clone()).body, Body::Wrangler(Doors::Four));
+        // A VIN that could not be read or is not known changes nothing.
         app.identify(None);
         app.identify(Some("S1MULAD0R00000000".into()));
         assert_eq!(app.body, Body::Wrangler(Doors::Four));
         app.identify(Some("1C4BJWA50CL000000".into()));
         assert_eq!((app.body, app.shape.wheelbase), (Body::Wrangler(Doors::Two), Doors::Two.wheelbase()));
-        // Otro auto trae otra lista, y también se recuerda.
+        // Another car has another list, and it is remembered too.
         app.vin = None;
         app.set_family(Family::chosen("Mazda", "CX 5").unwrap());
         assert_eq!((app.body, app.reports.len()), (Body::Cx5, app.modules().len()));
-        assert_eq!(JeepApp::new(root.clone()).family, app.family);
+        assert_eq!(OpenObdApp::new(root.clone()).family, app.family);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
     fn without_a_car_the_drawing_keeps_the_last_one_read() {
-        let root = std::env::temp_dir().join(format!("jeep-diag-ultimo-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("openobd-ultimo-{}", std::process::id()));
         let cars = root.join("autos");
         std::fs::create_dir_all(&cars).unwrap();
         let block = |tire: &str| format!("config;0C;0C8A03E80AA0{tire}FFFF0000111B0000000000\n");
         std::fs::write(cars.join("1C4BJWA50CL000000.txt.viejo"), block("0935")).unwrap();
         std::fs::write(root.join("ajustes.txt"), "puertas=2\n").unwrap();
-        assert_eq!(JeepApp::new(root.clone()).drivetrain(), None);
+        assert_eq!(OpenObdApp::new(root.clone()).drivetrain(), None);
         std::fs::write(cars.join("1C4BJWDG0CL000000.txt"), block("09DD")).unwrap();
-        let mut app = JeepApp::new(root.clone());
+        let mut app = OpenObdApp::new(root.clone());
         assert_eq!(app.drivetrain().map(|d| d.tire), Some(2525));
-        // Al conectar otro auto, lo del anterior ya no vale.
+        // On connecting another car, the previous one's data no longer applies.
         app.link = Link::Connecting;
         assert_eq!(app.drivetrain(), None);
         std::fs::remove_dir_all(&root).unwrap();

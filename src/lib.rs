@@ -1,9 +1,9 @@
-//! openOBD: diagnóstico de autos con adaptadores tipo ELM327.
+//! openOBD: car diagnostics with ELM327-type adapters.
 //!
-//! El orden de las capas, de abajo hacia arriba:
-//! `link` (cable) → `elm` (adaptador) → `vehicle` / `live` (qué se pregunta)
-//! → `worker` (hilo que habla con el auto) → `ui` o consola.
-//! Todo lo que sale hacia el auto pasa por `request::ReadRequest`.
+//! The order of the layers, from the bottom up: `link` (cable) → `elm` (adapter) → `vehicle` / `live` (what
+//! is asked) → `worker` (the thread that talks to the car) → `ui` or console. Reads go through
+//! `request::ReadRequest`; the only other things that can be sent are the closed lists in `clear`, `backup`
+//! and `settings`.
 
 pub mod backup;
 pub mod car;

@@ -1,13 +1,13 @@
-"""Junta los textos de licencia de las bibliotecas que van dentro de la app."""
+"""Collects the licence texts of the libraries that ship inside the app."""
 import json, pathlib, subprocess
 
 data = json.loads(subprocess.check_output(["cargo", "metadata", "--format-version", "1", "--locked"]))
 seen = {}
-print("openOBD usa estas bibliotecas de código abierto.\n")
+print("openOBD uses these open source libraries.\n")
 for p in sorted(data["packages"], key=lambda p: p["name"]):
-    if p["name"] == "jeep-diag":
+    if p["name"] == "openobd":
         continue
-    print(f"{p['name']} {p['version']}: {p['license'] or 'ver su texto'}  {p['repository'] or ''}")
+    print(f"{p['name']} {p['version']}: {p['license'] or 'see its text'}  {p['repository'] or ''}")
     folder = pathlib.Path(p["manifest_path"]).parent
     for file in sorted(folder.iterdir()):
         if file.is_file() and file.name.upper().startswith(("LICENSE", "LICENCE", "COPYING", "NOTICE", "UNLICENSE")):

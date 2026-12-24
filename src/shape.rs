@@ -1,7 +1,7 @@
-//! El auto en líneas, dibujado en 3D: lo que comparten todas las formas.
+//! The car in lines, drawn in 3D: what all the shapes share.
 //!
-//! Medidas en metros. `x` apunta hacia adelante, `y` a la izquierda del conductor,
-//! `z` hacia arriba, con el suelo en cero y el centro entre los dos ejes.
+//! Measured in metres. `x` points forwards, `y` to the driver's left, `z` upwards, with the ground at zero
+//! and the centre between the two axles.
 
 use std::f32::consts::{FRAC_PI_2, TAU};
 
@@ -16,11 +16,11 @@ pub type Point = [f32; 3];
 pub struct Segment {
     pub from: Point,
     pub to: Point,
-    /// 1 para los contornos principales, menos para el detalle.
+    /// 1 for the main outlines, less for detail.
     pub weight: f32,
 }
 
-/// De qué está hecha una cara; decide su color y si deja ver a través.
+/// What a face is made of; it decides its colour and whether it is see-through.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tone {
     Body,
@@ -31,33 +31,33 @@ pub enum Tone {
     Glass,
 }
 
-/// Una cara plana y convexa.
+/// A flat, convex face.
 #[derive(Clone, Debug)]
 pub struct Face {
     pub points: Vec<Point>,
     pub tone: Tone,
 }
 
-/// Un cilindro cuyo contorno depende de dónde se mire.
+/// A cylinder whose outline depends on where it is seen from.
 #[derive(Clone, Copy, Debug)]
 pub struct Drum {
     pub center: Point,
-    /// Falso si su eje va de lado a lado; verdadero si va a lo largo.
+    /// False if its axis goes side to side; true if it goes lengthwise.
     pub lengthwise: bool,
     pub radius: f32,
     pub half: f32,
 }
 
-/// Una pieza que se puede elegir. Corresponde a un módulo del auto, por su sigla o por su nombre.
+/// A part that can be selected. It corresponds to one of the car's modules, by short name or by name.
 pub struct Part {
     pub module: &'static str,
     pub segments: Vec<Segment>,
-    /// Punto donde va su marca.
+    /// Point where its marker goes.
     pub anchor: Point,
     pub view: View,
 }
 
-/// Desde dónde se mira: giro e inclinación en radianes, y acercamiento.
+/// Where it is seen from: rotation and tilt in radians, and zoom.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct View {
     pub yaw: f32,
@@ -80,7 +80,7 @@ pub enum Doors {
 }
 
 impl Doors {
-    /// Distancia entre ejes, según las especificaciones de Jeep.
+    /// Wheelbase, per Jeep's specifications.
     pub fn wheelbase(self) -> f32 {
         match self {
             Self::Two => 2.424,
@@ -89,13 +89,13 @@ impl Doors {
     }
 }
 
-/// Qué auto se dibuja.
+/// Which car is drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Body {
     Wrangler(Doors),
     Cx5,
     Accent,
-    /// No se sabe su forma: se dibuja un auto cualquiera, sin medidas.
+    /// Its shape is unknown: a generic car is drawn, without dimensions.
     Other,
 }
 
@@ -121,18 +121,18 @@ impl Shape {
     }
 
     pub fn part(&self, module: &Module) -> Option<&Part> {
-        // Los repetidos llevan su dirección en el nombre: «Frenos ABS 7B0».
+        // Repeated ones carry their address in the name: "Frenos ABS 7B0".
         let plain = module.name.strip_suffix(module.short).map_or(module.name, str::trim_end);
         self.parts.iter().find(|p| p.module == module.short || p.module == plain)
     }
 
-    /// Los rayos de las llantas, girados un ángulo dado.
+    /// The wheel spokes, rotated by a given angle.
     pub fn spokes(&self, angle: f32) -> impl Iterator<Item = Segment> + '_ {
         self.wheels.iter().flat_map(move |&[x, y, z]| {
-            // La cara de la llanta, un poco más adentro que el neumático.
+            // The face of the wheel, slightly further in than the tyre.
             let face = [x, y.signum() * (y.abs() - 0.017), z];
             (0..10).map(move |i| {
-                // Cada rayo son dos líneas que se abren hacia afuera.
+                // Each spoke is two lines that open outwards.
                 let middle = (i / 2) as f32 / 5.0 - angle / TAU;
                 let side = if i % 2 == 0 { 1.0 } else { -1.0 };
                 Segment {
@@ -184,7 +184,7 @@ impl Pen {
         self.face(&mirror(points));
     }
 
-    /// Caras entre dos perfiles con la misma cantidad de puntos.
+    /// Faces between two profiles with the same number of points.
     pub(crate) fn skin(&mut self, a: &[Point], b: &[Point]) {
         for (p, q) in a.windows(2).zip(b.windows(2)) {
             self.face(&[p[0], p[1], q[1], q[0]]);
@@ -196,7 +196,7 @@ impl Pen {
         self.skin(&mirror(a), &mirror(b));
     }
 
-    /// Una caja con sus caras y sus aristas.
+    /// A box with its faces and edges.
     pub(crate) fn block(&mut self, a: Point, b: Point) {
         for z in [a[2], b[2]] {
             self.face(&[[a[0], a[1], z], [b[0], a[1], z], [b[0], b[1], z], [a[0], b[1], z]]);
@@ -215,7 +215,7 @@ impl Pen {
         self.face(&points);
     }
 
-    /// Superficie torneada: `(posición en el eje, radio)` por cada anillo.
+    /// Turned surface: `(position on the axis, radius)` for each ring.
     pub(crate) fn turned(&mut self, center: Point, axis: Axis, profile: &[(f32, f32)], steps: usize) {
         let ring = |&(offset, radius): &(f32, f32)| -> Vec<Point> {
             let mut c = center;
@@ -248,13 +248,13 @@ impl Pen {
         }
     }
 
-    /// El mismo trazo a ambos lados del auto.
+    /// The same stroke on both sides of the car.
     pub(crate) fn both_sides(&mut self, points: &[Point]) {
         self.path(points);
         self.path(&mirror(points));
     }
 
-    /// De lado a lado.
+    /// From side to side.
     pub(crate) fn across(&mut self, x: f32, y: f32, z: f32) {
         self.line([x, -y, z], [x, y, z]);
     }
@@ -273,7 +273,7 @@ impl Pen {
         }
     }
 
-    /// Un cuerpo torneado a lo largo del auto: `(x, radio)` por cada anillo.
+    /// A turned body along the car: `(x, radius)` for each ring.
     pub(crate) fn lathe(&mut self, y: f32, z: f32, profile: &[(f32, f32)], steps: usize) {
         for &(x, radius) in profile {
             self.ring([x, y, z], Axis::X, radius, steps);
@@ -305,13 +305,13 @@ pub(crate) fn on_ring(c: Point, axis: Axis, radius: f32, turn: f32) -> Point {
 
 const RIM_Y: f32 = 0.868;
 
-/// Perfil de lado a lado de una superficie abombada (capó o techo).
+/// Side-to-side profile of a domed surface (hood or roof).
 pub(crate) fn crowned(x: f32, half: f32, edge: f32, crown: f32) -> [Point; 7] {
     [(-1.0, 0.0), (-0.88, 0.72), (-0.45, 0.97), (0.0, 1.0), (0.45, 0.97), (0.88, 0.72), (1.0, 0.0)]
         .map(|(side, rise)| [x, side * half, edge + (crown - edge) * rise])
 }
 
-/// El borde pintado de una ventana, y su vidrio, a ambos lados del auto.
+/// The painted edge of a window, and its glass, on both sides of the car.
 pub(crate) fn frame_window(pen: &mut Pen, outer: &[Point; 4], pane: &[Point; 4]) {
     pen.tone(Tone::Body);
     for i in 0..4 {
@@ -322,7 +322,7 @@ pub(crate) fn frame_window(pen: &mut Pen, outer: &[Point; 4], pane: &[Point; 4])
     pen.weight(0.75).both_sides(&[pane[0], pane[1], pane[2], pane[3], pane[0]]);
 }
 
-/// Un neumático con su llanta. `side` es -1 a la derecha y 1 a la izquierda.
+/// A tyre with its wheel. `side` is -1 on the right and 1 on the left.
 pub(crate) fn wheel(pen: &mut Pen, center: Point, side: f32, r: f32, rim: f32) {
     let at = |y: f32| [center[0], side * y, center[2]];
     let profile = [(0.655, r * 0.872), (0.675, r), (0.885, r), (0.912, r * 0.903), (0.905, rim + 0.018), (0.885, rim + 0.008)]
@@ -347,7 +347,7 @@ pub(crate) fn wheel(pen: &mut Pen, center: Point, side: f32, r: f32, rim: f32) {
     }
 }
 
-/// Convierte puntos del auto en puntos de la pantalla.
+/// Turns points of the car into points on the screen.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Camera {
     focus: Point,
@@ -373,14 +373,14 @@ impl Camera {
         }
     }
 
-    /// Posición en pantalla, y cercanía: crece al acercarse, y en la pantalla
-    /// cambia de forma pareja a lo largo de una línea recta.
+    /// Screen position, and closeness: it grows when nearer, and on the screen it changes evenly along a
+    /// straight line.
     pub fn place(&self, p: Point) -> (Vec2, f32) {
         let (at, depth) = self.project(p);
         (at, Self::DISTANCE / (Self::DISTANCE + depth).max(0.5))
     }
 
-    /// Punto del suelo que se ve en ese lugar de la pantalla.
+    /// Point on the ground seen at that place on the screen.
     pub fn ground(&self, at: Vec2) -> Option<(f32, f32)> {
         let ((sin_yaw, cos_yaw), (sin_pitch, cos_pitch)) = (self.yaw, self.pitch);
         let (u, v) = ((at.x - self.middle.x) / self.scale, (self.middle.y - at.y) / self.scale);
@@ -393,14 +393,14 @@ impl Camera {
         (ray[2] < -1e-4 && t > 0.0).then(|| (eye[0] + ray[0] * t, eye[1] + ray[1] * t))
     }
 
-    /// Dirección desde el ojo hacia un punto.
+    /// Direction from the eye towards a point.
     pub fn toward(&self, p: Point) -> Point {
         let ((sin_yaw, cos_yaw), (sin_pitch, cos_pitch)) = (self.yaw, self.pitch);
         let ahead = [sin_yaw * cos_pitch, cos_yaw * cos_pitch, -sin_pitch];
         [0, 1, 2].map(|i| p[i] - (self.focus[i] - ahead[i] * Self::DISTANCE))
     }
 
-    /// Posición en pantalla, y profundidad: negativa si está más cerca que el foco.
+    /// Screen position, and depth: negative if it is closer than the focus.
     pub fn project(&self, p: Point) -> (Vec2, f32) {
         let [x, y, z] = [p[0] - self.focus[0], p[1] - self.focus[1], p[2] - self.focus[2]];
         let ((sin_yaw, cos_yaw), (sin_pitch, cos_pitch)) = (self.yaw, self.pitch);
@@ -413,7 +413,7 @@ impl Camera {
     }
 }
 
-/// Distancia de un punto a un trazo, en pantalla.
+/// Distance from a point to a stroke, on screen.
 pub fn distance_to_segment(p: Vec2, a: Vec2, b: Vec2) -> f32 {
     let along = b - a;
     let length = along.dot(along);
@@ -439,7 +439,7 @@ mod tests {
         let (front, front_depth) = camera.project([jeep.wheelbase / 2.0, 0.0, 0.5]);
         let (rear, rear_depth) = camera.project([-jeep.wheelbase / 2.0, 0.0, 0.5]);
         assert!(front.x > rear.x && front_depth < rear_depth);
-        // Ida y vuelta: del suelo a la pantalla y de regreso.
+        // There and back: from the ground to the screen and back again.
         let (x, y) = camera.ground(camera.project([0.7, -0.4, 0.0]).0).unwrap();
         assert!((x - 0.7).abs() < 1e-3 && (y + 0.4).abs() < 1e-3, "{x} {y}");
     }

@@ -1,11 +1,11 @@
-//! La conversación completa con el adaptador, y dónde quedaron los archivos.
+//! The full conversation with the adapter, and where the files were saved.
 
 use rust_glass::prelude::*;
 
 use super::look::{self, ICE, INK, Press};
-use super::{JeepApp, Link, open_path};
+use super::{OpenObdApp, Link, open_path};
 
-pub fn show(app: &mut JeepApp, ctx: &mut Context, area: Rect) {
+pub fn show(app: &mut OpenObdApp, ctx: &mut Context, area: Rect) {
     region(ctx, "tecnico", area, |ui| {
         ui.spacing = 6.0;
         look::title(ui, "Conversación con el adaptador");
@@ -39,7 +39,7 @@ pub fn show(app: &mut JeepApp, ctx: &mut Context, area: Rect) {
                 return;
             }
             let count = app.traffic.len();
-            // La lista calcula cuántas líneas caben contando también esta separación.
+            // The list works out how many lines fit counting this gap too.
             ui.spacing = 0.0;
             ScrollArea::new().id("trafico").show_rows(ui, 20.0, count, |ui, range| {
                 for i in range {

@@ -1,5 +1,5 @@
-//! Pruebas guiadas. No le ordenan nada al auto: la persona hace algo (enciende,
-//! pisa, maneja) y la app mira qué pasó en los datos grabados.
+//! Guided tests. They command nothing on the car: the person does something (starts it, presses, drives) and
+//! the app looks at what happened in the recorded data.
 
 use crate::live::{COOLANT, LIMP, PEDAL, RATIO, RPM, SPEED, Sample, VOLTAGE};
 use crate::pids::number;
@@ -26,10 +26,10 @@ pub struct Verdict {
     pub findings: Vec<String>,
 }
 
-/// Cómo va una prueba.
+/// How a test is going.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Progress {
-    /// Qué hacer ahora.
+    /// What to do now.
     pub now: String,
     pub fraction: f32,
     pub verdict: Option<Verdict>,
@@ -90,7 +90,7 @@ impl Check {
         }
     }
 
-    /// El dato que esta prueba necesita en cada vuelta, si no es RPM o velocidad.
+    /// The value this test needs on every pass, if it is not RPM or speed.
     pub fn focus(self) -> Option<usize> {
         match self {
             Self::Slip => None,
@@ -100,7 +100,7 @@ impl Check {
         }
     }
 
-    /// La prueba de manejo no termina sola: la detiene la persona.
+    /// The driving test does not end by itself: the person stops it.
     pub fn runs_until_stopped(self) -> bool {
         self == Self::Slip
     }
@@ -129,7 +129,7 @@ fn mean(values: &[f64]) -> f64 {
     values.iter().sum::<f64>() / values.len().max(1) as f64
 }
 
-/// Segundos seguidos, hasta el final, en que se cumple una condición.
+/// Consecutive seconds, up to the end, in which a condition holds.
 fn steady_seconds(samples: &[Sample], holds: impl Fn(&Sample) -> bool) -> f64 {
     let Some(last) = samples.last() else { return 0.0 };
     let since = samples.iter().rev().take_while(|s| holds(s)).last();
@@ -141,7 +141,7 @@ fn battery(samples: &[Sample]) -> Progress {
     const RUN_SECONDS: f64 = 12.0;
     let is_off = |s: &Sample| s.get(RPM).is_some_and(|r| r < 50.0);
     let is_on = |s: &Sample| s.get(RPM).is_some_and(|r| r > RUNNING);
-    // La última vez que estuvo apagado, sin contar lo que hubo antes de eso.
+    // The last time it was off, not counting what came before that.
     let Some(last_off) = samples.iter().rposition(is_off) else {
         return waiting("Apaga el motor y deja la llave en ON.", 0.0);
     };
@@ -161,14 +161,14 @@ fn battery(samples: &[Sample]) -> Progress {
     if run_seconds < RUN_SECONDS {
         return waiting("Déjalo andando, sin acelerar.", 0.4 + (run_seconds / RUN_SECONDS * 0.6) as f32);
     }
-    // Los primeros segundos tras partir el alternador aún se está acomodando.
+    // For the first seconds after starting, the alternator is still settling.
     let from = samples.last().map_or(0.0, |s| s.seconds) - RUN_SECONDS / 2.0;
     let run: Vec<f64> = samples.iter().filter(|s| s.seconds >= from).filter_map(|s| s.get(VOLTAGE)).collect();
     if run.is_empty() {
         return done(Level::Watch, "No se pudo medir", vec!["El motor no informa su voltaje.".into()]);
     }
 
-    // La mediana ignora la caída de un instante al dar arranque.
+    // The median ignores the momentary drop while cranking.
     rest.sort_by(f64::total_cmp);
     let volts = rest[rest.len() / 2];
     let (state, mut level) = match volts {
@@ -255,7 +255,7 @@ fn pedal(samples: &[Sample]) -> Progress {
     if samples.last().and_then(|s| s.get(RPM)).is_some_and(|r| r > RUNNING) {
         return waiting("Apaga el motor y deja la llave en ON.", 0.0);
     }
-    // Cada pisada cuenta cuando baja de nuevo al reposo.
+    // Each press counts when it comes back down to rest.
     let mut presses = 0;
     let mut down = false;
     for &v in &track {
@@ -275,14 +275,14 @@ fn pedal(samples: &[Sample]) -> Progress {
         return waiting(now, (presses as f32 + if down { 0.5 } else { 0.0 }) / 2.0);
     }
     let top = track.iter().copied().fold(f64::MIN, f64::max);
-    // Una lectura suelta lejos de sus dos vecinas, hacia el mismo lado, es un corte.
+    // A single reading far from both neighbours, on the same side, is a dropout.
     let jumps = track
         .windows(3)
         .filter(|w| {
             let (a, b) = (w[1] - w[0], w[1] - w[2]);
             a.abs() > 12.0 && b.abs() > 12.0 && a.signum() == b.signum() && (w[0] - w[2]).abs() < 12.0
         })
-        // La punta de una pisada rápida también es un máximo; un corte cae hacia abajo.
+        // The tip of a quick press is also a maximum; a dropout falls downwards.
         .filter(|w| w[1] < w[0])
         .count();
     let mut findings = vec![format!("Reposo en {} %, fondo en {} %.", number(rest), number(top))];
@@ -296,18 +296,18 @@ fn pedal(samples: &[Sample]) -> Progress {
     done(level, title, findings)
 }
 
-/// Un momento en que las RPM subieron solas y volvieron a bajar.
+/// A moment when the RPM rose on its own and came back down.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Flare {
     pub seconds: f64,
     pub kmh: f64,
-    /// Revoluciones de más sobre las que correspondían a esa marcha.
+    /// Revolutions above what that gear called for.
     pub excess: f64,
 }
 
-/// En una marcha enganchada, RPM dividido por km/h no cambia. Si sube y vuelve en
-/// un par de segundos, con la misma velocidad, algo se soltó. Un cambio normal no
-/// calza, porque pasa de un valor a otro y se queda ahí.
+/// In an engaged gear, RPM divided by km/h does not change. If it rises and comes back within a couple of
+/// seconds, at the same speed, something let go. A normal shift does not match, because it moves from one
+/// value to another and stays there.
 pub fn flares(samples: &[Sample]) -> Vec<Flare> {
     const AROUND: f64 = 2.0;
     const RISE: f64 = 1.12;
@@ -320,7 +320,7 @@ pub fn flares(samples: &[Sample]) -> Vec<Flare> {
         }
         let before = track[..i].iter().rev().take_while(|p| t - p.0 <= AROUND);
         let after = track[i + 1..].iter().take_while(|p| p.0 - t <= AROUND);
-        // Solo la punta: nadie más alto alrededor hasta que la razón vuelve a bajar.
+        // Only the peak: nothing higher around it until the ratio comes back down.
         let base = before.clone().map(|p| p.1).fold(f64::MAX, f64::min);
         let mut settled = None;
         for p in after {
@@ -403,7 +403,7 @@ mod tests {
     use super::*;
     use crate::live::CHANNELS;
 
-    /// Una grabación de diez lecturas por segundo.
+    /// A recording with ten readings per second.
     fn record(seconds: f64, values: impl Fn(f64) -> Vec<(usize, f64)>) -> Vec<Sample> {
         (0..(seconds * 10.0) as usize)
             .map(|i| {
@@ -424,7 +424,7 @@ mod tests {
 
     #[test]
     fn a_normal_shift_is_not_a_slip() {
-        // 3ra, 4ta, y una reducción a 3ra.
+        // 3rd, 4th, and a downshift to 3rd.
         let drive = record(30.0, |t| {
             let kmh = 50.0 + t;
             let ratio = if (10.0..20.0).contains(&t) { 27.0 } else { 38.0 };
@@ -464,10 +464,10 @@ mod tests {
         assert_eq!(level(&car(12.5, 12.4)), Some(Level::Bad));
         assert_eq!(level(&car(12.0, 14.1)), Some(Level::Watch));
         assert_eq!(level(&car(12.5, 14.1)[..75]), None);
-        // Con el motor ya encendido falta la mitad de la prueba: pide apagarlo.
+        // With the engine already running half of the test is missing: it asks to switch it off.
         let already_on = record(20.0, |_| vec![(RPM, 780.0), (VOLTAGE, 14.1)]);
         assert_eq!(Check::Battery.evaluate(&already_on).now, "Apaga el motor y deja la llave en ON.");
-        // Y si después lo apaga y lo enciende, la completa.
+        // And if it is then switched off and started, the test completes.
         let restarted = record(40.0, |t| {
             if (10.0..18.0).contains(&t) { vec![(RPM, 0.0), (VOLTAGE, 12.5)] } else { vec![(RPM, 780.0), (VOLTAGE, 14.1)] }
         });

@@ -1,9 +1,9 @@
-//! Códigos de falla: traducirlos desde bytes y explicarlos.
+//! Trouble codes: turning them from bytes into text and explaining them.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
-/// Cómo se leyó el código. Se muestra porque el significado de "estado" depende de esto.
+/// How the code was read. It is shown because the meaning of "status" depends on it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Reading {
     ObdStored,
@@ -43,26 +43,26 @@ impl Reading {
     }
 }
 
-/// Los dos pedidos de códigos con falla que define la norma KWP2000 de DaimlerChrysler:
-/// `18 00` en formato SAE, obligatorio en los de Chrysler, y `18 02`, el de los de Mercedes.
-/// El TIPM del JK 2012 rechazó `18 02`. Ojo: `18 01` y `18 03` no sirven de repuesto, porque
-/// entregan todos los códigos que el computador conoce, tengan falla o no.
+/// The two requests for failed codes that DaimlerChrysler's KWP2000 standard defines: `18 00` in SAE format,
+/// mandatory in Chrysler units, and `18 02`, the one Mercedes units use. The 2012 JK's TIPM rejected `18
+/// 02`. Careful: `18 01` and `18 03` are no substitute, because they return every code the unit knows,
+/// failed or not.
 pub const KWP_DTC_VARIANTS: [&[u8]; 2] = [&[0x18, 0x00, 0xFF, 0x00], &[0x18, 0x02, 0xFF, 0x00]];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Urgency {
-    /// Está fallando en este momento.
+    /// It is failing right now.
     Now,
-    /// Falla a ratos, o falló una vez y el auto aún no lo confirma.
+    /// It fails now and then, or failed once and the car has not confirmed it yet.
     Watch,
-    /// Quedó en la memoria.
+    /// It stayed in memory.
     Past,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Dtc {
     pub code: String,
-    /// Subtipo de falla de los códigos de tres bytes ("-00").
+    /// Failure subtype of three-byte codes ("-00").
     pub subtype: Option<u8>,
     pub states: BTreeSet<&'static str>,
     pub readings: BTreeSet<Reading>,
@@ -77,7 +77,7 @@ impl Dtc {
         }
     }
 
-    /// Lo más urgente de sus estados, y qué tan urgente es.
+    /// The most urgent of its states, and how urgent it is.
     pub fn state(&self) -> (&'static str, Urgency) {
         const ORDER: [(&str, &str, Urgency); 7] = [
             ("activo", "Activo ahora", Urgency::Now),
@@ -100,11 +100,11 @@ impl Dtc {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DtcList {
     pub codes: Vec<Dtc>,
-    /// Códigos que el módulo lista pero que nunca han fallado.
+    /// Codes the module lists but that have never failed.
     pub never_failed: usize,
 }
 
-/// Los dos primeros bytes de un código, según la norma SAE: letra, y cuatro dígitos.
+/// The first two bytes of a code, per the SAE standard: a letter and four digits.
 pub fn code_text(high: u8, low: u8) -> String {
     let letter = ['P', 'C', 'B', 'U'][usize::from(high >> 6)];
     format!("{letter}{:X}{:X}{low:02X}", (high >> 4) & 0x3, high & 0xF)
@@ -144,8 +144,8 @@ fn decode_kwp(response: &[u8]) -> Result<DtcList, String> {
         .map(|c| Dtc {
             code: code_text(c[0], c[1]),
             subtype: None,
-            // Bits 5 y 6 según KWP2000. Falta confirmar que este auto los use así,
-            // y por eso no se descarta ningún código por su estado.
+            // Bits 5 and 6 per KWP2000. It is still unconfirmed that this car uses them that way, so no code
+            // is dropped because of its status.
             states: BTreeSet::from([match (c[2] >> 5) & 0x3 {
                 0 => "sin falla ahora",
                 1 => "guardado",
@@ -160,7 +160,7 @@ fn decode_kwp(response: &[u8]) -> Result<DtcList, String> {
 }
 
 fn decode_uds(response: &[u8]) -> Result<DtcList, String> {
-    // Un módulo sin códigos puede contestar solo "59 02", sin la máscara.
+    // A module with no codes may answer just "59 02", without the mask.
     let body = response.get(3..).unwrap_or_default();
     if body.len() % 4 != 0 {
         return Err(format!("{} bytes no calzan con códigos de 4", body.len()));
@@ -178,7 +178,7 @@ fn decode_uds(response: &[u8]) -> Result<DtcList, String> {
         .filter(|(bit, _)| status & bit != 0)
         .map(|(_, name)| name)
         .collect();
-        // Con UDS el módulo también lista los códigos que aún no ha evaluado.
+        // With UDS the module also lists codes it has not evaluated yet.
         if states.is_empty() {
             list.never_failed += 1;
             continue;
@@ -194,7 +194,7 @@ fn decode_uds(response: &[u8]) -> Result<DtcList, String> {
     Ok(list)
 }
 
-/// Junta el mismo código leído de varias formas. El subtipo distinto es otro código.
+/// Merges the same code read in several ways. A different subtype is a different code.
 pub fn merge(found: Vec<Dtc>) -> Vec<Dtc> {
     let mut merged: Vec<Dtc> = Vec::new();
     for dtc in found {
@@ -216,30 +216,30 @@ pub fn merge(found: Vec<Dtc>) -> Vec<Dtc> {
 }
 
 static DESCRIPTIONS: LazyLock<BTreeMap<&str, &str>> = LazyLock::new(|| {
-    // Los del Jeep van después, para que manden sobre los generales.
+    // The Jeep's own go last, so they override the general ones.
     GENERAL.lines().chain(JEEP.lines()).filter(|l| !l.starts_with('#')).filter_map(|l| l.split_once(';')).collect()
 });
-const GENERAL: &str = include_str!("../recursos/codigos.txt");
-const JEEP: &str = include_str!("../recursos/codigos_jk.txt");
+const GENERAL: &str = include_str!("../assets/codes_es.txt");
+const JEEP: &str = include_str!("../assets/codes_jk_es.txt");
 
 pub fn describe(code: &str) -> Option<&'static str> {
     DESCRIPTIONS.get(code).copied()
 }
 
-/// Como [`explain`], pero sabiendo la marca: el mismo código propio significa otra cosa en cada una.
+/// Like [`explain`], but knowing the make: the same manufacturer code means something different in each one.
 pub fn explain_in(code: &str, brand: Option<&str>) -> &'static str {
-    // El diccionario en español trae los propios de Chrysler, que valen para el Wrangler.
+    // The Spanish dictionary includes Chrysler's own codes, which are valid for the Wrangler.
     let own = is_own(code);
     let spanish = if own && brand != Some("Jeep") { None } else { describe(code) };
     spanish.or_else(|| crate::library::code(brand, code)).unwrap_or_else(|| explain_kind(code, own))
 }
 
-/// Según la norma, el segundo carácter dice quién define el código.
+/// Per the standard, the second character says who defines the code.
 fn is_own(code: &str) -> bool {
     matches!(code.as_bytes(), [_, b'1', ..] | [b'P', b'3', b'0'..=b'3', ..] | [b'B' | b'C' | b'U', b'2', ..])
 }
 
-/// La descripción, o al menos de qué sistema viene y quién lo define.
+/// The description, or at least which system it comes from and who defines it.
 pub fn explain(code: &str) -> &'static str {
     describe(code).unwrap_or_else(|| explain_kind(code, is_own(code)))
 }
@@ -301,7 +301,7 @@ mod tests {
         for file in [GENERAL, JEEP] {
             let lines: Vec<&str> = file.lines().filter(|l| !l.starts_with('#')).collect();
             let codes: BTreeSet<&str> = lines.iter().filter_map(|l| l.split_once(';')).map(|(code, _)| code).collect();
-            assert_eq!(codes.len(), lines.len(), "hay un código repetido o una línea mal escrita");
+            assert_eq!(codes.len(), lines.len(), "a code is repeated or a line is malformed");
         }
         for (code, text) in DESCRIPTIONS.iter() {
             assert!(code.len() == 5 && u16::from_str_radix(&code[1..], 16).is_ok() && !text.is_empty(), "{code}");

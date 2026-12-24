@@ -1,6 +1,6 @@
-//! El Hyundai Accent sedán (2018 a 2022) en líneas: 2.600 mm entre ejes, 4,44 m de largo, 1,729 de ancho y
-//! 1,46 de alto, según la ficha chilena. El frente es el del 2021. Las proporciones se midieron sobre fotos;
-//! la posición de las piezas es aproximada.
+//! The Hyundai Accent sedan (2018 to 2022) in lines: 2,600 mm wheelbase, 4.44 m long, 1.729 wide and 1.46
+//! high, per the Chilean spec sheet. The front is the 2021 one. The proportions were measured on photos; the
+//! position of the parts is approximate.
 
 use std::f32::consts::TAU;
 
@@ -12,21 +12,21 @@ const TIRE_RADIUS: f32 = 0.311;
 const RIM_RADIUS: f32 = 0.205;
 const F: f32 = WHEELBASE / 2.0;
 const R: f32 = -F;
-/// El neumático compartido es de un auto más ancho: aquí va más adentro.
+/// The shared tyre is from a wider car: here it sits further in.
 const TIRE_Y: f32 = 0.835;
 const NOSE: f32 = 2.14;
 const TAIL: f32 = -2.30;
 const FRONT_CORNER: f32 = 2.00;
 const REAR_CORNER: f32 = -2.12;
-/// Base y borde de arriba del parabrisas, a los lados.
+/// Base and top edge of the windshield, at the sides.
 const COWL: f32 = 1.04;
 const BROW: f32 = 0.32;
-/// Borde de arriba y de abajo del vidrio de atrás: ahí empieza la tapa de la maleta.
+/// Top and bottom edge of the rear window: the boot lid starts there.
 const STERN: f32 = -0.95;
 const DECK: f32 = -1.66;
 const ARCH: f32 = 0.365;
 const WINDOW: (f32, f32) = (0.90, -1.30);
-/// Lo negro entre las puertas y delante del vidrio chico de atrás.
+/// The black areas between the doors and in front of the small rear window.
 const PILLARS: [(f32, f32); 2] = [(-0.18, -0.30), (-1.03, -1.09)];
 
 pub(crate) fn draw() -> Shape {
@@ -78,7 +78,7 @@ pub(crate) fn draw() -> Shape {
     }
 }
 
-/// Lo de adentro es lo mismo que en el otro auto, llevado a este tamaño.
+/// The inside is the same as in the other car, scaled to this size.
 fn fit([x, y, z]: Point) -> Point {
     [x * 0.964 + 0.10, y * 0.93, z * 0.86]
 }
@@ -86,7 +86,7 @@ fn fit([x, y, z]: Point) -> Point {
 fn parts(wheels: &[Point; 4]) -> Vec<Part> {
     let mut parts = suv::parts(wheels);
     for part in &mut parts {
-        // Estas dos se dibujan sobre las ruedas, que ya están en su lugar.
+        // These two are drawn on the wheels, which are already in place.
         if ["Frenos ABS", "Presión de ruedas"].contains(&part.module) {
             continue;
         }
@@ -110,12 +110,12 @@ fn tail_at(y: f32) -> f32 {
     along(&[(0.66, REAR_CORNER), (0.42, -2.24), (0.0, TAIL)], y.abs())
 }
 
-/// Quiebran en las mismas alturas que las filas de caras del costado, para que no se abran rendijas.
+/// They bend at the same heights as the rows of faces on the side, so no gaps open up.
 fn nose_rake(z: f32) -> f32 {
     along(&[(0.77, 0.10), (0.71, 0.055), (0.57, 0.012), (0.48, 0.0), (0.29, 0.012), (0.19, 0.06)], z)
 }
 
-/// Sobresalen el labio de la maleta y el parachoques; entre los dos se mete.
+/// The boot lip and the bumper stick out; between them it goes in.
 fn tail_rake(z: f32) -> f32 {
     along(&[(1.045, 0.0), (0.985, 0.012), (0.845, 0.055), (0.55, 0.0), (0.29, 0.03), (0.24, 0.06)], z)
 }
@@ -145,7 +145,7 @@ fn sill(x: f32) -> f32 {
     arch.fold(base, f32::max)
 }
 
-/// Donde el costado de la cabina se junta con el parabrisas, el techo y el vidrio de atrás.
+/// Where the side of the cabin meets the windshield, the roof and the rear window.
 fn eave(x: f32) -> f32 {
     along(&[(COWL, 0.945), (BROW, 1.330), (0.05, 1.385), (-0.25, 1.402), (-0.60, 1.375), (STERN, 1.300), (-1.35, 1.170), (DECK, 1.045)], x)
 }
@@ -184,7 +184,7 @@ fn sides(pen: &mut Pen) {
     }
     pen.weight(0.85).both_sides(&rows[0]);
 
-    // El hueco de las ruedas y su reborde, del color del auto.
+    // The wheel wells and their lip, in the car's colour.
     for center in [F, R] {
         let arc = |radius: f32, place: &dyn Fn(f32, f32) -> Point| -> Vec<Point> {
             (0..=24)
@@ -206,7 +206,7 @@ fn sides(pen: &mut Pen) {
     pen.weight(0.7).both_sides(&line(&[(0.87, belt(0.87)), (0.875, 0.80), (0.86, 0.48), (0.84, 0.29), (-0.80, 0.29)]));
     pen.both_sides(&line(&[(-0.24, belt(-0.24)), (-0.235, 0.70), (-0.22, 0.29)]));
     pen.both_sides(&line(&[(WINDOW.1, belt(WINDOW.1)), (-1.28, 0.90), (-1.17, 0.76), (-1.03, 0.60), (-0.96, 0.48)]));
-    // El pliegue que une el foco con la luz de atrás, y el de abajo de las puertas.
+    // The crease joining the headlight and the tail light, and the lower one on the doors.
     pen.weight(0.28).both_sides(&line(&[(1.40, 0.82), (0.85, 0.80), (-0.30, 0.835), (-1.25, 0.89), (-1.72, 0.925)]));
     pen.both_sides(&line(&[(0.80, 0.40), (0.20, 0.385), (-0.45, 0.40), (-0.85, 0.44)]));
     for (x, z) in [(0.02, 0.862), (-0.94, 0.905)] {
@@ -214,7 +214,7 @@ fn sides(pen: &mut Pen) {
         pen.weight(0.55).tone(Tone::Body).faces_both(&grip);
         pen.both_sides(&[grip[0], grip[1], grip[2], grip[3], grip[0]]);
     }
-    // La tapa de la bencina, solo a la izquierda.
+    // The fuel door, only on the left.
     let cap: Vec<Point> = (0..20).map(|i| on_ring([-1.50, 0.0, 0.86], Axis::Y, 0.075, i as f32 / 20.0)).map(|[x, _, z]| over(x, z, 0.004)).collect();
     pen.weight(0.45).closed(&cap);
 
@@ -279,7 +279,7 @@ fn on_tail(out: f32) -> impl Fn(f32, Option<f32>, f32) -> Point {
     }
 }
 
-/// Más columnas entre las del costado, para que lo pegado siga la curva sin hundirse en ella.
+/// More columns between those of the side, so what is stuck on follows the curve without sinking into it.
 fn dense(columns: &[Column]) -> Vec<Column> {
     let mut all = Vec::new();
     for pair in columns.windows(2) {
@@ -292,7 +292,7 @@ fn dense(columns: &[Column]) -> Vec<Column> {
     all
 }
 
-/// La H inclinada en su óvalo. `side` la da vuelta para que se lea bien también desde atrás.
+/// The slanted H in its oval. `side` flips it so it also reads correctly from behind.
 fn emblem(pen: &mut Pen, z: f32, size: f32, side: f32, place: &dyn Fn(f32, f32) -> Point) {
     let at = |a: f32, up: f32| place(side * a * size, z + up * size);
     let oval: Vec<Point> = (0..=28)
@@ -317,13 +317,13 @@ fn front(pen: &mut Pen) {
     }
     pen.weight(0.85).path(&rows[0]);
 
-    // Parrilla ancha de seis lados: lo más abierto va arriba, junto a los focos.
+    // Wide six-sided grille: the widest part is at the top, next to the headlights.
     const GRILLE: [(f32, f32, f32); 5] = [(0.0, 0.405, 0.722), (0.34, 0.410, 0.716), (0.42, 0.470, 0.708), (0.50, 0.555, 0.695), (0.565, 0.640, 0.668)];
     let place = on_nose(0.014);
     cover(pen, Tone::Dark, &GRILLE.map(|(y, low, high)| (0.0, Some(y), low, high)), &place);
     let rim = GRILLE.map(|(y, low, _)| on_nose(0.020)(0.0, Some(y), low));
     pen.weight(1.0).both_sides(&rim);
-    // Malla de rombos: filas corridas media celda.
+    // Diamond mesh: rows shifted by half a cell.
     let bottom = |y: f32| along(&[(0.565, 0.640), (0.50, 0.555), (0.42, 0.470), (0.34, 0.410), (0.0, 0.405)], y.abs());
     let weave = on_nose(0.018);
     pen.weight(0.24);
@@ -338,23 +338,23 @@ fn front(pen: &mut Pen) {
     }
     emblem(pen, 0.640, 0.042, 1.0, &|y, z| on_nose(0.028)(0.0, Some(y), z));
 
-    // Toma de aire de abajo, con su labio.
+    // Lower air intake, with its lip.
     const INTAKE: [(f32, f32, f32); 3] = [(0.0, 0.275, 0.345), (0.40, 0.278, 0.340), (0.55, 0.292, 0.300)];
     cover(pen, Tone::Dark, &INTAKE.map(|(y, low, high)| (0.0, Some(y), low, high)), &place);
     pen.weight(0.8).both_sides(&[(0.0, 0.245), (0.40, 0.250), (0.57, 0.262)].map(|(y, z)| on_nose(0.018)(0.0, Some(y), z)));
 
-    // El triángulo negro del neblinero.
+    // The fog light's black triangle.
     const FOG: [Column; 4] = [(1.985, None, 0.330, 0.345), (1.90, None, 0.335, 0.430), (1.845, None, 0.345, 0.505), (1.825, None, 0.365, 0.440)];
     cover(pen, Tone::Dark, &dense(&FOG), &on_nose(0.012));
 
-    // Focos: la punta nace junto a la parrilla y sube por el tapabarro.
+    // Headlights: the tip starts next to the grille and climbs over the fender.
     const LAMP: [Column; 7] = [(1.47, None, 0.868, 0.874), (1.62, None, 0.785, 0.858), (1.80, None, 0.722, 0.818), (1.90, None, 0.700, 0.785), (FRONT_CORNER, None, 0.682, 0.752), (0.0, Some(0.53), 0.680, 0.735), (0.0, Some(0.44), 0.716, 0.724)];
     cover(pen, Tone::Dark, &dense(&LAMP), &on_nose(0.014));
     let light = LAMP.map(|(x, y, low, high)| (x, y, low + (high - low) * 0.14, high - (high - low) * 0.14));
     cover(pen, Tone::Lamp, &dense(&light[1..6]), &on_nose(0.022));
 }
 
-/// Capó, parabrisas, techo, vidrio de atrás y tapa de la maleta.
+/// Hood, windshield, roof, rear window and boot lid.
 fn top(pen: &mut Pen) {
     let corner = half(FRONT_CORNER);
     let lip = ACROSS.map(|(side, _)| {
@@ -391,7 +391,7 @@ fn top(pen: &mut Pen) {
         bow(cabin(-0.60, eave(-0.60)), 0.0, 1.442),
         bow(cabin(STERN, eave(STERN)), -0.07, 1.385),
     ];
-    // El vidrio de atrás baja tendido hasta la maleta.
+    // The rear window slopes down to the boot.
     let rear = [
         roof[4],
         bow(cabin(-1.35, eave(-1.35)), -0.09, 1.245),
@@ -447,11 +447,11 @@ fn top(pen: &mut Pen) {
     for i in [1, 5] {
         pen.weight(0.65).path(&deck.map(|s| raised(s[i])));
     }
-    // La antena corta de atrás del techo.
+    // The short antenna at the back of the roof.
     pen.weight(0.9).line([-0.86, 0.0, 1.405], [-1.02, 0.0, 1.545]);
 }
 
-/// Tapa de la maleta, luces y parachoques.
+/// Boot lid, lights and bumper.
 fn back(pen: &mut Pen) {
     let edge = half(REAR_CORNER);
     let row = |z: f32| ACROSS.map(|(side, _)| [tail_at(side * edge) + tail_rake(z), side * (edge - tuck(REAR_CORNER, z)), z]);
@@ -468,7 +468,7 @@ fn back(pen: &mut Pen) {
 
     const LAMP: [Column; 7] = [(-1.70, None, 0.940, 0.946), (-1.80, None, 0.885, 0.955), (-1.93, None, 0.815, 0.955), (-2.04, None, 0.795, 0.945), (REAR_CORNER, None, 0.790, 0.930), (0.0, Some(0.52), 0.805, 0.910), (0.0, Some(0.32), 0.860, 0.880)];
     cover(pen, Tone::Lamp, &dense(&LAMP), &on_tail(0.014));
-    // Lo negro de abajo y los reflectantes.
+    // The black lower part and the reflectors.
     let bumper = [(-1.93, None, 0.255), (REAR_CORNER, None, 0.265), (0.0, Some(0.50), 0.285), (0.0, Some(0.42), 0.285), (0.0, Some(0.20), 0.285), (0.0, Some(0.0), 0.285)];
     cover(pen, Tone::Dark, &bumper.map(|(x, y, low)| (x, y, low, 0.375)), &on_tail(0.010));
     cover(pen, Tone::Lamp, &[(0.0, Some(0.60), 0.445, 0.475), (0.0, Some(0.42), 0.440, 0.470)], &on_tail(0.012));
@@ -485,8 +485,8 @@ mod tests {
         let shape = Shape::new(Body::Accent);
         let reach = |axis: usize| shape.faces.iter().flat_map(|f| &f.points).map(|p| p[axis]).fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(v), b.max(v)));
         let (tail, nose) = reach(0);
-        assert!((nose - tail - 4.44).abs() < 0.08, "largo {}", nose - tail);
-        assert!((reach(2).1 - 1.46).abs() < 0.02, "alto {}", reach(2).1);
+        assert!((nose - tail - 4.44).abs() < 0.08, "length {}", nose - tail);
+        assert!((reach(2).1 - 1.46).abs() < 0.02, "height {}", reach(2).1);
         assert!(reach(2).0 > -0.001);
         assert!(shape.faces.iter().flat_map(|f| f.points.iter().flatten()).all(|c| c.is_finite()));
     }

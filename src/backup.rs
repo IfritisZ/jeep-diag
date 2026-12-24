@@ -1,58 +1,58 @@
-//! Guardar una copia del programa de la caja (TCM, Siemens/Continental EGS53).
+//! Saving a copy of the gearbox software (TCM, Siemens/Continental EGS53).
 //!
-//! Esto **no escribe nada** en el auto. Abre una sesión, pide la llave de desbloqueo y
-//! copia la memoria byte a byte. Es el seguro de vida antes de que algún día se cargue
-//! otro programa: con esta copia se puede volver atrás.
+//! This **writes nothing** to the car. It opens a session, asks for the unlock key and copies the memory
+//! byte by byte. It is the safety net before anyone ever loads other software: with this copy there is a way
+//! back.
 //!
-//! Lo único que sale hacia la caja son tres servicios, todos de diagnóstico y ninguno de
-//! escritura: abrir sesión (10), desbloquear (27) y leer memoria (23). Nunca se envía
-//! borrar una zona (31), ni descargar un programa (34/36), ni escribir un dato (2E).
+//! Only three services go out to the gearbox, all diagnostic and none of them a write: open session (10),
+//! unlock (27) and read memory (23). Erasing an area (31), downloading software (34/36) and writing a value
+//! (2E) are never sent.
 
 use crate::elm::{Address, Adapter, RequestError};
 use crate::request::Request;
 
-/// La llave de la EGS53, publicada (jglim/UnlockECU, VladLupashevskyi y rnd-ash).
-/// La caja manda una "semilla" de 4 bytes y espera de vuelta `M · (X ^ semilla)` en 32 bits.
+/// The EGS53 key, which is public (jglim/UnlockECU, VladLupashevskyi and rnd-ash). The gearbox sends a
+/// 4-byte "seed" and expects `M · (X ^ seed)` back, in 32 bits.
 const KEY_MULT: u32 = 0x4994_9494;
 const KEY_XOR: u32 = 0x6BB6_B6B6;
 
-/// Calcula la llave que desbloquea una EGS53 a partir de su semilla.
+/// Works out the key that unlocks an EGS53 from its seed.
 pub fn egs53_key(seed: u32) -> u32 {
     KEY_MULT.wrapping_mul(KEY_XOR ^ seed)
 }
 
-/// La sesión en que se deja la caja antes de desbloquear. Por confirmar en el auto real.
+/// The session the gearbox is put in before unlocking. To be confirmed on the real car.
 const SESSION: u8 = 0x85;
-/// El nivel de desbloqueo. El origen público de la llave dice "27 05", así que se pide la
-/// semilla con 27 05 y se contesta con 27 06. Por confirmar en el auto real.
+/// The unlock level. The public source of the key says "27 05", so the seed is requested with 27 05 and
+/// answered with 27 06. To be confirmed on the real car.
 const LEVEL: u8 = 0x05;
-/// Desde dónde se empieza a leer, y de a cuántos bytes. Por confirmar en el auto real.
+/// Where reading starts, and how many bytes at a time. To be confirmed on the real car.
 const START: u32 = 0x00_0000;
 const BLOCK: u8 = 0x40;
-/// Tope de seguridad: no se piden más de 512 KB aunque la caja siguiera contestando.
+/// Safety limit: no more than 512 KB are requested even if the gearbox kept answering.
 const MAX: u32 = 0x08_0000;
 
-/// La copia leída: desde qué dirección, y los bytes.
+/// The copy that was read: the starting address, and the bytes.
 #[derive(Debug)]
 pub struct Dump {
     pub start: u32,
     pub bytes: Vec<u8>,
 }
 
-/// Por qué no se pudo copiar.
+/// Why the copy could not be made.
 #[derive(Debug)]
 pub enum BackupError {
-    /// Se cortó la conversación con el auto.
+    /// The conversation with the car was cut off.
     Link(RequestError),
-    /// La caja no abrió la sesión para esto.
+    /// The gearbox did not open the session for this.
     NotSupported,
-    /// La caja no aceptó la llave: en esta versión puede ser otra.
+    /// The gearbox did not accept the key: this version may use another one.
     WrongKey,
-    /// Contestó el desbloqueo de una forma que la app no entiende.
+    /// It answered the unlock in a way the app does not understand.
     BadSeed,
-    /// No entregó nada de su memoria.
+    /// It gave none of its memory.
     Empty,
-    /// El usuario lo detuvo.
+    /// The user stopped it.
     Stopped,
 }
 
@@ -73,8 +73,8 @@ impl BackupError {
     }
 }
 
-/// Un mensaje de la secuencia de respaldo. Lista cerrada: solo se arman los tres servicios
-/// de arriba, igual que para borrar códigos solo existen tres órdenes fijas.
+/// One message of the backup sequence. A closed list: only the three services above can be built, just as
+/// clearing codes has only three fixed commands.
 struct Msg {
     bytes: Vec<u8>,
     reply: u8,
@@ -96,8 +96,8 @@ impl Request for Msg {
     }
 }
 
-/// Abre sesión, desbloquea y copia la memoria. `tick` recibe cuántos bytes van y devuelve
-/// `false` para detener.
+/// Opens a session, unlocks and copies the memory. `tick` receives how many bytes are done and returns
+/// `false` to stop.
 pub fn run(
     adapter: &mut Adapter,
     address: Address,
@@ -105,18 +105,18 @@ pub fn run(
 ) -> Result<Dump, BackupError> {
     use RequestError::{NoAnswer, Refused};
 
-    // 1. Dejar la caja en su sesión de programación.
+    // 1. Put the gearbox in its programming session.
     adapter.converse(address, &Msg::new(vec![0x10, SESSION], 0x50)).map_err(|e| match e {
         Refused(..) => BackupError::NotSupported,
         other => BackupError::Link(other),
     })?;
 
-    // 2. Pedir la semilla.
+    // 2. Ask for the seed.
     let answer = adapter.converse(address, &Msg::new(vec![0x27, LEVEL], 0x67)).map_err(BackupError::Link)?;
     let seed = answer.get(2..6).ok_or(BackupError::BadSeed)?;
     let seed = u32::from_be_bytes(seed.try_into().unwrap());
 
-    // 3. Contestar con la llave.
+    // 3. Answer with the key.
     let key = egs53_key(seed).to_be_bytes();
     match adapter.converse(address, &Msg::new([&[0x27, LEVEL + 1][..], &key].concat(), 0x67)) {
         Ok(_) => {}
@@ -124,7 +124,7 @@ pub fn run(
         Err(other) => return Err(BackupError::Link(other)),
     }
 
-    // 4. Leer la memoria de a bloques, hasta que la caja diga que no hay más.
+    // 4. Read the memory in blocks, until the gearbox says there is no more.
     let mut bytes = Vec::new();
     let mut at = START;
     while at < MAX {
@@ -141,7 +141,7 @@ pub fn run(
                 bytes.extend_from_slice(data);
                 at += data.len() as u32;
             }
-            // Pasado el final de la memoria la caja rechaza la dirección: ahí se termina.
+            // Past the end of the memory the gearbox rejects the address: that is where it ends.
             Err(Refused(0x23, 0x31)) | Err(NoAnswer) if !bytes.is_empty() => break,
             Err(Refused(0x23, 0x31)) => return Err(BackupError::Empty),
             Err(other) => return Err(BackupError::Link(other)),
@@ -161,10 +161,10 @@ mod tests {
 
     #[test]
     fn the_egs53_key_follows_the_published_formula() {
-        // key = M · (X ^ semilla), en 32 bits, comprobado aparte con 64 bits.
+        // key = M · (X ^ seed), in 32 bits, checked separately with 64 bits.
         for seed in [0x0000_0000, 0x1A2B_3C4D, 0xFFFF_FFFF, 0x1234_5678] {
             let expected = ((KEY_MULT as u64) * ((KEY_XOR as u64) ^ u64::from(seed))) as u32;
-            assert_eq!(egs53_key(seed), expected, "semilla {seed:08X}");
+            assert_eq!(egs53_key(seed), expected, "seed {seed:08X}");
         }
     }
 
@@ -182,7 +182,7 @@ mod tests {
         assert_eq!(dump.bytes.len(), crate::sim::SIM_FLASH_LEN as usize);
         assert!(dump.bytes.starts_with(b"EGS53-SIM-DUMP"));
 
-        // Nada de lo enviado escribe: solo abrir sesión (10), desbloquear (27) y leer (23).
+        // Nothing that is sent writes: only open session (10), unlock (27) and read (23).
         let sent = log.lock().unwrap();
         assert!(sent.iter().all(|r| matches!(r[0], 0x10 | 0x27 | 0x23)), "{sent:02X?}");
         assert!(sent.iter().any(|r| r[0] == 0x23));

@@ -1,5 +1,5 @@
-//! El hilo que habla con el auto. La pantalla le manda órdenes y recibe avisos,
-//! así nunca se congela esperando una respuesta.
+//! The thread that talks to the car. The screen sends it commands and receives events, so it never freezes
+//! waiting for an answer.
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -28,16 +28,30 @@ use crate::vehicle::{self, EngineSnapshot, Family, Module, ModuleReport, Outcome
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Target {
-    /// Un puerto de este computador, o una dirección de red si lleva «:».
+    /// A port on this computer, or a network address if it contains ":".
     Port(String),
     Simulator,
-    /// Un Mazda CX-5 inventado.
+    /// A made-up Mazda CX-5.
     SimulatedCx5,
-    /// Un Hyundai Accent inventado.
+    /// A made-up Hyundai Accent.
     SimulatedAccent,
 }
 
+/// A car the simulator can play. Adding one here is enough for the window and the command line.
+pub struct SimulatedCar {
+    /// What it is called after `--simulator`.
+    pub id: &'static str,
+    pub label: &'static str,
+    pub target: Target,
+}
+
 impl Target {
+    pub const SIMULATED: [SimulatedCar; 3] = [
+        SimulatedCar { id: "wrangler", label: "Jeep Wrangler, con la caja fallando", target: Self::Simulator },
+        SimulatedCar { id: "cx5", label: "Mazda CX-5", target: Self::SimulatedCx5 },
+        SimulatedCar { id: "accent", label: "Hyundai Accent", target: Self::SimulatedAccent },
+    ];
+
     pub fn is_simulated(&self) -> bool {
         !matches!(self, Self::Port(_))
     }
@@ -47,40 +61,40 @@ impl Target {
 pub enum Command {
     Connect(Target),
     Disconnect,
-    /// Qué auto es, cuando el chasis no lo dice: marca y modelo.
+    /// Which car it is, when the VIN does not say: make and model.
     Choose(String, String),
     ReadAll,
-    /// Vuelve a leer un solo módulo.
+    /// Reads a single module again.
     ReadModule(&'static Module),
-    /// Borra los códigos de un módulo, después de guardar un informe.
+    /// Clears a module's codes, after saving a report.
     Clear(&'static Module),
-    /// Guarda una copia del programa de la caja (TCM). Solo lee, no escribe.
+    /// Saves a copy of the gearbox software (TCM). Only reads, does not write.
     BackupTcm,
-    /// Lee las opciones del auto y, si se pide, prende o apaga una.
+    /// Reads the car's options and, if asked, turns one on or off.
     Configure { change: Option<(Choice, bool)> },
-    /// Guarda cómo está un computador antes de cambiarle algo.
+    /// Saves how a control unit is before something is changed in it.
     Photo(&'static Module),
-    /// Busca qué cambió desde la foto.
+    /// Looks for what changed since the snapshot.
     Compare(&'static Module),
     Learn(Learned),
     Unlearn(Learned),
-    /// Graba; si es para una prueba guiada, lee más seguido lo que ella necesita.
+    /// Records; for a guided test, it reads what that test needs more often.
     StartLive(Option<Check>),
-    /// Muestra qué datos de un módulo cambian. Si aún no se sabe cuáles entrega, o si
-    /// se pide de nuevo, primero los busca.
+    /// Shows which of a module's data change. If it is not yet known which ones it returns, or if asked
+    /// again, it searches for them first.
     Explore { module: &'static Module, search: bool },
-    /// Busca computadores que no están en la lista de la app.
+    /// Looks for control units that are not in the app's list.
     Discover,
-    /// Busca en qué dato está el número que marca el tablero.
+    /// Finds which value holds the number the dashboard shows.
     FindOdometer { km: u32 },
     Name(Named),
     Forget(Named),
-    /// Detiene la grabación o la exploración en curso.
+    /// Stops the recording or exploration in progress.
     Stop,
     Mark,
 }
 
-/// Una opción que se puede cambiar: de las que trae la app, o aprendida en este auto.
+/// An option that can be changed: one the app ships with, or learned from this car.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Choice {
     Known(&'static Setting),
@@ -111,40 +125,40 @@ pub enum Event {
     ReadStarted,
     Reading { module: &'static Module, step: usize, total: usize },
     Vin(Option<String>),
-    /// Qué auto se va a leer. De eso dependen sus computadores.
+    /// Which car is going to be read. Its control units depend on it.
     Family(Family),
     Odometer(Option<f64>),
     Engine(EngineSnapshot),
     Module(ModuleReport),
     ReadFinished { report: Option<PathBuf> },
     ClearStarted { module: &'static Module },
-    /// Cómo quedó, y si quedó limpio. Nada, si no se alcanzó a borrar.
+    /// How it ended up, and whether it is clean. Nothing, if it did not get to clear.
     ClearFinished { result: Option<(bool, String)> },
     BackupStarted,
-    /// Cuántos bytes del programa de la caja van copiados.
+    /// How many bytes of the gearbox software have been copied.
     BackupProgress { bytes: usize },
-    /// Dónde quedó la copia y de qué tamaño. Nada, si no se pudo.
+    /// Where the copy was saved and its size. Nothing, if it was not possible.
     BackupFinished { saved: Option<(PathBuf, usize)> },
     ConfigStarted,
-    /// La configuración de la central y qué cambió desde la primera lectura.
+    /// The TIPM configuration and what changed since the first reading.
     Config { config: Config, changes: Vec<String> },
-    /// Cuántos datos quedaron en la foto. Nada, si no se terminó.
+    /// How many values are in the snapshot. Nothing, if it did not finish.
     PhotoTaken { module: &'static Module, count: Option<usize> },
-    /// Lo que se puede aprender, y lo que cambió pero no sirve.
+    /// What can be learned, and what changed but is not usable.
     Compared { module: &'static Module, found: Vec<Learned>, other: Vec<String> },
-    /// Cómo terminó el cambio, y si resultó. Nada, si solo se leyó.
+    /// How the change ended, and whether it worked. Nothing, if it was only read.
     ConfigFinished { result: Option<(bool, String)> },
-    /// Cambió lo que se sabe de este auto.
+    /// What is known about this car changed.
     Learned(Knowledge),
     Discovering { done: usize, total: usize, found: usize },
     DiscoverFinished { found: Option<usize> },
     ExploreStarted { module: &'static Module },
     Exploring { done: usize, total: usize, found: usize },
-    /// Terminó la búsqueda; desde aquí llegan los cambios.
+    /// The search finished; from here on the changes arrive.
     Explored { findings: Vec<Finding>, file: Option<PathBuf> },
     Changed { index: usize, data: Vec<u8> },
     ExploreFinished,
-    /// Terminó de buscar el odómetro, y en qué computador lo encontró.
+    /// It finished looking for the odometer, and in which control unit it found it.
     OdometerSearched { found: Option<&'static Module> },
     LiveStarted { file: PathBuf, gearbox: bool, names: Vec<Named> },
     Sample(Sample),
@@ -153,8 +167,8 @@ pub enum Event {
     Error(String),
 }
 
-/// 115200 es la del vLinker FS y los OBDLink; 38400 y 9600, las de muchos ELM327; las otras, por
-/// si se cambió. Por Bluetooth da lo mismo cuál sea.
+/// 115200 is what the vLinker FS and OBDLinks use; 38400 and 9600, many ELM327s; the others, in case it was
+/// changed. Over Bluetooth it makes no difference.
 const BAUD_RATES: [u32; 5] = [115_200, 38_400, 9_600, 500_000, 1_000_000];
 
 const NO_CAR: &str = "El adaptador funciona, pero el auto no contesta. Pon la llave en ON (o enciende el motor), \
@@ -181,7 +195,7 @@ struct Connection {
     store: Store,
 }
 
-/// Lo que se pidió en medio de un trabajo largo.
+/// What was requested in the middle of a long job.
 #[derive(Default)]
 struct Asked {
     stop: bool,
@@ -303,13 +317,13 @@ impl Worker {
             let log = Box::new(move |direction, text: &str| {
                 let sent = direction == Direction::Sent;
                 let arrow = if sent { '→' } else { '←' };
-                // Si el disco falla, igual conviene seguir leyendo el auto.
+                // If the disk fails, it is still worth reading the car.
                 let _ = writeln!(file, "{} {arrow} {text}", Local::now().format("%H:%M:%S%.3f"));
                 notify(Event::Traffic { sent, text: text.to_owned() });
             });
             match Adapter::start(link, log) {
                 Ok((mut adapter, info)) => {
-                    // Su chasis dice la marca pero no el modelo: en un auto real, lo elige la persona.
+                    // Its VIN gives the make but not the model: on a real car, the person chooses it.
                     if *target == Target::SimulatedAccent {
                         adapter.assumed = Family::chosen("Hyundai", "Accent");
                     }
@@ -356,7 +370,7 @@ impl Worker {
         let odometer = odometer::read_from(adapter, &store.known, year)?;
         self.tell(Event::Odometer(odometer));
         let others: Vec<_> = store.known.others.iter().filter_map(|a| vehicle::other(*a, family)).collect();
-        // Los que quedaron anotados dos veces, una por cada red, se leen una vez.
+        // The ones recorded twice, once per network, are read once.
         let main: Vec<u32> = others.iter().filter(|m| m.address.bus == Bus::Main).map(|m| m.address.tx).collect();
         let others: Vec<_> = others.into_iter().filter(|m| !vehicle::is_repeated(m, main.iter().copied())).collect();
         let total = family.modules().len() + others.len();
@@ -370,7 +384,7 @@ impl Worker {
             self.tell(Event::Module(report.clone()));
             modules.push(report);
         }
-        // La primera vez, guarda cómo viene configurado: ruedas y diferencial van en el plano.
+        // The first time, saves how it comes configured: wheels and axle ratio go in the drawing.
         let is_jk = family == Family::Wrangler && adapter.generation != Some(vehicle::Generation::Jl);
         if is_jk && store.vin.is_some() && store.known.config.is_empty() {
             store.known.config = settings::read_config(adapter)?;
@@ -427,11 +441,11 @@ impl Worker {
         self.attend(store).stop
     }
 
-    /// Averigua qué auto es: por el chasis, o por lo que eligió la persona antes.
+    /// Finds out which car it is: from the VIN, or from what the person chose before.
     fn identify(&self, adapter: &mut Adapter, store: &mut Store) -> Result<(Option<String>, Family), RequestError> {
         let vin = vehicle::read_vin(adapter)?;
         if vin.is_some() && vin != store.vin && store.vin.is_some() {
-            // Enchufaron el adaptador en otro auto.
+            // The adapter was plugged into another car.
             adapter.assumed = None;
         }
         self.tell(Event::Vin(vin.clone()));
@@ -450,7 +464,8 @@ impl Worker {
         let Some(family) = Family::chosen(&brand, &model) else { return Ok(()) };
         adapter.assumed = Some(family);
         store.known.car = Some((brand, model));
-        // Sin chasis vale solo para esta conexión, y conviene buscarlo donde esa marca lo guarda.
+        // Without a VIN it only counts for this connection, and it is worth looking for it where that make
+        // stores it.
         self.identify(adapter, store)?;
         self.keep(store);
         let year = store.vin.as_deref().and_then(model_year);
@@ -458,7 +473,7 @@ impl Worker {
         Ok(())
     }
 
-    /// Lo que la app solo sabe hacer en el Wrangler JK no se intenta en otro auto.
+    /// What the app can only do on the Wrangler JK is not attempted on another car.
     fn must_be_wrangler(&self, adapter: &Adapter) -> bool {
         let is = adapter.family == Some(Family::Wrangler);
         if !is {
@@ -467,7 +482,8 @@ impl Worker {
         is
     }
 
-    /// Guarda lo que hay, borra, y vuelve a leer. Si algo no calza antes de borrar, no borra.
+    /// Saves what is there, clears, and reads again. If something does not add up before clearing, it does
+    /// not clear.
     fn clear(
         &self,
         connection: &mut Connection,
@@ -518,19 +534,19 @@ impl Worker {
             }
             self.tell(Event::Engine(engine));
         }
-        // El informe de antes ya está a salvo; esto solo agrega el resultado.
+        // The earlier report is already safe; this only adds the result.
         let _ = writeln!(backup, "\n== Se mandó borrar a las {} ==\n{text}", Local::now().format("%H:%M:%S"));
         Ok(Some((cleared.is_clean(), text)))
     }
 
-    /// Desbloquea la caja y copia su programa a un archivo. Solo lee.
+    /// Unlocks the gearbox and copies its software to a file. Only reads.
     fn backup_tcm(&self, connection: &mut Connection) -> Result<Option<(PathBuf, usize)>, RequestError> {
         let Connection { adapter, session, store, .. } = connection;
         self.recall_from_car(adapter, store)?;
         if !self.must_be_wrangler(adapter) {
             return Ok(None);
         }
-        // Son miles de lecturas: solo con el auto detenido y la llave en ON.
+        // It is thousands of reads: only with the car stopped and the key ON.
         if !self.must_be_stopped(adapter)? {
             return Ok(None);
         }
@@ -560,8 +576,8 @@ impl Worker {
         }
     }
 
-    /// Lee y respalda la configuración de la central; si se pide, cambia una opción y vuelve
-    /// a leer. Sin respaldo en el disco no se escribe.
+    /// Reads and backs up the TIPM configuration; if asked, changes one option and reads again. Without a
+    /// backup on disk nothing is written.
     fn configure(
         &self,
         connection: &mut Connection,
@@ -598,7 +614,7 @@ impl Worker {
         }
         let (edit, saved) = match &choice {
             Choice::Known(setting) => (Some(setting.edit(on)), setting.is_saved(&store.known.config)),
-            // Su respaldo es la foto, y la app solo pone uno de los dos valores que ya tuvo.
+            // Its backup is the snapshot, and the app only sets one of the two values it already had.
             Choice::Learned(learned) => {
                 let photo = store.known.photos.get(&learned.module).into_iter().flatten();
                 (learned.edit(on), photo.clone().any(|f| f.question == [0x21, learned.block]))
@@ -606,7 +622,7 @@ impl Worker {
         };
         let Some(edit) = edit else { return give_up("Esa opción no se puede cambiar.".into()) };
         let change = settings::change(adapter, edit, saved)?;
-        // Muestra cómo quedó, y lo deja anotado.
+        // Shows how it ended up, and records it.
         if let Err(why) = self.save_config(adapter, session, store)? {
             self.tell(Event::Error(why));
         }
@@ -622,8 +638,8 @@ impl Worker {
         }))
     }
 
-    /// Las opciones se aprenden con el auto detenido y sabiendo dónde está el odómetro, para no
-    /// confundirlo nunca con una. `None` si no se puede seguir.
+    /// Options are learned with the car stopped and knowing where the odometer is, so it is never mistaken
+    /// for one. `None` if it cannot go on.
     fn ready_to_learn(
         &self,
         adapter: &mut Adapter,
@@ -648,7 +664,7 @@ impl Worker {
         Ok(odometer)
     }
 
-    /// Los datos de un computador que no se mueven solos. `None` si se detuvo.
+    /// A control unit's values that do not move by themselves. `None` if it was stopped.
     fn steady(
         &self,
         adapter: &mut Adapter,
@@ -693,8 +709,8 @@ impl Worker {
         Ok(Some(learn::compare(module, km, &photo, &now)))
     }
 
-    /// Lee la configuración, la guarda y la compara con la primera. El error de adentro es del
-    /// disco o de una central que no contesta como se espera.
+    /// Reads the configuration, saves it and compares it with the first one. The inner error is from the
+    /// disk or from a TIPM that does not answer as expected.
     fn save_config(
         &self,
         adapter: &mut Adapter,
@@ -715,26 +731,26 @@ impl Worker {
         Ok(written.map_err(|e| format!("No pude guardar el respaldo de la configuración: {e}")))
     }
 
-    /// Trae lo que ya se sabía de este auto.
+    /// Brings in what was already known about this car.
     fn recall(&self, store: &mut Store, vin: Option<String>) {
         if vin.is_none() || vin == store.vin {
             return;
         }
         match Store::open(&self.root, vin) {
             Ok(mut opened) => {
-                // Lo aprendido antes de conocer el chasis es de este mismo auto.
+                // What was learned before knowing the VIN is from this same car.
                 if store.vin.is_none() {
                     opened.known.absorb(std::mem::take(&mut store.known));
                 }
                 *store = opened;
                 self.tell(Event::Learned(store.known.clone()));
             }
-            // Sin archivo no se guarda nada, así que tampoco se pisa el que no se pudo leer.
+            // Without a file nothing is saved, so the one that could not be read is not overwritten either.
             Err(e) => self.tell(Event::Error(format!("No pude leer lo que ya se sabía de este auto: {e}"))),
         }
     }
 
-    /// Averigua qué auto es, si aún no se sabe.
+    /// Finds out which car it is, if not known yet.
     fn recall_from_car(&self, adapter: &mut Adapter, store: &mut Store) -> Result<(), RequestError> {
         if store.vin.is_none() {
             let (vin, _) = self.identify(adapter, store)?;
@@ -762,7 +778,7 @@ impl Worker {
         }
     }
 
-    /// Atiende las órdenes que llegan en medio de un trabajo largo.
+    /// Handles the commands that arrive in the middle of a long job.
     fn attend(&self, store: &mut Store) -> Asked {
         let mut asked = Asked::default();
         loop {
@@ -771,13 +787,13 @@ impl Worker {
                 Ok(Command::Mark) => asked.mark = true,
                 Ok(command) => self.learn(store, command),
                 Err(TryRecvError::Empty) => return asked,
-                // La ventana se cerró.
+                // The window was closed.
                 Err(TryRecvError::Disconnected) => return Asked { stop: true, ..asked },
             }
         }
     }
 
-    /// Estas búsquedas son cientos de preguntas: solo con el auto detenido.
+    /// These searches are hundreds of questions: only with the car stopped.
     fn must_be_stopped(&self, adapter: &mut Adapter) -> Result<bool, RequestError> {
         let stopped = explore::is_stopped(adapter)?;
         if !stopped {
@@ -789,8 +805,8 @@ impl Worker {
         Ok(stopped)
     }
 
-    /// Pregunta en cada dirección que la app no conoce. Contesta cuántos encontró, o nada
-    /// si no terminó.
+    /// Asks at every address the app does not know. Returns how many it found, or nothing if it did not
+    /// finish.
     fn discover(&self, connection: &mut Connection) -> Result<Option<usize>, RequestError> {
         let Connection { adapter, store, .. } = connection;
         self.recall_from_car(adapter, store)?;
@@ -815,7 +831,7 @@ impl Worker {
         Ok(Some(found))
     }
 
-    /// Recorre los computadores hasta dar con el número del tablero. `None` si no terminó.
+    /// Goes through the control units until it finds the dashboard's number. `None` if it did not finish.
     fn find_odometer(
         &self,
         connection: &mut Connection,
@@ -842,8 +858,8 @@ impl Worker {
         Ok(Some(None))
     }
 
-    /// Los datos de un computador. Si ya se sabe cuáles entrega, va directo a ellos, salvo
-    /// que se pida buscar de nuevo. `None` si hubo que detenerse.
+    /// A control unit's data. If it is already known which ones it returns, it goes straight to them, unless
+    /// a new search is requested. `None` if it had to stop.
     fn gather(
         &self,
         adapter: &mut Adapter,
@@ -864,7 +880,7 @@ impl Worker {
         if known.is_none() {
             let Some(found) = self.search(adapter, store, module)? else { return Ok(None) };
             findings = found;
-            // Si esta vez no contestó, no se borra lo que ya se sabía.
+            // If it did not answer this time, what was already known is not deleted.
             if !findings.is_empty() {
                 let questions = findings.iter().map(|f| f.question.clone()).collect();
                 store.known.questions.insert(module.short.to_owned(), questions);
@@ -874,7 +890,7 @@ impl Worker {
         Ok(Some(findings))
     }
 
-    /// `None` si hubo que detenerse antes de terminar.
+    /// `None` if it had to stop before finishing.
     fn search(
         &self,
         adapter: &mut Adapter,
@@ -962,7 +978,7 @@ impl Worker {
             names: poller.names().to_vec(),
         });
         let start = Instant::now();
-        // Al dar arranque el motor deja de contestar un par de segundos: es normal.
+        // While cranking, the engine stops answering for a couple of seconds: that is normal.
         const PATIENCE: f64 = 8.0;
         let mut last_answer = 0.0;
         let mut failed = None;

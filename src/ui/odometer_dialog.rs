@@ -1,15 +1,15 @@
-//! Pide lo que marca el tablero, para ubicar dónde guarda el auto su odómetro.
+//! Asks what the dashboard shows, to find where the car stores its odometer.
 
 use rust_glass::prelude::*;
 
-use super::JeepApp;
+use super::OpenObdApp;
 use super::look::{self, BODY, Press};
 use crate::odometer;
 use crate::sim;
 
 const WIDTH: f32 = 420.0;
 
-pub fn show(app: &mut JeepApp, ctx: &mut Context) {
+pub fn show(app: &mut OpenObdApp, ctx: &mut Context) {
     let mut open = app.odometer_open;
     let mut sought = None;
     modal(ctx, Id::new("odometro"), &mut open, WIDTH, |ui| {

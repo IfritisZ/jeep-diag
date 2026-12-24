@@ -1,12 +1,12 @@
-//! Opciones que la app aprende mirando el auto antes y después de cambiarlas.
+//! Options the app learns by looking at the car before and after they are changed.
 //!
-//! El fabricante no publica qué dato guarda cada opción. Pero si se cambia una sola cosa (en
-//! el menú del tablero o con otro programa) y en el computador se mueve un solo dato, ese dato
-//! es la opción. Desde ahí la app puede ir de un valor al otro, y a ninguno más: nunca escribe
-//! un valor que ese auto no haya tenido.
+//! The manufacturer does not publish which value stores each option. But if a single thing is changed (in
+//! the dashboard menu or with another program) and a single value moves in the control unit, that value is
+//! the option. From then on the app can go from one value to the other, and to no other: it never writes a
+//! value that car has not had.
 //!
-//! Lo que no se aprende: airbags, llave, motor, caja y frenos; nada que tenga el odómetro; y
-//! los bits de la llave en la central.
+//! What is not learned: airbags, key, engine, gearbox and brakes; anything that contains the odometer; and
+//! the key's bits in the TIPM.
 
 use crate::elm::{Adapter, RequestError};
 use crate::explore::{self, Answer, Finding};
@@ -14,16 +14,16 @@ use crate::odometer;
 use crate::settings::Edit;
 use crate::vehicle::{self, Module};
 
-/// Los que hablan KWP y guardan gustos, no seguridad.
+/// The ones that speak KWP and store preferences, not safety.
 pub fn is_allowed(module: &Module) -> bool {
     ["TIPM", "CCN", "RADIO"].contains(&module.short)
 }
 
-/// Una opción con los dos valores que se le vieron.
+/// An option with the two values it was seen with.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Learned {
     pub module: String,
-    /// El bloque: se lee con `21` y se escribe con `3B`.
+    /// The block: it is read with `21` and written with `3B`.
     pub block: u8,
     pub length: usize,
     pub byte: usize,
@@ -33,10 +33,10 @@ pub struct Learned {
 }
 
 impl Learned {
-    /// Revisa también lo que venga del archivo, que cualquiera puede editar.
+    /// It also checks what comes from the file, which anyone can edit.
     pub fn is_valid(&self) -> bool {
         let known = vehicle::find(&self.module).is_some_and(is_allowed);
-        // En la central, 0B/0: control remoto e inmovilizador.
+        // In the TIPM, 0B/0: remote control and immobiliser.
         let key = self.module == "TIPM" && self.block == 0x0B && self.byte == 0 && (self.before ^ self.after) & 0x0C != 0;
         known && !key && self.block != 0 && self.byte < self.length && self.length <= 64 && self.before != self.after
     }
@@ -50,7 +50,7 @@ impl Learned {
             byte: self.byte,
             mask: 0xFF,
             value: if on { self.after } else { self.before },
-            // Si ahora tiene un tercer valor, algo cambió por otro lado y no se toca.
+            // If it now has a third value, something changed some other way and it is left alone.
             expected: Some(if on { self.before } else { self.after }),
         })
     }
@@ -60,7 +60,7 @@ impl Learned {
     }
 }
 
-/// Relee estos datos y deja solo los que no se mueven solos.
+/// Reads these values again and keeps only those that do not move by themselves.
 pub fn steady(
     adapter: &mut Adapter,
     module: &Module,
@@ -79,7 +79,7 @@ pub fn steady(
     Ok(Some(kept))
 }
 
-/// Qué se puede aprender de una foto y lo que hay ahora, y qué cambió pero no sirve.
+/// What can be learned from a snapshot and what is there now, and what changed but is not usable.
 pub fn compare(module: &Module, km: f64, photo: &[Finding], now: &[Finding]) -> (Vec<Learned>, Vec<String>) {
     let (mut found, mut other) = (Vec::new(), Vec::new());
     for new in now {
@@ -121,7 +121,7 @@ mod tests {
     #[test]
     fn one_changed_byte_is_an_option_and_the_rest_is_not() {
         let cluster = vehicle::find("CCN").unwrap();
-        // 148.213 km en el bloque 5.
+        // 148,213 km in block 5.
         let photo = [finding(1, &[1, 2, 3]), finding(2, &[7, 7]), finding(5, &[0x02, 0x42, 0xF5, 9]), finding(6, &[4])];
         let now = [finding(1, &[1, 9, 3]), finding(2, &[8, 8]), finding(5, &[0x02, 0x42, 0xF5, 8]), finding(6, &[4])];
         let (found, other) = compare(cluster, 148_213.0, &photo, &now);
@@ -138,7 +138,7 @@ mod tests {
         };
         assert!(option("CCN", 3, 1, 2).is_valid());
         assert!(option("TIPM", 0x0B, 0x3E, 0x3F).is_valid());
-        assert!(!option("TIPM", 0x0B, 0x3E, 0x3A).is_valid(), "control remoto");
+        assert!(!option("TIPM", 0x0B, 0x3E, 0x3A).is_valid(), "remote control");
         assert!(!option("TIPM", 0x0B, 0x3E, 0x36).is_valid(), "inmovilizador");
         for module in ["ORC", "WCM", "ABS", "TCM", "PCM", "ESM", "nada"] {
             assert!(option(module, 3, 1, 2).edit(true).is_none(), "{module}");

@@ -1,5 +1,5 @@
-//! Volumen del dibujo: pinta las caras del auto y recuerda qué tan cerca está cada
-//! punto, para saber qué líneas quedan tapadas.
+//! The drawing's volume: paints the car's faces and remembers how close each point is, to know which lines
+//! are hidden.
 
 use rust_glass::{Rect, Vec2, vec2};
 
@@ -11,19 +11,19 @@ pub struct Canvas {
     width: usize,
     height: usize,
     near: Vec<f32>,
-    /// Rojo, verde, azul y opacidad.
+    /// Red, green, blue and opacity.
     color: Vec<[u8; 4]>,
 }
 
-/// Un tramo de línea ya proyectado, visible o tapado.
+/// A stretch of line already projected, visible or hidden.
 #[derive(Clone, Copy, Debug)]
 pub struct Trace {
     pub from: Vec2,
     pub to: Vec2,
     pub weight: f32,
-    /// 0 para lo más cercano, 1 para lo más lejano.
+    /// 0 for the closest, 1 for the farthest.
     pub depth: f32,
-    /// Posición a lo largo del auto, en metros.
+    /// Position along the car, in metres.
     pub along: f32,
     pub visible: bool,
 }
@@ -47,12 +47,12 @@ fn unit(v: Point) -> Point {
     v.map(|c| c / length)
 }
 
-/// Los puntos de imagen que cubre un tramo, sin salirse de ella.
+/// The image points a stretch covers, without leaving the image.
 fn limit(low: f32, high: f32, size: usize) -> (usize, usize) {
     (low.floor().max(0.0) as usize, (high.ceil().max(0.0) as usize).min(size))
 }
 
-/// Color en sombra, color con luz, y opacidad.
+/// Colour in shade, colour in light, and opacity.
 fn paint(tone: Tone) -> ([f32; 3], [f32; 3], f32) {
     let rgb = |hex: u32| [hex >> 16 & 0xFF, hex >> 8 & 0xFF, hex & 0xFF].map(|c| c as f32);
     match tone {
@@ -66,7 +66,7 @@ fn paint(tone: Tone) -> ([f32; 3], [f32; 3], f32) {
 }
 
 impl Canvas {
-    /// Pinta las caras dentro de `area`, con `scale` puntos de imagen por punto de pantalla.
+    /// Paints the faces inside `area`, with `scale` image points per screen point.
     pub fn render(camera: &Camera, area: Rect, scale: f32, faces: &[Face]) -> Self {
         let width = ((area.width() * scale) as usize).max(1);
         let height = ((area.height() * scale) as usize).max(1);
@@ -79,7 +79,7 @@ impl Canvas {
             color: vec![[0; 4]; width * height],
         };
         canvas.shadow(camera);
-        // Los vidrios van al final, porque dejan ver lo que ya está pintado.
+        // Glass goes last, because it lets what is already painted show through.
         for glass in [false, true] {
             for face in faces.iter().filter(|f| (f.tone == Tone::Glass) == glass) {
                 canvas.face(camera, face);
@@ -88,10 +88,10 @@ impl Canvas {
         canvas
     }
 
-    /// Sombra del auto en el suelo; sin ella parece flotar.
+    /// The car's shadow on the ground; without it, it seems to float.
     fn shadow(&mut self, camera: &Camera) {
         let (long, wide) = (camera.wheelbase / 2.0 + 0.45, 0.72);
-        // Solo el pedazo de pantalla donde cae.
+        // Only the piece of screen where it falls.
         let reach = 0.55;
         let corners = [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)]
             .map(|(x, y)| camera.project([x * (long + reach), y * (wide + reach), 0.0]).0)
@@ -118,7 +118,7 @@ impl Canvas {
     fn face(&mut self, camera: &Camera, face: &Face) {
         let [a, b, c, ..] = face.points[..] else { return };
         let normal = unit(cross(minus(b, a), minus(c, a)));
-        // Las caras no tienen revés: se ilumina el lado que se está mirando.
+        // Faces have no back: the side being looked at is lit.
         let normal = if dot(normal, camera.toward(a)) > 0.0 { normal.map(|v| -v) } else { normal };
         let light = 0.16 + 0.84 * dot(normal, unit(LIGHT)).max(0.0);
         let (shade, lit, alpha) = paint(face.tone);
@@ -143,7 +143,7 @@ impl Canvas {
         }
         let (left, right) = limit(a.x.min(b.x).min(c.x), a.x.max(b.x).max(c.x), self.width);
         let (top, bottom) = limit(a.y.min(b.y).min(c.y), a.y.max(b.y).max(c.y), self.height);
-        // Cuánto pesa cada esquina en un punto, y cuánto cambia al avanzar uno a la derecha.
+        // How much each corner weighs at a point, and how much that changes one step to the right.
         let step = [(b, c), (c, a), (a, b)].map(|(p, q)| -(q.y - p.y) / area);
         let solid = color.map(|c| c as u8);
         for y in top..bottom {
@@ -174,13 +174,13 @@ impl Canvas {
         }
     }
 
-    /// Medidas y colores de la imagen, en rojo, verde, azul y opacidad.
+    /// Image size and colours, in red, green, blue and opacity.
     pub fn image(&self) -> (u32, u32, Vec<u8>) {
         (self.width as u32, self.height as u32, self.color.as_flattened().to_vec())
     }
 
-    /// ¿Hay algo delante de este punto? Mira también los vecinos, para que las
-    /// líneas del borde de una cara no se tapen a sí mismas.
+    /// Is there something in front of this point? It also looks at the neighbours, so the lines on a face's
+    /// edge do not hide themselves.
     fn hides(&self, at: Vec2, near: f32) -> bool {
         const MARGIN: f32 = 1.0045;
         let p = (at - self.area.min) * self.scale;
@@ -195,7 +195,7 @@ impl Canvas {
         farthest > near * MARGIN
     }
 
-    /// Separa una línea en sus tramos visibles y tapados.
+    /// Splits a line into its visible and hidden stretches.
     pub fn trace(&self, camera: &Camera, segment: &Segment, out: &mut Vec<Trace>) {
         let ((from, near_from), (to, near_to)) = (camera.place(segment.from), camera.place(segment.to));
         let steps = (((to - from).length() / 5.0) as usize).clamp(1, 160);
@@ -221,10 +221,10 @@ impl Canvas {
     }
 }
 
-/// Las dos líneas del contorno de un cilindro, que cambian según desde dónde se mira.
+/// The two outline lines of a cylinder, which change depending on where it is seen from.
 pub fn outline(camera: &Camera, drum: &Drum) -> [Segment; 2] {
     let eye = camera.toward(drum.center);
-    // Los dos ejes perpendiculares al del cilindro son el vertical y el horizontal que queda.
+    // The two axes perpendicular to the cylinder's are the vertical and the remaining horizontal.
     let sideways = usize::from(drum.lengthwise);
     let along = 1 - sideways;
     let turn = (-eye[sideways]).atan2(eye[2]);
@@ -261,10 +261,10 @@ mod tests {
             canvas.trace(&camera, &Segment { from, to, weight: 1.0 }, &mut out);
             out.iter().all(|t| t.visible)
         };
-        // Una raya en la puerta de este lado se ve; en la del otro, no.
+        // A line on this side's door is visible; on the other side's, it is not.
         assert!(visible([0.0, -0.775, 0.90], [0.2, -0.775, 0.90]));
         assert!(!visible([0.0, 0.775, 0.90], [0.2, 0.775, 0.90]));
-        // El motor queda bajo el capó.
+        // The engine ends up under the hood.
         assert!(!visible([1.1, 0.0, 0.90], [1.0, 0.0, 0.90]));
     }
 

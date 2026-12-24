@@ -1,14 +1,14 @@
-//! Recorridos completos con autos que no son el Wrangler, contra el auto simulado.
+//! Complete runs with cars that are not the Wrangler, against the simulated car.
 
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Duration;
 
-use jeep_diag::elm::Adapter;
-use jeep_diag::library;
-use jeep_diag::request::is_read_service;
-use jeep_diag::sim::{ACCENT_ODOMETER, CX5_ODOMETER, CX5_VIN, Kind, Simulator};
-use jeep_diag::vehicle::{self, Family, ModuleReport, Outcome, PCM, TCM};
-use jeep_diag::worker::{self, Command, Event, Target};
+use openobd::elm::Adapter;
+use openobd::library;
+use openobd::request::is_read_service;
+use openobd::sim::{ACCENT_ODOMETER, CX5_ODOMETER, CX5_VIN, Kind, Simulator};
+use openobd::vehicle::{self, Family, ModuleReport, Outcome, PCM, TCM};
+use openobd::worker::{self, Command, Event, Target};
 
 fn connect(simulator: Simulator) -> Adapter {
     Adapter::start(Box::new(simulator), Box::new(|_, _| {})).unwrap().0
@@ -18,7 +18,7 @@ fn cx5() -> Family {
     Family::chosen("Mazda", "CX 5").unwrap()
 }
 
-/// Qué auto dijo la app que era, la última vez.
+/// Which car the app said it was, the last time.
 fn family(events: &[Event]) -> Option<Family> {
     events.iter().rev().find_map(|e| if let Event::Family(family) = e { Some(*family) } else { None })
 }
@@ -38,11 +38,11 @@ impl Session {
         Self { commands, events, root }
     }
 
-    /// Todo lo que pasó hasta lo esperado, eso incluido.
+    /// Everything that happened up to what was expected, that included.
     fn until(&self, wanted: impl Fn(&Event) -> bool) -> Vec<Event> {
         let mut seen = Vec::new();
         loop {
-            seen.push(self.events.recv_timeout(Duration::from_secs(30)).expect("el hilo dejó de contestar"));
+            seen.push(self.events.recv_timeout(Duration::from_secs(30)).expect("the thread stopped answering"));
             if wanted(seen.last().unwrap()) {
                 return seen;
             }
@@ -80,7 +80,8 @@ fn the_cx5_is_recognized_and_read_with_its_own_list() {
     assert!(of("IC").readings.iter().any(|(_, value)| value.contains("bar")), "{:?}", of("IC").readings);
     assert!(of("TCM").readings.iter().any(|(_, value)| value.contains("84")), "{:?}", of("TCM").readings);
 
-    // De todo lo enviado al auto, nada escribe; y a los airbags solo se les piden sus códigos y datos.
+    // Of everything sent to the car, nothing writes; and the airbags are only asked for their codes and
+    // data.
     for event in &seen {
         if let Event::Traffic { sent: true, text } = event
             && !text.starts_with("AT")
@@ -90,13 +91,13 @@ fn the_cx5_is_recognized_and_read_with_its_own_list() {
             assert!(is_read_service(service), "{text}");
         }
     }
-    let Some(Event::ReadFinished { report: Some(path) }) = seen.last() else { panic!("sin informe") };
+    let Some(Event::ReadFinished { report: Some(path) }) = seen.last() else { panic!("no report") };
     let report = std::fs::read_to_string(path).unwrap();
     assert!(report.contains("Mazda CX-5") && report.contains("sin confirmar en este auto"), "{report}");
     assert!(report.contains("No contestaron") && !report.contains("NAG1"));
 }
 
-/// Pasó con un CX-5 2022: con el botón apretado una vez contesta la caja, pero no el motor.
+/// It happened with a 2022 CX-5: with the button pressed once the gearbox answers, but the engine does not.
 #[test]
 fn half_ignition_is_noticed() {
     let mut simulator = Simulator::cx5();
@@ -124,11 +125,11 @@ fn what_only_the_wrangler_has_is_refused_in_another_car() {
     assert!(refused(&backup) && !writes(&backup));
     let change = session.ask(Command::Configure { change: None }, |e| matches!(e, Event::ConfigFinished { .. }));
     assert!(refused(&change) && !writes(&change));
-    // Aunque alguien lo pida, los demás computadores no se borran.
+    // Even if someone asks for it, the other control units are not cleared.
     let brakes = cx5().modules().iter().find(|m| m.short == "DSC").unwrap();
     let cleared = session.ask(Command::Clear(brakes), |e| matches!(e, Event::ClearFinished { .. }));
     assert!(!cleared.iter().any(|e| matches!(e, Event::Traffic { sent: true, text } if text.starts_with("14") || text == "04")));
-    // El motor sí.
+    // The engine is.
     let cleared = session.ask(Command::Clear(PCM), |e| matches!(e, Event::ClearFinished { .. }));
     assert!(matches!(cleared.last(), Some(Event::ClearFinished { result: Some((true, _)) })), "{:?}", cleared.last());
 }
@@ -142,7 +143,7 @@ fn the_chosen_car_is_remembered() {
     assert_eq!(family(&chosen), Some(toyota));
     let again = session.ask(Command::Connect(Target::SimulatedCx5), |e| matches!(e, Event::Odometer(_)));
     assert_eq!(family(&again), Some(toyota));
-    // Al Wrangler lo delata su chasis: no se puede elegir otro.
+    // The Wrangler's VIN gives it away: another one cannot be chosen.
     session.ask(Command::Connect(Target::Simulator), |e| matches!(e, Event::Odometer(_)));
     let chosen = session.ask(Command::Choose("Toyota".into(), "RAV4".into()), |e| matches!(e, Event::Odometer(_)));
     assert_eq!(family(&chosen), Some(Family::Wrangler));
@@ -195,7 +196,7 @@ fn every_library_question_only_reads() {
     assert!(total > 10_000, "{total}");
 }
 
-/// En el CX-5 real cinco computadores contestaron por las dos redes: es uno solo cada vez.
+/// On the real CX-5 five control units answered on both networks: each is a single one.
 #[test]
 fn the_same_computer_on_both_networks_counts_once() {
     let on = |key| vehicle::other(key, cx5()).unwrap();
@@ -203,7 +204,7 @@ fn the_same_computer_on_both_networks_counts_once() {
     assert_eq!(first.name, "Climatización");
     assert!(vehicle::is_repeated(second, [first.address.tx]) && !vehicle::is_repeated(second, [0x736]));
     assert!(!vehicle::is_repeated(first, [first.address.tx]));
-    // El nombre es de Mazda: en otra marca no se adivina.
+    // The name is Mazda's: in another make there is no guessing.
     assert_eq!(vehicle::other(0x1733, Family::chosen("Toyota", "RAV4").unwrap()).unwrap().name, "Computador 733");
 }
 
@@ -222,14 +223,14 @@ fn the_accent_is_read_even_where_it_speaks_the_old_language() {
     assert_eq!(of("SRS").outcome, Outcome::Read);
     assert_eq!(of("SMK").outcome, Outcome::Silent);
     assert!(of("TCM").readings.iter().any(|(_, value)| value.contains("84")), "{:?}", of("TCM").readings);
-    // A los frenos y la dirección no se les prueban datos sin confirmar.
+    // The brakes and steering are not tried with unconfirmed data.
     for tx in [0x7D1, 0x7D4] {
         let address = accent.modules().iter().find(|m| m.address.tx == tx).unwrap().address;
         let Family::Library(car) = accent else { unreachable!() };
         assert!(car.questions(address, None).iter().flat_map(|q| &q.signals).all(|s| !s.name().contains("sin confirmar")));
     }
-    // Otro año es otro auto por fuera.
-    use jeep_diag::{shape::Body, vehicle::body};
+    // Another year is a different car on the outside.
+    use openobd::{shape::Body, vehicle::body};
     assert_eq!(body(accent, None), Some(Body::Accent));
     assert_eq!(body(accent, Some("KMHC00000M0000000")), body(accent, None));
 }

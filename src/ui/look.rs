@@ -1,8 +1,7 @@
-//! Aspecto común: colores, tamaños de letra y los pocos controles propios.
+//! Common look: colours, text sizes and the few custom controls.
 //!
-//! Una sola familia de azules, del papel de plano a los paneles. El celeste marca
-//! lo que se puede apretar o está elegido; rojo, ámbar y verde solo dicen estados,
-//! y siempre con palabras al lado.
+//! A single family of blues, from the blueprint paper to the panels. Light blue marks what can be pressed or
+//! is selected; red, amber and green only tell states, and always with words next to them.
 
 use rust_glass::accessibility::Role;
 use rust_glass::context::Cursor;
@@ -28,7 +27,7 @@ pub const CRITICAL: Color = Color::hex(0xFF7768);
 pub const WARNING: Color = Color::hex(0xFFC45C);
 pub const GOOD: Color = Color::hex(0x5FD39A);
 
-/// Cuatro tamaños bastan para toda la app.
+/// Four sizes are enough for the whole app.
 pub const SMALL: f32 = 12.0;
 pub const BODY: f32 = 13.5;
 pub const HEAD: f32 = 16.0;
@@ -48,7 +47,7 @@ pub fn level_icon(level: Level) -> Icon {
     if level == Level::Good { Icon::Check } else { Icon::Warning }
 }
 
-/// Texto con salto de línea al ancho disponible.
+/// Text wrapped to the available width.
 pub fn text(ui: &mut Ui, content: &str, size: f32, weight: Weight, color: Color) {
     let width = ui.available_width();
     ui.styled_text(content, TextStyle::new(size).weight(weight).wrap(width), color);
@@ -70,13 +69,13 @@ pub fn small(ui: &mut Ui, content: &str) {
     text(ui, content, SMALL, Weight::Regular, SOFT);
 }
 
-/// Título de un grupo, con más aire arriba que abajo.
+/// A group's title, with more space above than below.
 pub fn section(ui: &mut Ui, content: &str) {
     ui.space(14.0);
     text(ui, content, BODY, Weight::Semibold, INK);
 }
 
-/// Nombre a la izquierda y valor a la derecha.
+/// Name on the left and value on the right.
 pub fn row(ui: &mut Ui, label: &str, value: &str) {
     row_colored(ui, label, value, INK);
 }
@@ -94,7 +93,7 @@ pub fn row_colored(ui: &mut Ui, label: &str, value: &str, color: Color) {
     p.fill(rect(r.min.x, r.max.y - 1.0, width, 1.0), 0.0, HAIRLINE.fade(0.6));
 }
 
-/// Una línea con ícono de estado delante.
+/// A line with a status icon in front.
 pub fn status_line(ui: &mut Ui, icon: Icon, color: Color, content: &str, size: f32) {
     let width = ui.available_width();
     let weight = if size > BODY { Weight::Semibold } else { Weight::Regular };
@@ -106,7 +105,7 @@ pub fn status_line(ui: &mut Ui, icon: Icon, color: Color, content: &str, size: f
     p.text(vec2(r.min.x + size + 10.0, r.min.y), &layout, INK);
 }
 
-/// Dónde parte el contenido de una columna, bajo los botones de la ventana si los hay.
+/// Where a column's content starts, below the window buttons if there are any.
 pub fn headroom(top: f32) -> f32 {
     if top > 0.0 { top + 8.0 } else { 18.0 }
 }
@@ -121,7 +120,7 @@ pub fn well(ui: &mut Ui, area: Rect) {
     p.stroke(area, RADIUS, 1.0, HAIRLINE);
 }
 
-/// Vidrio que difumina lo de atrás, sin brillos en el borde.
+/// Glass that blurs what is behind it, with no shine on the edge.
 pub fn sober(glass: Material, tint: f32) -> Material {
     Material {
         inner_glow: 0.0,
@@ -132,12 +131,12 @@ pub fn sober(glass: Material, tint: f32) -> Material {
     }
 }
 
-/// Un grupo dentro de una página. No se usan unos dentro de otros.
+/// A group inside a page. They are not nested.
 pub fn card<R>(ui: &mut Ui, id: &str, f: impl FnOnce(&mut Ui) -> R) -> R {
     framed(ui, id, 18.0, well, f)
 }
 
-/// Un grupo dentro de un panel, un poco más claro que él.
+/// A group inside a panel, slightly lighter than it.
 pub fn raised<R>(ui: &mut Ui, id: &str, f: impl FnOnce(&mut Ui) -> R) -> R {
     framed(ui, id, 14.0, |ui, area| ui.painter().fill(area, RADIUS, RAISED), f)
 }
@@ -146,7 +145,7 @@ fn framed<R>(ui: &mut Ui, id: &str, pad: f32, paint: fn(&mut Ui, Rect), f: impl 
     let id = ui.make_id(id);
     let origin = ui.next_pos();
     let width = ui.available_width();
-    // El alto se conoce recién al terminar de armarlo: se usa el del cuadro anterior.
+    // The height is only known once it is laid out: the previous frame's is used.
     let known: f32 = ui.ctx.get(id);
     if known > 0.0 {
         paint(ui, rect(origin.x, origin.y, width, known));
@@ -169,7 +168,7 @@ enum Kind {
     Danger,
 }
 
-/// Un botón. `show` contesta si se apretó.
+/// A button. `show` returns whether it was pressed.
 pub struct Press<'a> {
     label: &'a str,
     icon: Option<Icon>,
@@ -257,7 +256,7 @@ impl<'a> Press<'a> {
     }
 }
 
-/// Pestañas: una franja con el elegido marcado, que se desliza al cambiar.
+/// Tabs: a strip with the selected one marked, which slides when it changes.
 pub fn tabs(ui: &mut Ui, id: &str, chosen: &mut usize, labels: &[&str]) {
     const HEIGHT: f32 = 32.0;
     let id = ui.make_id(id);
@@ -292,7 +291,7 @@ pub fn tabs(ui: &mut Ui, id: &str, chosen: &mut usize, labels: &[&str]) {
     }
 }
 
-/// Barra de avance.
+/// Progress bar.
 pub fn progress(ui: &mut Ui, fraction: f32) {
     let id = ui.next_id();
     let r = ui.allocate(vec2(ui.available_width(), 6.0));
@@ -303,7 +302,7 @@ pub fn progress(ui: &mut Ui, fraction: f32) {
     p.fill(rect(r.min.x, r.min.y, width, 6.0), Corner::Capsule, ICE);
 }
 
-/// Una fila que se puede apretar. Devuelve su lugar, si está el mouse encima y si se apretó.
+/// A row that can be pressed. Returns its place, whether the mouse is over it and whether it was pressed.
 pub fn press_row(ui: &mut Ui, height: f32, active: bool, label: &str) -> (Rect, bool, bool) {
     let r = ui.allocate_response(vec2(ui.available_width(), height), Sense::Press);
     if let Some(node) = ui.access(r.id, Role::Button, r.rect) {

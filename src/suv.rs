@@ -1,6 +1,6 @@
-//! El Mazda CX-5 (2017 en adelante) en líneas: 2.698 mm entre ejes, 4,55 m de largo y 1,68 m de alto.
-//! Las proporciones se midieron sobre fotos de lado, de frente y de atrás. Para los demás autos
-//! es solo un dibujo de referencia, sin insignia. La posición de las piezas es aproximada.
+//! The Mazda CX-5 (2017 onwards) in lines: 2,698 mm wheelbase, 4.55 m long and 1.68 m high. The proportions
+//! were measured on photos from the side, front and rear. For the other cars it is only a reference drawing,
+//! with no badge. The position of the parts is approximate.
 
 use std::f32::consts::TAU;
 
@@ -12,23 +12,23 @@ const RIM_RADIUS: f32 = 0.235;
 const TIRE_Y: f32 = 0.885;
 const F: f32 = WHEELBASE / 2.0;
 const R: f32 = -F;
-/// Las puntas del auto, al centro.
+/// The ends of the car, at the centre.
 const NOSE: f32 = 2.28;
 const TAIL: f32 = -2.27;
-/// Hasta dónde llega el costado; lo que sigue es el frente o la parte de atrás.
+/// How far the side reaches; what follows is the front or the rear.
 const FRONT_CORNER: f32 = 2.16;
 const REAR_CORNER: f32 = -2.12;
-/// Base y borde de arriba del parabrisas, a los lados.
+/// Base and top edge of the windshield, at the sides.
 const COWL: f32 = 0.86;
 const BROW: f32 = 0.14;
-/// Donde termina el techo, con su alerón.
+/// Where the roof ends, with its spoiler.
 const STERN: f32 = -1.77;
 const ARCH: f32 = 0.44;
 const CLADDING: f32 = 0.525;
-/// Hasta dónde sube el plástico negro de abajo.
+/// How high the black plastic at the bottom goes.
 const SKIRT: f32 = 0.385;
 
-/// De lado a lado en una superficie abombada: qué parte del ancho, y cuánto sube ahí.
+/// From side to side on a domed surface: which part of the width, and how much it rises there.
 pub(crate) const ACROSS: [(f32, f32); 7] = [(-1.0, 0.0), (-0.88, 0.72), (-0.45, 0.97), (0.0, 1.0), (0.45, 0.97), (0.88, 0.72), (1.0, 0.0)];
 
 pub(crate) fn draw(badge: bool) -> Shape {
@@ -59,19 +59,19 @@ pub(crate) fn draw(badge: bool) -> Shape {
     }
 }
 
-/// Entre dos puntos de una tabla `(x, valor)`, ordenada de adelante hacia atrás.
+/// Between two points of a table `(x, value)`, ordered from front to back.
 pub(crate) fn along(table: &[(f32, f32)], x: f32) -> f32 {
     let after = table.iter().position(|(at, _)| *at <= x).unwrap_or(table.len() - 1).max(1);
     let ((x0, v0), (x1, v1)) = (table[after - 1], table[after]);
     v0 + (v1 - v0) * ((x - x0) / (x1 - x0)).clamp(0.0, 1.0)
 }
 
-/// Medio ancho del auto visto desde arriba: las esquinas son redondas.
+/// Half the car's width seen from above: the corners are round.
 fn half(x: f32) -> f32 {
     along(&[(NOSE, 0.0), (2.25, 0.30), (FRONT_CORNER, 0.55), (2.02, 0.72), (1.86, 0.835), (1.66, 0.90), (1.35, 0.92), (-1.45, 0.92), (-1.80, 0.89), (-1.98, 0.82), (REAR_CORNER, 0.70), (-2.22, 0.50), (TAIL, 0.0)], x)
 }
 
-/// Lo mismo al revés: hasta dónde llega el auto a cierta distancia del centro.
+/// The same in reverse: how far the car reaches at a given distance from the centre.
 fn nose_at(y: f32) -> f32 {
     along(&[(0.55, FRONT_CORNER), (0.30, 2.25), (0.0, NOSE)], y.abs())
 }
@@ -80,8 +80,8 @@ fn tail_at(y: f32) -> f32 {
     along(&[(0.70, REAR_CORNER), (0.50, -2.22), (0.0, TAIL)], y.abs())
 }
 
-/// Cuánto se recogen las puntas según la altura. Quiebra en las mismas alturas que las filas de
-/// caras del costado; si no, se abren rendijas en las esquinas.
+/// How much the ends tuck in with height. It bends at the same heights as the rows of faces on the side;
+/// otherwise gaps open at the corners.
 fn nose_rake(z: f32) -> f32 {
     along(&[(0.945, 0.06), (0.885, 0.03), (0.745, 0.0), (0.60, 0.0), (SKIRT, 0.015), (0.27, 0.075)], z)
 }
@@ -90,25 +90,25 @@ fn tail_rake(z: f32) -> f32 {
     along(&[(1.135, 0.075), (1.075, 0.02), (0.935, 0.03), (0.60, 0.0), (SKIRT, 0.02), (0.32, 0.06)], z)
 }
 
-/// El borde de arriba del costado: el capó y después la línea de las ventanas.
+/// The top edge of the side: the hood and then the window line.
 fn belt(x: f32) -> f32 {
     along(&[(FRONT_CORNER, 0.945), (1.90, 0.995), (1.55, 1.055), (COWL, 1.115), (-1.30, 1.15), (REAR_CORNER, 1.135)], x)
 }
 
-/// Cuánto se mete el costado respecto de su parte más ancha.
+/// How far the side goes in from its widest part.
 fn tuck(x: f32, z: f32) -> f32 {
     let down = belt(x) - z;
     along(&[(0.90, 0.045), (0.72, 0.012), (0.55, 0.0), (0.20, 0.0), (0.06, 0.016), (0.0, 0.05)], down)
 }
 
-/// Un punto del costado.
+/// A point on the side.
 fn hull(x: f32, z: f32) -> Point {
     let ahead = ((x - 1.60) / (FRONT_CORNER - 1.60)).clamp(0.0, 1.0);
     let behind = ((x + 1.55) / (REAR_CORNER + 1.55)).clamp(0.0, 1.0);
     [x - ahead * nose_rake(z) + behind * tail_rake(z), half(x) - tuck(x, z), z]
 }
 
-/// Un punto apenas por fuera del costado, para lo que va encima.
+/// A point just outside the side, for what goes on top.
 fn over(x: f32, z: f32, out: f32) -> Point {
     let [x, y, z] = hull(x, z);
     [x, y + out, z]
@@ -120,19 +120,19 @@ fn sill(x: f32) -> f32 {
     arch.fold(base, f32::max)
 }
 
-/// Donde el costado de la cabina se junta con el parabrisas, el techo y el vidrio de atrás.
+/// Where the side of the cabin meets the windshield, the roof and the rear window.
 fn eave(x: f32) -> f32 {
     along(&[(COWL, 1.115), (BROW, 1.535), (-0.10, 1.585), (-0.45, 1.60), (-0.90, 1.585), (-1.35, 1.535), (STERN, 1.465), (REAR_CORNER, 1.135)], x)
 }
 
-/// Costado de la cabina a la altura dada: se cierra hacia el techo.
+/// Side of the cabin at the given height: it narrows towards the roof.
 fn cabin(x: f32, z: f32) -> Point {
     let [at, y, low] = hull(x, belt(x));
     [at, y - (z - low) * 0.46, z]
 }
 
 const WINDOW: (f32, f32) = (0.68, -1.47);
-/// Donde la línea cromada deja de ir pareja y sube hasta la punta de la ventana de atrás.
+/// Where the chrome line stops running level and climbs to the tip of the rear window.
 const KICK: f32 = -1.23;
 
 fn window_low(x: f32) -> f32 {
@@ -145,7 +145,7 @@ fn window_high(x: f32) -> f32 {
     high.max(window_low(x))
 }
 
-/// Una cara de cada lado, sin los puntos repetidos: donde dos bordes se juntan queda un triángulo.
+/// One face on each side, without repeated points: where two edges meet a triangle is left.
 pub(crate) fn panel(pen: &mut Pen, points: [Point; 4]) {
     let near = |a: Point, b: Point| a.iter().zip(b).all(|(p, q)| (p - q).abs() < 1e-4);
     let mut clean: Vec<Point> = Vec::with_capacity(4);
@@ -172,7 +172,7 @@ pub(crate) fn steps(from: f32, to: f32, count: usize) -> impl Iterator<Item = f3
 fn stations() -> Vec<f32> {
     let mut all = vec![FRONT_CORNER, 2.09, 2.02, 1.94, 1.90, 1.86, 1.66, 1.55, COWL, 0.45, 0.0, -0.45, -1.30, -1.45, -1.55, -1.80, -1.89, -1.98, -2.05, REAR_CORNER];
     for center in [F, R] {
-        // Un pelo más ancho que el arco, para que baje derecho en los extremos.
+        // A hair wider than the arch, so it drops straight at the ends.
         all.extend([center - ARCH - 0.002, center + ARCH + 0.002]);
         all.extend((0..=16).map(|i| center - ARCH * (i as f32 / 16.0 * TAU / 2.0).cos() * 0.999));
     }
@@ -190,7 +190,7 @@ fn sides(pen: &mut Pen) {
     }
     pen.weight(0.85).both_sides(&rows[0]);
 
-    // Plástico negro alrededor de las ruedas, y su hueco.
+    // Black plastic around the wheels, and their wells.
     for center in [F, R] {
         let arc = |radius: f32, place: &dyn Fn(f32, f32) -> Point| -> Vec<Point> {
             (0..=24)
@@ -213,11 +213,11 @@ fn sides(pen: &mut Pen) {
     let strip = (F - CLADDING, R + CLADDING);
     pen.weight(0.75).both_sides(&line(&[(strip.0, SKIRT), (strip.1, SKIRT)]));
 
-    // Puertas: la de atrás termina en el arco de la rueda.
+    // Doors: the rear one ends at the wheel arch.
     pen.weight(0.7).both_sides(&line(&[(0.78, belt(0.78)), (0.80, 1.00), (0.80, 0.70), (0.785, SKIRT)]));
     pen.both_sides(&line(&[(-0.36, belt(-0.36)), (-0.34, 0.80), (-0.29, SKIRT)]));
     pen.both_sides(&line(&[(KICK, belt(KICK)), (-1.29, 1.05), (-1.30, 0.97), (-1.285, 0.888)]));
-    // El pliegue de luz que cruza las puertas y baja hacia adelante.
+    // The light crease that crosses the doors and drops towards the front.
     pen.weight(0.28).both_sides(&line(&[(1.66, 0.955), (0.80, 0.93), (-0.30, 0.955), (-1.25, 1.01), (-1.72, 1.035)]));
     pen.both_sides(&line(&[(0.70, 0.50), (0.20, 0.475), (-0.45, 0.49), (-0.80, 0.54)]));
     for (x, z) in [(-0.09, 0.965), (-1.05, 1.0)] {
@@ -226,7 +226,7 @@ fn sides(pen: &mut Pen) {
         pen.both_sides(&[grip[0], grip[1], grip[2], grip[3], grip[0]]);
     }
 
-    // Espejos, sobre la puerta y más angostos hacia adelante.
+    // Mirrors, on the door and narrower towards the front.
     let lens = [[0.27, 0.945, 1.155], [0.27, 1.125, 1.175], [0.27, 1.115, 1.285], [0.27, 0.955, 1.275]];
     let cap = [[0.45, 0.965, 1.175], [0.42, 1.09, 1.185], [0.42, 1.085, 1.255], [0.45, 0.97, 1.255]];
     pen.weight(0.7).tone(Tone::Body);
@@ -243,9 +243,9 @@ fn sides(pen: &mut Pen) {
     pen.faces_both(&[[0.42, 0.85, 1.10], [0.30, 0.85, 1.10], [0.30, 0.99, 1.17], [0.40, 0.99, 1.18]]);
 }
 
-/// Ventanas y pilares.
+/// Windows and pillars.
 fn cabin_sides(pen: &mut Pen) {
-    // Los pilares del medio son negros: las ventanas se ven como una sola.
+    // The middle pillars are black: the windows look like a single one.
     const PILLARS: [(f32, f32); 2] = [(-0.33, -0.47), (-1.02, -1.11)];
     let mut xs = vec![COWL, WINDOW.0, 0.42, 0.13, BROW, -0.10, -0.20, -0.42, -0.65, -0.82, -0.90, KICK, -1.30, -1.35, -1.41, WINDOW.1, -1.55, -1.66, STERN, -1.80, -1.89, -1.98, REAR_CORNER];
     xs.extend(PILLARS.iter().flat_map(|&(a, b)| [a, b]));
@@ -278,19 +278,19 @@ fn cabin_sides(pen: &mut Pen) {
     for x in PILLARS.iter().flat_map(|&(a, b)| [a, b]) {
         pen.weight(0.45).both_sides(&[shown(x, window_low(x)), shown(x, window_high(x))]);
     }
-    // El cromado se ensancha al subir hacia la punta.
+    // The chrome widens as it climbs to the tip.
     let tip = [shown(KICK + 0.02, belt(KICK) + 0.018), shown(KICK - 0.035, belt(KICK) + 0.014), shown(WINDOW.1 - 0.028, 1.378), shown(WINDOW.1, 1.385)];
     pen.tone(Tone::Lamp).faces_both(&tip);
     pen.weight(0.5).both_sides(&[tip[0], tip[1], tip[2], tip[3]]);
 }
 
-/// Un punto del frente, apenas por fuera de la carrocería.
+/// A point on the front, just outside the bodywork.
 fn face_point(y: f32, z: f32) -> Point {
     [nose_at(y) - nose_rake(z) + 0.016, y, z]
 }
 
-/// Algo pegado a la carrocería. Cada columna es `(x, y, abajo, arriba)`: con `y` va en la punta del
-/// auto y sin ella en el costado. Se parte en filas para que siga la curva sin hundirse en ella.
+/// Something stuck to the bodywork. Each column is `(x, y, bottom, top)`: with `y` it goes on the end of the
+/// car and without it on the side. It is split into rows so it follows the curve without sinking into it.
 pub(crate) type Column = (f32, Option<f32>, f32, f32);
 
 pub(crate) fn cover(pen: &mut Pen, tone: Tone, columns: &[Column], place: &dyn Fn(f32, Option<f32>, f32) -> Point) {
@@ -302,7 +302,7 @@ pub(crate) fn cover(pen: &mut Pen, tone: Tone, columns: &[Column], place: &dyn F
     for pair in rows.windows(2) {
         band(pen, &pair[0], &pair[1]);
     }
-    // Una punta que llega al centro sigue al otro lado: ahí no hay borde.
+    // An end that reaches the centre continues on the other side: there is no edge there.
     let ends = |row: &Vec<Point>| (row.first().copied(), row.last().copied());
     pen.weight(0.7).both_sides(&rows[0]);
     pen.both_sides(&rows[ROWS]);
@@ -329,7 +329,7 @@ fn on_tail(out: f32) -> impl Fn(f32, Option<f32>, f32) -> Point {
     }
 }
 
-/// El pájaro de Mazda en su óvalo.
+/// Mazda's bird in its oval.
 fn emblem(pen: &mut Pen, z: f32, size: f32, place: &dyn Fn(f32, f32) -> Point) {
     let oval: Vec<Point> = (0..=28)
         .map(|i| {
@@ -343,7 +343,7 @@ fn emblem(pen: &mut Pen, z: f32, size: f32, place: &dyn Fn(f32, f32) -> Point) {
     pen.path(&wing(-1.0));
 }
 
-/// Parrilla en escudo con su ala cromada, focos angostos y parachoques.
+/// Shield grille with its chrome wing, narrow headlights and bumper.
 fn front(pen: &mut Pen, badge: bool) {
     let row = |z: f32| -> Vec<Point> {
         let edge = half(FRONT_CORNER);
@@ -356,18 +356,18 @@ fn front(pen: &mut Pen, badge: bool) {
     pen.weight(0.85).path(&rows[0]);
     pen.weight(0.5).path(&rows[1]);
 
-    // (distancia al centro, borde de abajo, borde de arriba)
+    // (distance to the centre, bottom edge, top edge)
     const GRILLE: [(f32, f32, f32); 6] = [(0.0, 0.535, 0.895), (0.14, 0.545, 0.895), (0.27, 0.58, 0.893), (0.37, 0.645, 0.888), (0.44, 0.73, 0.880), (0.485, 0.835, 0.870)];
     let low = GRILLE.map(|(y, z, _)| face_point(y, z));
     cover(pen, Tone::Dark, &GRILLE.map(|(y, low, high)| (0.0, Some(y), low, high)), &on_nose(0.014));
-    // Malla.
+    // Mesh.
     let span = |z: f32| along(&[(0.835, 0.485), (0.73, 0.44), (0.645, 0.37), (0.58, 0.27), (0.545, 0.14)], z);
     pen.weight(0.26);
     for z in [0.85, 0.805, 0.76, 0.715, 0.67, 0.625, 0.58] {
         let wide = span(z) - 0.01;
         pen.path(&steps(-wide, wide, 8).map(|y| face_point(y, z)).collect::<Vec<_>>());
     }
-    // El ala: nace en el foco, baja y pasa por debajo de la parrilla.
+    // The wing: it starts at the headlight, drops and passes under the grille.
     let below = [(0.0, 0.508), (0.145, 0.517), (0.285, 0.548), (0.40, 0.615), (0.485, 0.705), (0.545, 0.80)].map(|(y, z)| face_point(y, z));
     pen.tone(Tone::Lamp);
     band(pen, &below, &low);
@@ -380,23 +380,23 @@ fn front(pen: &mut Pen, badge: bool) {
         });
     }
 
-    // Toma de aire de abajo.
+    // Lower air intake.
     const INTAKE: [(f32, f32, f32); 4] = [(0.0, 0.395, 0.462), (0.28, 0.397, 0.462), (0.44, 0.410, 0.458), (0.53, 0.428, 0.440)];
     cover(pen, Tone::Dark, &INTAKE.map(|(y, low, high)| (0.0, Some(y), low, high)), &on_nose(0.014));
 
-    // Focos: angostos, terminan en punta sobre el tapabarro. Adentro, la luz.
+    // Headlights: narrow, ending in a point over the fender. The light is inside.
     const LAMP: [Column; 6] = [(1.70, None, 0.930, 0.936), (1.88, None, 0.858, 0.946), (2.02, None, 0.828, 0.936), (FRONT_CORNER, None, 0.812, 0.918), (0.0, Some(0.50), 0.816, 0.906), (0.0, Some(0.44), 0.846, 0.892)];
     cover(pen, Tone::Dark, &LAMP, &on_nose(0.012));
     let light = LAMP.map(|(x, y, low, high)| (x, y, low + (high - low) * 0.24, high - (high - low) * 0.24));
     cover(pen, Tone::Lamp, &light[1..5], &on_nose(0.024));
 }
 
-/// De lado a lado entre los costados: `bulge` es cuánto se adelanta el centro.
+/// From side to side between the sides: `bulge` is how far forward the centre goes.
 pub(crate) fn bow(edge: Point, bulge: f32, crown: f32) -> [Point; 7] {
     ACROSS.map(|(side, rise)| [edge[0] + bulge * rise, side * edge[1], edge[2] + (crown - edge[2]) * rise])
 }
 
-/// Capó, parabrisas y techo.
+/// Hood, windshield and roof.
 fn top(pen: &mut Pen) {
     let corner = half(FRONT_CORNER);
     let lip = ACROSS.map(|(side, _)| {
@@ -410,7 +410,7 @@ fn top(pen: &mut Pen) {
     });
     let hood: Vec<[Point; 7]> = std::iter::once(lip).chain(hood).collect();
     pen.tone(Tone::Body);
-    // El lomo del tapabarro sigue los mismos quiebres que el costado.
+    // The fender's ridge follows the same bends as the side.
     for pair in hood.windows(2) {
         pen.skin(&pair[0], &pair[1]);
     }
@@ -461,26 +461,26 @@ fn top(pen: &mut Pen) {
     for i in [1, 5] {
         pen.path(&roof.map(|s| raised(s[i])));
     }
-    // La aleta de la antena.
+    // The antenna fin.
     let fin = [[-1.22, 0.0, 1.635], [-1.37, 0.0, 1.688], [-1.42, 0.0, 1.618]];
     pen.tone(Tone::Body).face(&fin);
     pen.weight(0.6).path(&fin);
 }
 
-/// Vidrio, portalón, luces y parachoques de atrás.
+/// Rear window, tailgate, lights and bumper.
 fn back(pen: &mut Pen, badge: bool) {
     let edge = half(REAR_CORNER);
     let row = |z: f32| ACROSS.map(|(side, _)| [tail_at(side * edge) + tail_rake(z), side * (edge - tuck(REAR_CORNER, z)), z]);
     let shelf = row(belt(REAR_CORNER));
     let spoiler = bow(cabin(STERN, eave(STERN)), -0.07, 1.545);
-    // El vidrio nace debajo del alerón, un poco más adelante.
+    // The glass starts under the spoiler, slightly further forward.
     let under = spoiler.map(|[x, y, z]| [x + 0.05, y, z - 0.045]);
     pen.tone(Tone::Dark).skin(&spoiler, &under);
     let part = |t: f32| -> [Point; 7] { std::array::from_fn(|i| std::array::from_fn(|k| under[i][k] + (shelf[i][k] - under[i][k]) * t)) };
     let (sash, middle) = (part(0.90), part(0.45));
     for pair in [[under, middle], [middle, sash]] {
         for i in 0..6 {
-            // Los costados del vidrio van en negro, como sus aletas.
+            // The sides of the glass are black, like its fins.
             pen.tone(if i == 0 || i == 5 { Tone::Dark } else { Tone::Glass });
             pen.face(&[pair[0][i], pair[0][i + 1], pair[1][i + 1], pair[1][i]]);
         }
@@ -498,7 +498,7 @@ fn back(pen: &mut Pen, badge: bool) {
     pen.weight(0.85).path(&rows[5]);
     pen.weight(0.6).path(&rows[0]);
     let out = |y: f32, z: f32| [tail_at(y) + tail_rake(z) - 0.012, y, z];
-    // El corte del portalón, la patente y su hueco.
+    // The tailgate's cut line, the number plate and its recess.
     pen.weight(0.65).both_sides(&[out(0.60, 0.985), out(0.585, 0.80), out(0.53, 0.68), out(0.0, 0.66)]);
     pen.weight(0.35).both_sides(&[out(0.0, 0.915), out(0.40, 0.905), out(0.47, 0.80), out(0.43, 0.735), out(0.0, 0.725)]);
     pen.weight(0.5).closed(&[out(-0.26, 0.755), out(0.26, 0.755), out(0.26, 0.87), out(-0.26, 0.87)]);
@@ -508,10 +508,10 @@ fn back(pen: &mut Pen, badge: bool) {
 
     const LAMP: [Column; 6] = [(-1.68, None, 1.080, 1.084), (-1.80, None, 1.035, 1.094), (-1.98, None, 0.998, 1.100), (REAR_CORNER, None, 0.985, 1.098), (0.0, Some(0.55), 0.990, 1.090), (0.0, Some(0.36), 1.045, 1.075)];
     cover(pen, Tone::Lamp, &LAMP, &on_tail(0.012));
-    // El plástico negro sube entre los dos arcos de atrás.
+    // The black plastic climbs between the two rear arches.
     let bumper = [(R - CLADDING + 0.02, None), (-1.98, None), (REAR_CORNER, None), (0.0, Some(0.50)), (0.0, Some(0.25)), (0.0, Some(0.0))];
     cover(pen, Tone::Dark, &bumper.map(|(x, y)| (x, y, SKIRT, 0.49)), &on_tail(0.010));
-    // Escapes.
+    // Exhausts.
     for y in [-0.50, 0.50] {
         pen.weight(0.7).ring([-2.21, y, 0.365], Axis::X, 0.036, 16);
     }
@@ -546,7 +546,7 @@ pub(crate) fn interior(pen: &mut Pen) {
     }
 }
 
-/// Las piezas, por sigla o por nombre: los nombres son los que usa la biblioteca de autos.
+/// The parts, by short name or by name: the names are those the car library uses.
 pub(crate) fn parts(wheels: &[Point; 4]) -> Vec<Part> {
     const ENGINE_BAY: View = View::degrees(-40.0, 34.0, 1.8);
     const CABIN: View = View::degrees(62.0, 28.0, 1.9);
@@ -562,7 +562,7 @@ pub(crate) fn parts(wheels: &[Point; 4]) -> Vec<Part> {
         pen.cuboid([x + a / 2.0, y - b / 2.0, z - c / 2.0], [x - a / 2.0, y + b / 2.0, z + c / 2.0]);
     };
 
-    // Motor atravesado, con la caja a su lado izquierdo.
+    // Transverse engine, with the gearbox on its left side.
     add(&["PCM"], [F + 0.18, -0.12, 0.88], ENGINE_BAY, &|pen| {
         pen.cuboid([F + 0.38, -0.42, 0.42], [F - 0.02, 0.14, 0.76]);
         pen.cuboid([F + 0.30, -0.40, 0.76], [F + 0.06, 0.12, 0.84]);
@@ -601,7 +601,7 @@ pub(crate) fn parts(wheels: &[Point; 4]) -> Vec<Part> {
         }
     });
 
-    // El volante, inclinado hacia quien maneja.
+    // The steering wheel, tilted towards whoever is driving.
     let steering = [dash - 0.26, 0.37, 0.98];
     let on_wheel = move |radius: f32, turn: f32| {
         let (sin, cos) = (turn * TAU).sin_cos();
@@ -720,8 +720,8 @@ mod tests {
         let shape = draw(true);
         let reach = |axis: usize| shape.faces.iter().flat_map(|f| &f.points).map(|p| p[axis]).fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(v), b.max(v)));
         let (tail, nose) = reach(0);
-        assert!((nose - tail - 4.55).abs() < 0.08, "largo {}", nose - tail);
-        assert!((reach(2).1 - 1.675).abs() < 0.02, "alto {}", reach(2).1);
+        assert!((nose - tail - 4.55).abs() < 0.08, "length {}", nose - tail);
+        assert!((reach(2).1 - 1.675).abs() < 0.02, "height {}", reach(2).1);
         assert!(reach(2).0 > -0.001);
         assert!(shape.faces.iter().flat_map(|f| f.points.iter().flatten()).all(|c| c.is_finite()));
     }

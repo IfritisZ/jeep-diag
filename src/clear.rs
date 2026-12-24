@@ -1,7 +1,7 @@
-//! Borrar códigos: lo único que esta app cambia en el auto.
+//! Clearing codes: along with the options in [`crate::settings`], all this app changes in the car.
 //!
-//! Se borra un computador a la vez, con el auto detenido y el motor apagado, y siempre
-//! se vuelve a leer: lo que vale es cómo quedó, no que el computador diga que sí.
+//! One control unit is cleared at a time, with the car stopped and the engine off, and it is always read
+//! again: what counts is how it ended up, not the control unit saying yes.
 
 use std::time::Duration;
 
@@ -11,21 +11,21 @@ use crate::pids;
 use crate::request::ClearOrder;
 use crate::vehicle::{self, MODULES, Module, ModuleReport, Outcome, PCM, read};
 
-/// Los airbags no se tocan, ni tampoco los computadores que la app no conoce bien: fuera del
-/// Wrangler, solo el motor y la caja, que son los que define la norma.
+/// The airbags are never touched, nor are the control units the app does not know well: outside the
+/// Wrangler, only the engine and the gearbox, the ones the standard defines.
 pub fn is_allowed(module: &Module) -> bool {
     !module.is_airbag() && MODULES.iter().any(|m| m == module)
 }
 
-/// Llave en ON y motor apagado. Si el motor no lo confirma, no se da por hecho.
+/// Key ON and engine off. If the engine does not confirm it, it is not assumed.
 pub fn engine_is_off(adapter: &mut Adapter) -> Result<bool, RequestError> {
     let mut ask = |id| pids::optional(adapter.request(PCM.address, &read(&[0x01, id])));
     let (rpm, speed) = (ask(0x0C)?, ask(0x0D)?);
     Ok(matches!(rpm.as_deref(), Some([_, _, 0, 0, ..])) && matches!(speed.as_deref(), Some([_, _, 0, ..])))
 }
 
-/// Cada computador se borra en el mismo idioma en que entregó sus códigos. El motor
-/// parte siempre por la orden de la norma, que es la que apaga el check engine.
+/// Each control unit is cleared in the same protocol it gave its codes in. The engine always starts with the
+/// standard command, which is the one that turns off the check engine light.
 fn orders(report: &ModuleReport) -> Vec<ClearOrder> {
     let spoke = |reading| report.codes.iter().any(|c| c.readings.contains(&reading));
     let (kwp, uds) = (spoke(Reading::Kwp), spoke(Reading::Uds));
@@ -38,7 +38,7 @@ fn orders(report: &ModuleReport) -> Vec<ClearOrder> {
     candidates.into_iter().filter(|(applies, _)| *applies).map(|(_, order)| order).collect()
 }
 
-/// Los permanentes no se pueden borrar: se van solos cuando el motor comprueba el arreglo.
+/// Permanent codes cannot be cleared: they go away by themselves once the engine verifies the repair.
 fn is_permanent(code: &Dtc) -> bool {
     code.states.iter().all(|s| *s == "permanente")
 }
@@ -50,11 +50,11 @@ pub struct Cleared {
     refused: Option<RequestError>,
 }
 
-/// Borra y vuelve a leer. `None` si el motor no confirma que está apagado; en ese caso
-/// no se envía la orden.
+/// Clears and reads again. `None` if the engine does not confirm it is off; in that case the command is not
+/// sent.
 pub fn clear(adapter: &mut Adapter, before: &ModuleReport) -> Result<Option<Cleared>, RequestError> {
     let module = before.module;
-    assert!(is_allowed(module), "{} no se puede borrar", module.short);
+    assert!(is_allowed(module), "{} cannot be cleared", module.short);
     let mut result = Cleared { before: before.codes.len(), after: before.clone(), accepted: false, refused: None };
     for (i, order) in orders(before).into_iter().enumerate() {
         if i > 0 && result.after.codes.iter().all(is_permanent) {
@@ -68,7 +68,7 @@ pub fn clear(adapter: &mut Adapter, before: &ModuleReport) -> Result<Option<Clea
             Err(e) if e.is_fatal() || matches!(e, RequestError::Bus(_)) => return Err(e),
             Err(e) => result.refused = Some(e),
         }
-        // Un respiro para que lo guarde en su memoria.
+        // A pause so it can save it to its memory.
         std::thread::sleep(Duration::from_millis(700));
         result.after = vehicle::scan(adapter, module)?;
     }
@@ -76,7 +76,7 @@ pub fn clear(adapter: &mut Adapter, before: &ModuleReport) -> Result<Option<Clea
 }
 
 impl Cleared {
-    /// ¿Quedó limpio?
+    /// Did it end up clean?
     pub fn is_clean(&self) -> bool {
         self.after.outcome == Outcome::Read && self.after.codes.is_empty()
     }

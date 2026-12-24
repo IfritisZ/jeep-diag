@@ -1,10 +1,10 @@
-//! Gráficos en vivo: tres medidas, cada una con su propio eje, sobre el mismo tiempo.
+//! Live charts: three measurements, each with its own axis, over the same time.
 
 use std::collections::VecDeque;
 
 use rust_glass::prelude::*;
 
-use super::JeepApp;
+use super::OpenObdApp;
 use super::inspector::{gearbox_values, numbered};
 use super::look::{self, CURVE, INK, SOFT, SURFACE};
 use crate::checks::clock;
@@ -14,7 +14,7 @@ use crate::pids::number;
 struct Chart {
     channel: usize,
     title: &'static str,
-    /// Tope mínimo del eje, para que un auto quieto no parezca agitado.
+    /// Minimum top of the axis, so a still car does not look restless.
     at_least: f64,
 }
 
@@ -26,10 +26,10 @@ const CHARTS: [Chart; 3] = [
 
 const WINDOWS: [&str; 3] = ["1 min", "5 min", "Todo"];
 const GUTTER: f32 = 46.0;
-/// Más que esto sin datos se dibuja como un corte, no como una línea recta.
+/// Longer than this without data is drawn as a gap, not as a straight line.
 const BREAK_SECONDS: f64 = 1.5;
 
-pub fn show(app: &mut JeepApp, ctx: &mut Context, area: Rect) {
+pub fn show(app: &mut OpenObdApp, ctx: &mut Context, area: Rect) {
     region(ctx, "en vivo", area, |ui| {
         ui.spacing = 6.0;
         look::title(ui, "En vivo");
@@ -48,7 +48,7 @@ pub fn show(app: &mut JeepApp, ctx: &mut Context, area: Rect) {
     });
 }
 
-fn empty(app: &JeepApp, ui: &mut Ui) {
+fn empty(app: &OpenObdApp, ui: &mut Ui) {
     look::note(ui, "Graba las revoluciones, la velocidad y los datos de la caja mientras alguien maneja.");
     let place = Rect { min: ui.next_pos() + vec2(0.0, 10.0), max: ui.max_rect.max };
     let place = Rect { max: vec2(place.max.x.min(place.min.x + 640.0), place.max.y), ..place };
@@ -71,7 +71,7 @@ fn empty(app: &JeepApp, ui: &mut Ui) {
     });
 }
 
-fn values(app: &JeepApp, ui: &mut Ui) {
+fn values(app: &OpenObdApp, ui: &mut Ui) {
     ScrollArea::new().id("valores").fade(0.0, 18.0).insets(0.0, 16.0).show(ui, |ui| {
         ui.spacing = 6.0;
         match app.flares.len() {
@@ -111,12 +111,12 @@ fn values(app: &JeepApp, ui: &mut Ui) {
     });
 }
 
-/// El último valor de un dato que se lee por turnos.
+/// The last value of something that is read in turns.
 fn latest(samples: &VecDeque<Sample>, channel: usize) -> Option<f64> {
     samples.iter().rev().take(60).find_map(|s| s.get(channel))
 }
 
-fn draw_charts(app: &JeepApp, ui: &mut Ui, area: Rect) {
+fn draw_charts(app: &OpenObdApp, ui: &mut Ui, area: Rect) {
     let last = app.samples.back().map_or(0.0, |s| s.seconds);
     let first = app.samples.front().map_or(0.0, |s| s.seconds);
     let start = match app.chart_window {
@@ -149,7 +149,7 @@ fn draw_chart(
     plot_x: (f32, f32),
     range: (f64, f64),
     chart: &Chart,
-    app: &JeepApp,
+    app: &OpenObdApp,
     from: usize,
     hovered_time: Option<f64>,
     labels: bool,
@@ -186,7 +186,7 @@ fn draw_chart(
     for flare in app.flares.iter().filter(|f| f.seconds >= range.0) {
         let (left, right) = (x(flare.seconds - 0.9).max(plot.min.x), x(flare.seconds + 0.9).min(plot.max.x));
         p.fill(Rect { min: vec2(left, plot.min.y), max: vec2(right, plot.max.y) }, 3.0, look::WARNING.alpha(0.16));
-        // Los nombres van una sola vez, arriba, donde ninguna curva los tapa.
+        // The names appear only once, at the top, where no curve covers them.
         if labels {
             let at = left.min(plot.max.x - slip_label.size.x);
             p.text(vec2(at, plot.min.y - 16.0), &slip_label, look::WARNING);
@@ -243,7 +243,7 @@ fn nearest(samples: &VecDeque<Sample>, channel: usize, time: f64) -> Option<(f64
         .min_by(|a, b| (a.0 - time).abs().total_cmp(&(b.0 - time).abs()))
 }
 
-/// Sube al próximo 1, 2 o 5 seguido de ceros, para que el eje tenga números redondos.
+/// Rounds up to the next 1, 2 or 5 followed by zeros, so the axis has round numbers.
 fn tidy_step(raw: f64) -> f64 {
     let base = 10f64.powf(raw.log10().floor());
     [1.0, 2.0, 5.0, 10.0].into_iter().map(|m| m * base).find(|s| *s >= raw - 1e-9).unwrap_or(base * 10.0)

@@ -1,14 +1,14 @@
-//! El recuadro de datos del plano: qué auto es y con qué se está leyendo.
+//! The drawing's title block: which car it is and what it is being read with.
 
 use rust_glass::context::Cursor;
 use rust_glass::prelude::*;
 
 use super::look::{self, BODY, FAINT, ICE, INK, SOFT};
-use super::{JeepApp, Link};
+use super::{OpenObdApp, Link};
 use crate::car::{Car, Fact};
 
 const LINE: f32 = 43.0;
-/// Cada línea, con lo que ocupa del ancho cada dato.
+/// Each line, with the share of the width each value takes.
 const LAYOUT: [&[(Fact, f32)]; 3] = [
     &[(Fact::Model, 0.46), (Fact::Year, 0.20), (Fact::Engine, 0.34)],
     &[(Fact::Vin, 0.46), (Fact::Odometer, 0.54)],
@@ -16,21 +16,21 @@ const LAYOUT: [&[(Fact, f32)]; 3] = [
 ];
 const HEIGHT: f32 = LINE * LAYOUT.len() as f32;
 
-fn top(app: &JeepApp) -> f32 {
+fn top(app: &OpenObdApp) -> f32 {
     if app.top > 0.0 { app.top + 12.0 } else { 16.0 }
 }
 
-/// Hasta dónde baja, para que nada quede debajo.
-pub fn bottom(app: &JeepApp) -> f32 {
+/// How far down it goes, so nothing ends up under it.
+pub fn bottom(app: &OpenObdApp) -> f32 {
     top(app) + HEIGHT
 }
 
-/// Con una pieza elegida se aparta, para dejar verla.
-pub fn is_shown(app: &JeepApp) -> bool {
+/// With a part selected it moves aside, to let it be seen.
+pub fn is_shown(app: &OpenObdApp) -> bool {
     app.is_connected() && app.selected.is_none()
 }
 
-pub fn show(app: &mut JeepApp, ui: &mut Ui, area: Rect) {
+pub fn show(app: &mut OpenObdApp, ui: &mut Ui, area: Rect) {
     let Link::On { adapter, .. } = &app.link else { return };
     if !is_shown(app) {
         return;
@@ -59,8 +59,8 @@ pub fn show(app: &mut JeepApp, ui: &mut Ui, area: Rect) {
     }
 }
 
-fn cell(app: &mut JeepApp, ui: &mut Ui, place: Rect, fact: Fact, value: Option<String>) {
-    // El chasis se copia para pedir repuestos; el odómetro hay que ubicarlo una vez.
+fn cell(app: &mut OpenObdApp, ui: &mut Ui, place: Rect, fact: Fact, value: Option<String>) {
+    // The VIN is copied for ordering parts; the odometer has to be located once.
     let action = match (fact, &value) {
         (Fact::Vin, Some(_)) => Some("Copiar"),
         (Fact::Odometer, None) if app.vin_asked => Some("Buscarlo"),
@@ -100,7 +100,7 @@ fn cell(app: &mut JeepApp, ui: &mut Ui, place: Rect, fact: Fact, value: Option<S
         ui.ctx.cursor = Cursor::Pointer;
         ui.painter().fill(place.shrink(1.0), 2.0, ICE.alpha(0.07));
     }
-    // Copiar se ofrece al pasar el mouse; buscar está siempre, porque falta hacerlo.
+    // Copy is offered on hover; find is always there, because it still has to be done.
     if ready && (hovered || fact == Fact::Odometer) {
         let action = ui.layout_text(action, &TextStyle::new(look::SMALL).weight(Weight::Semibold));
         let at = match fact {

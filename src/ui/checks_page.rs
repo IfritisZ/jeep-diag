@@ -1,10 +1,10 @@
-//! Pruebas guiadas: la app dice qué hacer, mira los datos y da un veredicto.
+//! Guided tests: the app says what to do, looks at the data and gives a verdict.
 
 use rust_glass::prelude::*;
 
 use super::inspector::numbered;
 use super::look::{self, BODY, FAINT, INK, Press, SOFT};
-use super::{Activity, JeepApp};
+use super::{Activity, OpenObdApp};
 use crate::checks::{Check, Verdict};
 use crate::live::{CHANNELS, COOLANT, PEDAL, RATIO, RPM, SPEED, VOLTAGE};
 use crate::pids::number;
@@ -12,7 +12,7 @@ use crate::worker::Command;
 
 const LIST_WIDTH: f32 = 272.0;
 
-pub fn show(app: &mut JeepApp, ctx: &mut Context, area: Rect) {
+pub fn show(app: &mut OpenObdApp, ctx: &mut Context, area: Rect) {
     region(ctx, "pruebas", area, |ui| {
         ui.spacing = 6.0;
         look::title(ui, "Pruebas");
@@ -32,7 +32,7 @@ pub fn show(app: &mut JeepApp, ctx: &mut Context, area: Rect) {
     });
 }
 
-fn list_row(app: &mut JeepApp, ui: &mut Ui, i: usize, check: Check) {
+fn list_row(app: &mut OpenObdApp, ui: &mut Ui, i: usize, check: Check) {
     let verdict = app.verdicts[i].as_ref().map(|v| (v.level, v.title.clone()));
     let running = app.running == Some(check);
     let below = match (&verdict, running) {
@@ -60,7 +60,7 @@ fn list_row(app: &mut JeepApp, ui: &mut Ui, i: usize, check: Check) {
     }
 }
 
-fn detail_view(app: &mut JeepApp, ui: &mut Ui) {
+fn detail_view(app: &mut OpenObdApp, ui: &mut Ui) {
     let check = Check::ALL[app.check];
     ui.spacing = 6.0;
     let running = app.running == Some(check);
@@ -96,7 +96,7 @@ fn detail_view(app: &mut JeepApp, ui: &mut Ui) {
     }
 }
 
-fn in_progress(app: &mut JeepApp, ui: &mut Ui, check: Check) {
+fn in_progress(app: &mut OpenObdApp, ui: &mut Ui, check: Check) {
     ui.spacing = 8.0;
     let progress = app.progress.as_ref();
     let now = match (&app.activity, progress) {

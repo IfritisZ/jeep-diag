@@ -1,13 +1,13 @@
-//! Qué significa una falla y en qué orden conviene revisar.
+//! What a fault means and in which order it is worth checking things.
 //!
-//! Los que llevan fuente siguen el orden del manual de taller del Wrangler JK 2012,
-//! contado con otras palabras. Los demás códigos solo tienen su nombre.
+//! The ones with a source follow the order of the 2012 Wrangler JK service manual, in other words. The
+//! remaining codes only have their name.
 
 use crate::dtc::Dtc;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Guide {
-    /// Un título para todos sus códigos, si apuntan a lo mismo. Si no, manda el nombre de cada uno.
+    /// One title for all its codes, if they point to the same thing. Otherwise each one's name is used.
     pub title: Option<&'static str>,
     pub meaning: &'static str,
     pub steps: &'static [&'static str],
@@ -140,7 +140,7 @@ pub fn guide(code: &str) -> Option<&'static Guide> {
     GUIDES.iter().find(|g| g.codes.contains(&code))
 }
 
-/// En qué marcha falla, para no repetir el título en cada código.
+/// Which gear it fails in, so the title is not repeated on every code.
 pub fn detail(code: &str) -> Option<&'static str> {
     Some(match code {
         "P0730" => "en general",
@@ -154,14 +154,14 @@ pub fn detail(code: &str) -> Option<&'static str> {
     })
 }
 
-/// Códigos que apuntan a lo mismo.
+/// Codes that point to the same thing.
 pub struct Group<'a> {
     pub guide: Option<&'static Guide>,
     pub codes: Vec<&'a Dtc>,
 }
 
-/// Junta los códigos que apuntan a lo mismo; primero lo que está fallando ahora.
-/// Las guías son del Wrangler JK: en otro auto, cada código va solo.
+/// Groups the codes that point to the same thing; first what is failing now. The guides are for the Wrangler
+/// JK: in any other car, each code stands alone.
 pub fn groups(codes: &[Dtc], wrangler: bool) -> Vec<Group<'_>> {
     let mut all: Vec<Group> = Vec::new();
     for code in codes {
@@ -176,17 +176,17 @@ pub fn groups(codes: &[Dtc], wrangler: bool) -> Vec<Group<'_>> {
     all
 }
 
-/// Una luz de afuera del auto.
+/// An exterior light of the car.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lamp {
     Head,
     Fog,
     FrontTurn,
-    /// Freno e intermitente traseros van en el mismo foco.
+    /// Rear brake and turn signal share the same bulb.
     Rear,
 }
 
-/// Qué luz falla, y si es la del lado izquierdo.
+/// Which light fails, and whether it is the left one.
 pub fn lamp(code: &str) -> Option<(Lamp, bool)> {
     Some(match code {
         "B162B" | "B162C" | "B1633" | "B1634" => (Lamp::Head, true),
@@ -210,8 +210,8 @@ mod tests {
     fn every_guided_code_has_a_name_and_only_one_guide() {
         let mut seen = std::collections::BTreeSet::new();
         for code in GUIDES.iter().flat_map(|g| g.codes) {
-            assert!(describe(code).is_some(), "{code} no tiene nombre");
-            assert!(seen.insert(code), "{code} está en dos guías");
+            assert!(describe(code).is_some(), "{code} has no name");
+            assert!(seen.insert(code), "{code} is in two guides");
         }
     }
 
@@ -225,7 +225,7 @@ mod tests {
 
     #[test]
     fn codes_about_the_same_problem_go_together() {
-        // P0730 guardado, P0753 activo, P0732 activo, y dos luces guardadas.
+        // P0730 stored, P0753 active, P0732 active, and two lights stored.
         let kwp = [0x58, 5, 0x07, 0x30, 0x20, 0x07, 0x53, 0x20, 0x07, 0x32, 0x60, 0x96, 0x2C, 0x20, 0x96, 0x34, 0x20];
         let list = Reading::Kwp.decode(&kwp).unwrap();
         let found: Vec<Vec<&str>> = groups(&list.codes, true).iter().map(|g| g.codes.iter().map(|c| c.code.as_str()).collect()).collect();

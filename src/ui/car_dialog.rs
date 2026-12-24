@@ -1,21 +1,21 @@
-//! Elegir el auto, cuando el número de chasis no dice el modelo.
+//! Choosing the car, when the VIN does not give the model.
 
 use rust_glass::prelude::*;
 
-use super::JeepApp;
+use super::OpenObdApp;
 use super::look::{self, BODY, FAINT, INK, Press, SOFT};
 use crate::library;
 
 const WIDTH: f32 = 460.0;
-/// Más no ayuda: se escribe otra letra.
+/// More does not help: typing another letter does.
 const MOST: usize = 60;
 
-/// Las letras y números, sin tildes ni espacios: «CX-5», «cx5» y «CX 5» son lo mismo.
+/// Letters and digits, without accents or spaces: "CX-5", "cx5" and "CX 5" are the same.
 fn plain(text: &str) -> String {
     text.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
-/// Marca y modelo de los autos que calzan con lo escrito. Al final de cada marca va «otro modelo».
+/// Make and model of the cars that match what was typed. "Another model" goes at the end of each make.
 fn matches(typed: &str) -> Vec<(&'static str, &'static str)> {
     let words: Vec<String> = typed.split_whitespace().map(plain).filter(|w| !w.is_empty()).collect();
     let together = plain(typed);
@@ -28,7 +28,7 @@ fn matches(typed: &str) -> Vec<(&'static str, &'static str)> {
             }
         }
     }
-    // Lo más parecido a lo escrito va primero.
+    // The closest match to what was typed goes first.
     found.sort_by_key(|(brand, model)| {
         let name = plain(&format!("{brand}{model}"));
         let exact = !model.is_empty() && (name == together || plain(model) == together);
@@ -37,7 +37,7 @@ fn matches(typed: &str) -> Vec<(&'static str, &'static str)> {
     found
 }
 
-pub fn show(app: &mut JeepApp, ctx: &mut Context) {
+pub fn show(app: &mut OpenObdApp, ctx: &mut Context) {
     let mut open = app.car_open;
     let mut chosen = None;
     modal(ctx, Id::new("elegir auto"), &mut open, WIDTH, |ui| {
@@ -73,7 +73,7 @@ pub fn show(app: &mut JeepApp, ctx: &mut Context) {
             app.car_open = false;
         }
     });
-    // Escape la cierra desde adentro.
+    // Escape closes it from inside.
     app.car_open &= open;
     if let Some((brand, model)) = chosen {
         app.choose_car(brand, model);
@@ -102,7 +102,7 @@ mod tests {
             assert_eq!(matches(typed).first(), Some(&("Mazda", "CX 5")), "{typed}");
         }
         assert_eq!(matches("wrangler jk").first(), Some(&("Jeep", "Wrangler JK")));
-        // Con la marca sola están todos los suyos, y «otro modelo».
+        // With just the make, all of its models are there, plus "another model".
         assert!(matches("mazda").contains(&("Mazda", "")));
         assert!(matches("no existe").is_empty());
     }

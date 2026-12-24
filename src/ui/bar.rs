@@ -1,14 +1,14 @@
-//! La barra flotante: lo que se puede hacer ahora, y nada más.
+//! The floating bar: what can be done now, and nothing else.
 
 use rust_glass::prelude::*;
 
 use super::look::{self, INK, Press};
-use super::{Activity, JeepApp, Page};
+use super::{Activity, OpenObdApp, Page};
 use crate::live::{RPM, SPEED};
 use crate::pids::number;
 use crate::worker::Command;
 
-pub fn show(app: &mut JeepApp, ctx: &mut Context, area: Rect) {
+pub fn show(app: &mut OpenObdApp, ctx: &mut Context, area: Rect) {
     let explored = app.exploring.map_or("", |i| app.modules()[i].name);
     let exploring = if app.seeking_odometer { format!("Buscando el odómetro en {explored}") } else { format!("Explorando {explored}") };
     let watching = format!("Mirando qué cambia en {explored}");
@@ -82,7 +82,7 @@ pub fn show(app: &mut JeepApp, ctx: &mut Context, area: Rect) {
     });
 }
 
-fn stop(app: &mut JeepApp, ui: &mut Ui) {
+fn stop(app: &mut OpenObdApp, ui: &mut Ui) {
     if Press::new("Detener").width(92.0).show(ui) {
         app.send(Command::Stop);
     }
@@ -102,7 +102,7 @@ fn line(ui: &mut Ui, text: &str, width: f32) {
     ui.painter().text(vec2(r.min.x + 6.0, r.center().y - layout.size.y / 2.0), &layout, INK);
 }
 
-fn live_controls(app: &mut JeepApp, ui: &mut Ui) {
+fn live_controls(app: &mut OpenObdApp, ui: &mut Ui) {
     let last = app.samples.back();
     let seconds = last.map_or(0, |s| s.seconds as u64);
     let value = |channel| last.and_then(|s| s.get(channel)).map_or("–".to_owned(), number);

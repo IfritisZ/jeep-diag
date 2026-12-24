@@ -1,9 +1,8 @@
-//! Lo que la app ha aprendido de un auto en particular: qué datos entrega cada
-//! computador, qué nombre les puso la persona y qué otros computadores tiene.
+//! What the app has learned about one particular car: which data each control unit returns, what the person
+//! named them and which other control units it has.
 //!
-//! Cumple el papel de las definiciones que otros programas bajan de su servidor, pero
-//! sale de leer el auto mismo. Es un archivo de texto por número de chasis, para que
-//! lo de un auto nunca se mezcle con lo de otro.
+//! It plays the role of the definitions other programs download from their server, but it comes from reading
+//! the car itself. It is one text file per VIN, so one car's knowledge never mixes with another's.
 
 use std::collections::BTreeMap;
 use std::io;
@@ -14,14 +13,14 @@ use crate::learn::{self, Learned};
 use crate::request::{ReadRequest, hex};
 use crate::vehicle;
 
-/// Un dato en bruto al que la persona le puso nombre.
+/// A raw value the person gave a name to.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Named {
     pub module: String,
     pub question: Vec<u8>,
-    /// Desde qué byte de la respuesta, contando desde cero.
+    /// Which byte of the answer it starts at, counting from zero.
     pub offset: usize,
-    /// Cuántos bytes ocupa, de uno a cuatro.
+    /// How many bytes it takes, from one to four.
     pub length: usize,
     pub factor: f64,
     pub add: f64,
@@ -36,7 +35,7 @@ impl Named {
         Some(raw * self.factor + self.add)
     }
 
-    /// El mismo lugar del mismo computador.
+    /// The same place in the same control unit.
     pub fn same_place(&self, other: &Self) -> bool {
         (&self.module, &self.question, self.offset) == (&other.module, &other.question, other.offset)
     }
@@ -44,19 +43,19 @@ impl Named {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Knowledge {
-    /// Preguntas que cada computador sí contestó, por sigla.
+    /// Questions each control unit did answer, by short name.
     pub questions: BTreeMap<String, Vec<Vec<u8>>>,
     pub names: Vec<Named>,
-    /// La marca y el modelo que eligió la persona, si el chasis no lo decía.
+    /// The make and model the person chose, if the VIN did not say.
     pub car: Option<(String, String)>,
-    /// Computadores encontrados fuera de la lista de la app, por su dirección.
+    /// Control units found outside the app's list, by address.
     pub others: Vec<u16>,
-    /// Cómo estaba configurada la central la primera vez que se leyó. No se pisa nunca.
+    /// How the TIPM was configured the first time it was read. It is never overwritten.
     pub config: crate::settings::Config,
-    /// La foto de cada computador antes de cambiarle algo, para aprender qué dato es.
+    /// The snapshot of each control unit before changing something, to learn which value it is.
     pub photos: BTreeMap<String, Vec<Finding>>,
     pub learned: Vec<Learned>,
-    /// Líneas que esta versión no entiende. Se conservan al guardar.
+    /// Lines this version does not understand. They are kept when saving.
     rest: Vec<String>,
 }
 
@@ -152,7 +151,7 @@ impl Knowledge {
         lines.join("\n") + "\n"
     }
 
-    /// Suma lo de otro conocimiento del mismo auto; ante la duda, vale lo más nuevo.
+    /// Merges other knowledge of the same car; when in doubt, the newest wins.
     pub fn absorb(&mut self, newer: Self) {
         self.questions.extend(newer.questions);
         for (block, data) in newer.config {
@@ -172,13 +171,13 @@ impl Knowledge {
         }
     }
 
-    /// Guarda un nombre; si ese byte ya tenía uno, lo reemplaza.
+    /// Saves a name; if that byte already had one, it is replaced.
     pub fn name(&mut self, named: Named) {
         self.forget(&named);
         self.names.push(named);
     }
 
-    /// Guarda una opción aprendida; si ya había una en ese dato, la reemplaza.
+    /// Saves a learned option; if that value already had one, it is replaced.
     pub fn learn(&mut self, learned: Learned) {
         self.unlearn(&learned);
         self.learned.push(learned);
@@ -201,8 +200,8 @@ impl Knowledge {
     }
 }
 
-/// El archivo lo puede editar cualquiera, así que se revisa igual que lo demás:
-/// solo lecturas, y nada de airbags.
+/// Anyone can edit the file, so it is checked like everything else: reads only, and nothing from the
+/// airbags.
 fn question_from(module: &str, text: &str) -> Option<Vec<u8>> {
     let bytes = bytes_from(text).filter(|b| ReadRequest::new(b).is_ok() && matches!(b.first(), Some(0x1A | 0x21 | 0x22)))?;
     vehicle::find(module).filter(|m| explore::is_allowed(m)).map(|_| bytes)
@@ -223,7 +222,7 @@ fn plain(text: &str) -> String {
     text.replace([';', '\n', '\r'], " ").trim().to_owned()
 }
 
-/// Lo aprendido, y el archivo donde se guarda.
+/// What was learned, and the file it is saved in.
 #[derive(Default)]
 pub struct Store {
     pub known: Knowledge,
@@ -232,7 +231,7 @@ pub struct Store {
 }
 
 impl Store {
-    /// Sin número de chasis no hay archivo: guardarlo podría mezclar dos autos.
+    /// Without a VIN there is no file: saving it could mix two cars.
     pub fn open(root: &Path, vin: Option<String>) -> io::Result<Self> {
         let Some(vin) = vin else { return Ok(Self::default()) };
         let path = root.join("autos").join(format!("{vin}.txt"));
@@ -244,7 +243,7 @@ impl Store {
         Ok(Self { known, vin: Some(vin), path: Some(path) })
     }
 
-    /// Escribe al lado y después reemplaza: un corte a medias no arruina lo anterior.
+    /// Writes next to it and then replaces: an interruption halfway does not ruin what was there.
     pub fn save(&self) -> io::Result<()> {
         let Some(path) = &self.path else { return Ok(()) };
         if let Some(folder) = path.parent() {
@@ -299,12 +298,12 @@ mod tests {
         assert_eq!(known.questions, BTreeMap::from([("ESM".to_owned(), vec![vec![0x21, 0x01]])]));
         assert!(known.names.is_empty() && known.others.is_empty());
         assert!(Knowledge::parse("auto;Nada;Nada\ndato;RCM;22F187\ndato;715;22F187").questions.is_empty());
-        assert!(known.text().contains("futuro;algo"), "lo que no entiende no se pierde");
+        assert!(known.text().contains("futuro;algo"), "what it does not understand is not lost");
     }
 
     #[test]
     fn each_car_has_its_own_file() {
-        let root = std::env::temp_dir().join(format!("jeep-diag-prueba-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("openobd-prueba-{}", std::process::id()));
         let mut first = Store::open(&root, Some("AUTO1".into())).unwrap();
         first.known.add_other(0x7A5);
         first.save().unwrap();

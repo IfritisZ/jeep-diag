@@ -1,10 +1,14 @@
-//! Versiones nuevas de la app, publicadas en GitHub.
+//! New versions of the app, published on GitHub.
 //!
-//! La app mira si hay una más nueva al abrirse y avisa; nunca instala sola. Lo publicado trae
-//! un listado firmado con la versión y la huella (SHA-256) de cada archivo. La firma se hace
-//! con una llave que no está en GitHub: ni quien entre a la cuenta puede colar otra app.
+//! The app checks for a newer one when it opens and says so; it never installs by itself. What is published
+//! carries a signed list with the version and the hash (SHA-256) of each file. It is signed with a key that
+//! is not on GitHub: not even someone who gets into the account can slip in another app.
 //!
-//! La versión que se reemplaza queda al lado, como "(anterior)".
+//! The replaced version is kept next to the new one, as "(anterior)" (previous).
+//!
+//! The project used to be called Jeep Diag. Installed copies up to 0.16.0 only accept a list that starts
+//! with `jeep-diag 1` and a Mac package holding `Jeep Diag.app`, so releases keep that format; this version
+//! accepts both names.
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -15,10 +19,10 @@ use sha2::{Digest, Sha256};
 
 use crate::request::hex;
 
-pub const PUBLIC_KEY: &str = include_str!("../recursos/clave_publica.txt");
+pub const PUBLIC_KEY: &str = include_str!("../assets/public_key.txt");
 const RELEASES: &str = "https://github.com/IfritisZ/openOBD/releases";
 const MANIFEST: &str = "version.txt";
-/// Ninguna versión se acerca a esto; es para no bajar cualquier cosa sin fin.
+/// No version comes near this; it keeps it from downloading anything endless.
 const LARGEST: usize = 100 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -32,7 +36,7 @@ impl Version {
     }
 
     pub fn current() -> Self {
-        Self::parse(env!("CARGO_PKG_VERSION")).expect("la versión del programa está bien escrita")
+        Self::parse(env!("CARGO_PKG_VERSION")).expect("the program version is well formed")
     }
 }
 
@@ -50,7 +54,7 @@ struct Package {
     hash: String,
 }
 
-/// Una versión publicada, con la firma ya comprobada: solo se crea con [`Release::open`].
+/// A published version, with its signature already verified: only created with [`Release::open`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Release {
     pub version: Version,
@@ -69,7 +73,7 @@ impl Release {
 
     fn parse(text: &str) -> Option<Self> {
         let mut lines = text.lines();
-        (lines.next()? == "jeep-diag 1").then_some(())?;
+        ["openobd 1", "jeep-diag 1"].contains(&lines.next()?).then_some(())?;
         let version = Version::parse(lines.next()?.strip_prefix("version ")?)?;
         let (mut notes, mut packages) = (Vec::new(), Vec::new());
         for line in lines {
@@ -91,7 +95,7 @@ impl Release {
     }
 }
 
-/// Con qué nombre se publica para este computador. `None` si no hay versión para él.
+/// The name it is published under for this computer. `None` if there is no version for it.
 fn system() -> Option<&'static str> {
     match (std::env::consts::OS, std::env::consts::ARCH) {
         ("macos", _) => Some("macos"),
@@ -101,7 +105,7 @@ fn system() -> Option<&'static str> {
     }
 }
 
-/// La versión más nueva, si la hay y sirve para este computador.
+/// The newest version, if there is one and it works on this computer.
 pub fn check() -> Result<Option<Release>, String> {
     let latest = |name: &str| download(&format!("{RELEASES}/latest/download/{name}"), 64 * 1024);
     let manifest = latest(MANIFEST)?;
@@ -114,7 +118,8 @@ fn newer(release: Release, current: Version) -> Option<Release> {
     (release.version > current && release.package().is_some()).then_some(release)
 }
 
-/// Descarga, comprueba y reemplaza. Devuelve qué hay que abrir. Si algo falla, queda la de antes.
+/// Downloads, verifies and replaces. Returns what has to be opened. If something fails, the previous one
+/// stays.
 pub fn install(release: &Release) -> Result<PathBuf, String> {
     let installed = installed()?;
     let package = release.package().ok_or("Esta versión no está para este computador.")?;
@@ -131,7 +136,7 @@ fn check_package(package: &Package, bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-/// Lo que se reemplaza: la app completa en Mac, el programa en los demás.
+/// What gets replaced: the whole app on Mac, the program elsewhere.
 fn installed() -> Result<PathBuf, String> {
     let program = std::env::current_exe().map_err(|e| format!("No sé dónde está instalada la app: {e}"))?;
     if !cfg!(target_os = "macos") {
@@ -144,18 +149,18 @@ fn installed() -> Result<PathBuf, String> {
     app.map(Path::to_owned).ok_or("Esta copia no es la app empaquetada, así que no se actualiza sola.".into())
 }
 
-/// Prepara lo nuevo al lado y recién entonces cambia los nombres.
+/// Prepares the new one next to it and only then swaps the names.
 fn replace(installed: &Path, bytes: &[u8], is_app: bool) -> Result<(), String> {
     let folder = installed.parent().ok_or("No sé en qué carpeta está la app.")?;
     let failed = |e: std::io::Error| format!("No pude actualizar en {}: {e}. Sigue la versión de antes.", folder.display());
-    let work = folder.join(format!(".jeep-diag-{}", std::process::id()));
+    let work = folder.join(format!(".openobd-{}", std::process::id()));
     std::fs::create_dir(&work).map_err(failed)?;
     let result = prepare(&work, bytes, is_app).and_then(|new| {
         let previous = previous(installed);
         remove(&previous).map_err(failed)?;
         std::fs::rename(installed, &previous).map_err(failed)?;
         std::fs::rename(&new, installed).map_err(|e| {
-            // Vuelve a dejar la de antes en su lugar.
+            // Puts the previous one back in its place.
             let _ = std::fs::rename(&previous, installed);
             failed(e)
         })
@@ -174,14 +179,15 @@ fn prepare(work: &Path, bytes: &[u8], is_app: bool) -> Result<PathBuf, String> {
         return Ok(file);
     }
     let status = Command::new("/usr/bin/tar").arg("-xzf").arg(&file).arg("-C").arg(work).status().map_err(failed)?;
-    let app = work.join("Jeep Diag.app");
-    if !status.success() || !app.join("Contents/MacOS/jeep-diag").is_file() {
-        return Err("La versión nueva no trae la app completa.".into());
-    }
-    Ok(app)
+    [("openOBD.app", "openobd"), ("Jeep Diag.app", "jeep-diag")]
+        .map(|(app, program)| (work.join(app), program))
+        .into_iter()
+        .find(|(app, program)| status.success() && app.join("Contents/MacOS").join(program).is_file())
+        .map(|(app, _)| app)
+        .ok_or("La versión nueva no trae la app completa.".into())
 }
 
-/// "Jeep Diag.app" → "Jeep Diag (anterior).app"
+/// "openOBD.app" → "openOBD (anterior).app"
 fn previous(installed: &Path) -> PathBuf {
     let stem = installed.file_stem().unwrap_or_default().to_string_lossy();
     let extension = installed.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
@@ -197,7 +203,7 @@ fn remove(path: &Path) -> std::io::Result<()> {
     }
 }
 
-/// Abre la app recién instalada.
+/// Opens the freshly installed app.
 pub fn launch(installed: &Path) -> std::io::Result<()> {
     if cfg!(target_os = "macos") {
         Command::new("/usr/bin/open").arg("-n").arg(installed).spawn().map(drop)
@@ -206,8 +212,8 @@ pub fn launch(installed: &Path) -> std::io::Result<()> {
     }
 }
 
-/// Usa el `curl` del sistema: viene en Mac, en Windows 10 en adelante y en casi todo Linux.
-/// Lo que baja no se cree por venir de ahí, sino por la firma.
+/// Uses the system's `curl`: it ships with Mac, Windows 10 onwards and almost every Linux. What it downloads
+/// is trusted because of the signature, not because of where it came from.
 fn download(url: &str, largest: usize) -> Result<Vec<u8>, String> {
     let mut command = Command::new(if cfg!(target_os = "macos") { "/usr/bin/curl" } else { "curl" });
     command
@@ -216,7 +222,7 @@ fn download(url: &str, largest: usize) -> Result<Vec<u8>, String> {
         .stdin(Stdio::null())
         .stderr(Stdio::null());
     #[cfg(windows)]
-    std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000); // sin ventana negra
+    std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000); // no black window
     let output = command.output().map_err(|e| format!("No pude usar curl para descargar: {e}."))?;
     if !output.status.success() || output.stdout.len() > largest {
         return Err("No pude descargar la versión nueva. Revisa internet e intenta otra vez.".into());
@@ -249,11 +255,11 @@ mod tests {
         let (signature, key) = signed(LIST);
         let release = Release::open(LIST.as_bytes(), &signature, &key).unwrap();
         assert_eq!((release.version, release.notes.len()), (Version(9, 0, 1), 1));
-        // Un solo cambio en el listado, u otra llave.
+        // A single change in the list, or another key.
         assert!(Release::open(LIST.replace("9.0.1", "9.0.2").as_bytes(), &signature, &key).is_err());
         assert!(Release::open(LIST.as_bytes(), &signature, PUBLIC_KEY).is_err());
         assert!(Release::open(LIST.as_bytes(), "", &key).is_err());
-        // Un nombre que se saldría de su carpeta.
+        // A name that would escape its folder.
         let sneaky = LIST.replace("a.tar.gz", "../a");
         let (signature, key) = signed(&sneaky);
         assert!(Release::open(sneaky.as_bytes(), &signature, &key).is_err());
@@ -265,6 +271,8 @@ mod tests {
         assert!(newer(release.clone(), Version(9, 0, 1)).is_none());
         assert!(newer(release.clone(), Version(10, 0, 0)).is_none());
         assert_eq!(newer(release, Version(0, 99, 0)).is_some(), system().is_some());
+        assert!(Release::parse(&LIST.replace("jeep-diag 1", "openobd 1")).is_some());
+        assert!(Release::parse(&LIST.replace("jeep-diag 1", "openobd 2")).is_none());
         assert_eq!(Version::parse("1.2"), None);
         assert_eq!(Version::parse("1.2.3.4"), None);
     }
@@ -280,28 +288,46 @@ mod tests {
 
     #[test]
     fn the_replaced_version_stays_next_to_the_new_one() {
-        let folder = std::env::temp_dir().join(format!("jeep-diag-version-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("openobd-version-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        let program = folder.join("jeep-diag.exe");
+        let program = folder.join("openobd.exe");
         std::fs::write(&program, "uno").unwrap();
         for (new, before) in [("dos", "uno"), ("tres", "dos")] {
             replace(&program, new.as_bytes(), false).unwrap();
             assert_eq!(std::fs::read_to_string(&program).unwrap(), new);
-            assert_eq!(std::fs::read_to_string(folder.join("jeep-diag (anterior).exe")).unwrap(), before);
+            assert_eq!(std::fs::read_to_string(folder.join("openobd (anterior).exe")).unwrap(), before);
         }
-        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 2, "no deja nada tirado");
+        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 2, "leaves nothing behind");
         std::fs::remove_dir_all(&folder).unwrap();
     }
 
     #[cfg(target_os = "macos")]
     #[test]
     fn a_broken_app_changes_nothing() {
-        let folder = std::env::temp_dir().join(format!("jeep-diag-rota-{}", std::process::id()));
-        let app = folder.join("Jeep Diag.app");
+        let folder = std::env::temp_dir().join(format!("openobd-rota-{}", std::process::id()));
+        let app = folder.join("openOBD.app");
         std::fs::create_dir_all(&app).unwrap();
         assert!(replace(&app, b"esto no es una app", true).is_err());
         assert!(app.is_dir());
         assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn both_names_of_the_mac_app_can_be_installed() {
+        let folder = std::env::temp_dir().join(format!("openobd-names-{}", std::process::id()));
+        for (name, program) in [("openOBD.app", "openobd"), ("Jeep Diag.app", "jeep-diag")] {
+            let made = folder.join("made").join(name);
+            std::fs::create_dir_all(made.join("Contents/MacOS")).unwrap();
+            std::fs::write(made.join("Contents/MacOS").join(program), name).unwrap();
+            let mut tar = Command::new("/usr/bin/tar");
+            tar.arg("-czf").arg(folder.join("a.tar.gz")).arg("-C").arg(folder.join("made")).arg(name);
+            assert!(tar.status().unwrap().success());
+            let installed = folder.join("Installed.app");
+            std::fs::create_dir_all(&installed).unwrap();
+            replace(&installed, &std::fs::read(folder.join("a.tar.gz")).unwrap(), true).unwrap();
+            assert_eq!(std::fs::read_to_string(installed.join("Contents/MacOS").join(program)).unwrap(), name);
+        }
         std::fs::remove_dir_all(&folder).unwrap();
     }
 }

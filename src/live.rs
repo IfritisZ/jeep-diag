@@ -1,4 +1,4 @@
-//! Datos en vivo: qué se pide en cada vuelta y cómo se guarda.
+//! Live data: what is asked on each pass and how it is stored.
 
 use crate::elm::{Adapter, RequestError};
 use crate::knowledge::Named;
@@ -10,8 +10,8 @@ pub struct Channel {
     pub column: &'static str,
     pub label: &'static str,
     pub unit: &'static str,
-    /// Falso si el significado viene de otra versión de esta caja (Mercedes) y
-    /// todavía no se ha comparado con este auto.
+    /// False if the meaning comes from another version of this gearbox (Mercedes) and has not been compared
+    /// with this car yet.
     pub confirmed: bool,
     source: Source,
 }
@@ -20,7 +20,7 @@ pub struct Channel {
 enum Source {
     Engine(u8),
     Computed,
-    /// Bloque de la caja y función que saca el valor de sus bytes.
+    /// Gearbox block and the function that extracts the value from its bytes.
     Gearbox(u8, fn(&[u8]) -> Option<f64>),
 }
 
@@ -28,7 +28,7 @@ fn at(data: &[u8], offset: usize) -> Option<f64> {
     data.get(offset).map(|b| f64::from(*b))
 }
 
-/// Dos bytes; todo en FF significa "sin dato".
+/// Two bytes; all FF means "no data".
 fn wide(data: &[u8], offset: usize) -> Option<f64> {
     let pair = data.get(offset..offset + 2)?;
     (pair != [0xFF, 0xFF]).then(|| f64::from(u16::from_be_bytes([pair[0], pair[1]])))
@@ -57,8 +57,8 @@ pub const VOLTAGE: usize = 8;
 pub const GEAR: usize = 11;
 pub const LIMP: usize = 13;
 
-/// El orden de los bytes de la caja sale de la documentación pública de la NAG1
-/// original de Mercedes (proyecto Ultimate-NAG52).
+/// The order of the gearbox bytes comes from the public documentation of the original Mercedes NAG1
+/// (Ultimate-NAG52 project).
 pub const CHANNELS: &[Channel] = &[
     engine(0x0C, "rpm", "Revoluciones", "RPM"),
     engine(0x0D, "velocidad", "Velocidad", "km/h"),
@@ -96,16 +96,16 @@ pub const CHANNELS: &[Channel] = &[
 
 pub const BLOCKS: [u8; 3] = [0x30, 0x31, 0x33];
 
-/// Bajo esta velocidad la división RPM / km/h no dice nada útil.
+/// Below this speed the RPM / km/h division says nothing useful.
 const MIN_SPEED_FOR_RATIO: f64 = 10.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sample {
     pub seconds: f64,
     pub values: Vec<Option<f64>>,
-    /// Los bytes de la caja sin interpretar, para poder descifrarlos después.
+    /// The gearbox's uninterpreted bytes, so they can be worked out later.
     pub raw_blocks: [Option<String>; 3],
-    /// Los datos a los que la persona les puso nombre, en el orden de [`Poller::names`].
+    /// The values the person named, in the order of [`Poller::names`].
     pub named: Vec<Option<f64>>,
     pub marked: bool,
 }
@@ -116,22 +116,22 @@ impl Sample {
     }
 }
 
-/// Lo que este auto resultó ser capaz de entregar.
+/// What this car turned out to be able to return.
 pub struct Poller {
     speed_with_rpm: bool,
-    /// Dato que la prueba en curso necesita en cada vuelta.
+    /// A value the running test needs on every pass.
     focus: Option<usize>,
     slow: Vec<usize>,
     next_slow: usize,
     blocks: Vec<usize>,
     names: Vec<Named>,
-    /// Preguntas que hay detrás de esos nombres; se hace una por vuelta.
+    /// The questions behind those names; one is asked per pass.
     questions: Vec<(&'static Module, Vec<u8>)>,
     next_question: usize,
 }
 
 impl Poller {
-    /// Prueba una vez cada dato y se queda con los que contestan.
+    /// Tries each value once and keeps the ones that answer.
     pub fn probe(adapter: &mut Adapter, focus: Option<usize>, names: &[Named]) -> Result<Self, RequestError> {
         let both = pids::optional(adapter.request(PCM.address, &read(&[0x01, 0x0C, 0x0D])))?;
         let speed_with_rpm = both.as_deref().and_then(rpm_and_speed).is_some();
@@ -140,7 +140,7 @@ impl Poller {
             .filter(|&i| matches!(CHANNELS[i].source, Source::Engine(id) if supported.contains(&id)))
             .collect();
         let mut blocks = Vec::new();
-        // Son de la caja NAG1: en otra, esas preguntas no quieren decir nada.
+        // They belong to the NAG1 gearbox: in another one those questions mean nothing.
         let nag1 = adapter.family == Some(Family::Wrangler);
         for (index, block) in BLOCKS.into_iter().enumerate().filter(|_| nag1) {
             if pids::optional(adapter.request(TCM.address, &read(&[0x21, block])))?.is_some() {
@@ -156,7 +156,7 @@ impl Poller {
             let Some(module) = vehicle::find(&named.module) else { continue };
             let place = (module, named.question.clone());
             if !questions.contains(&place) {
-                // El que no contesta frenaría toda la grabación.
+                // One that does not answer would slow down the whole recording.
                 if pids::optional(adapter.request(module.address, &read(&named.question)))?.is_none() {
                     continue;
                 }
@@ -175,7 +175,7 @@ impl Poller {
         &self.names
     }
 
-    /// Una vuelta: RPM y velocidad siempre juntas, un dato lento, y la caja.
+    /// One pass: RPM and speed always together, one slow value, and the gearbox.
     pub fn poll(&mut self, adapter: &mut Adapter, seconds: f64) -> Result<Sample, RequestError> {
         let mut values = vec![None; CHANNELS.len()];
         if self.speed_with_rpm {
@@ -238,7 +238,7 @@ fn engine_value(adapter: &mut Adapter, channel: usize) -> Result<Option<f64>, Re
     Ok(pids::optional(pids::measure(adapter, pid))?.map(|m| m.value))
 }
 
-/// "41 0C hh ll 0D vv": los dos datos del mismo instante en un solo mensaje.
+/// "41 0C hh ll 0D vv": both values from the same instant in a single message.
 fn rpm_and_speed(response: &[u8]) -> Option<(f64, f64)> {
     match response {
         [0x41, 0x0C, high, low, 0x0D, speed, ..] => {

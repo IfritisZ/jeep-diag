@@ -1,7 +1,7 @@
-//! Un auto de mentira detrás de un adaptador de mentira, para probar sin auto.
+//! A pretend car behind a pretend adapter, for testing without a car.
 //!
-//! Sirve para revisar que el programa funciona, no que las direcciones o los
-//! significados sean los de un auto real: el simulador usa las mismas suposiciones.
+//! It is good for checking that the program works, not that the addresses or meanings are those of a real
+//! car: the simulator uses the same assumptions.
 
 use std::collections::{BTreeSet, VecDeque};
 use std::io;
@@ -11,26 +11,26 @@ use std::time::{Duration, Instant};
 use crate::link::Link;
 use crate::pids::PIDS;
 
-/// Inventado: un Sport 2012 diésel de dos puertas, con el número de serie en cero.
+/// Made up: a two-door 2012 diesel Sport, with the serial number set to zero.
 pub const VIN: &str = "1C4BJWA50CL000000";
-/// Lo que marca su tablero.
+/// What its dashboard shows.
 pub const ODOMETER: u32 = 148_213;
 
-/// Un CX-5 inventado, también con el número de serie en cero.
+/// A made-up CX-5, also with the serial number set to zero.
 pub const CX5_VIN: &str = "JM3KF0000N0000000";
 pub const ACCENT_VIN: &str = "KMHC00000M0000000";
 pub const ACCENT_ODOMETER: u32 = 48_250;
 pub const CX5_ODOMETER: u32 = 48_213;
 
-/// Todo lo que le llegó al auto de mentira, para comprobar qué se le mandó.
+/// Everything that reached the pretend car, to check what was sent to it.
 pub type RequestLog = Arc<Mutex<Vec<Vec<u8>>>>;
 
-/// El programa de mentira de la caja, para probar el respaldo entero sin auto.
+/// The gearbox's pretend software, to test the whole backup without a car.
 pub const SIM_FLASH_LEN: u32 = 0x800;
-/// La semilla fija con que la caja de mentira pide la llave de desbloqueo.
+/// The fixed seed with which the pretend gearbox asks for the unlock key.
 const SIM_SEED: u32 = 0x1A2B_3C4D;
 
-/// El byte que la caja de mentira guarda en una dirección: una firma y después un patrón.
+/// The byte the pretend gearbox stores at an address: a signature and then a pattern.
 fn sim_flash(addr: u32) -> u8 {
     const SIGNATURE: &[u8] = b"EGS53-SIM-DUMP\n\0";
     match SIGNATURE.get(addr as usize) {
@@ -39,7 +39,7 @@ fn sim_flash(addr: u32) -> u8 {
     }
 }
 
-/// Idioma en que contesta la caja simulada; el del auto real no se sabe aún.
+/// Protocol the simulated gearbox answers in; the real car's is not known yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GearboxSpeaks {
     Kwp,
@@ -52,28 +52,28 @@ pub enum Kind {
     Wrangler,
     Cx5,
     Accent,
-    /// Uno que solo atiende direcciones de 29 bits, como los Honda, a 500 o a 250 kbit/s.
+    /// One that only listens to 29-bit addresses, like Hondas, at 500 or 250 kbit/s.
     Wide { slow: bool },
 }
 
 pub struct Simulator {
     pub kind: Kind,
-    /// Con el botón de partida apretado una sola vez: el motor y varios más siguen apagados.
+    /// With the start button pressed only once: the engine and several others are still off.
     pub half_on: bool,
-    /// Un ELM327 de los baratos, que no conoce las órdenes nuevas.
+    /// A cheap ELM327, which does not know the newer commands.
     pub basic_adapter: bool,
-    /// La red elegida, como la nombra el adaptador, y los tres bits altos de las direcciones largas.
+    /// The selected network, as the adapter names it, and the three high bits of the long addresses.
     protocol: String,
     priority: u32,
     pub gearbox: GearboxSpeaks,
     pub vin: &'static str,
-    /// Los frenos y la palanca están donde los tiene el Wrangler JL.
+    /// The brakes and the shifter are where the Wrangler JL has them.
     pub jl_addresses: bool,
-    /// A qué direcciones se les ha preguntado.
+    /// Which addresses have been asked.
     pub asked: Arc<Mutex<BTreeSet<u32>>>,
-    /// Pierde este trozo de cada respuesta larga, como un cable con mal contacto.
+    /// Loses this piece of every long answer, like a cable with a bad contact.
     pub lose_piece: Option<usize>,
-    /// Como si la llave estuviera en OFF.
+    /// As if the key were OFF.
     pub ignition_off: bool,
     latency: Duration,
     clock: Box<dyn Fn() -> f64 + Send>,
@@ -81,51 +81,51 @@ pub struct Simulator {
     requests: Arc<Mutex<Vec<Vec<u8>>>>,
     echo: bool,
     target: u32,
-    /// A quiénes les borraron los códigos y no han vuelto a fallar.
+    /// Which ones had their codes cleared and have not failed again.
     cleared: BTreeSet<u32>,
-    /// Si la caja ya aceptó la llave de desbloqueo, para dejar leer su memoria.
+    /// Whether the gearbox has accepted the unlock key, to let its memory be read.
     unlocked: bool,
-    /// La configuración de las luces de la central, y si tiene abierta la sesión para cambiarla.
+    /// The TIPM's light configuration, and whether it has the session to change it open.
     pub lights: [u8; 14],
     pub equipment: [u8; 14],
     pub lights_locked: bool,
-    /// Las unidades del tablero, que también se cambian desde su propio menú.
+    /// The dashboard units, which can also be changed from its own menu.
     pub units: Arc<Mutex<u8>>,
     configuring: bool,
     incoming: Vec<u8>,
     outgoing: VecDeque<u8>,
 }
 
-/// Cuándo va andando el auto simulado.
+/// When the simulated car is moving.
 #[derive(Clone, Copy)]
 enum Trip {
-    /// Según el reloj, para las pruebas del programa.
+    /// By the clock, for the program's tests.
     ByClock,
     Parked,
-    /// Salió cuando empezaron a grabarlo: desde qué segundo, y cuándo lo miraron por última vez.
+    /// It set off when recording started: since which second, and when it was last looked at.
     Driving { since: f64, seen: f64 },
 }
 
 impl Simulator {
-    /// Estacionado, con la llave en ON y el motor apagado. Sale a dar una vuelta cuando lo
-    /// graban, para que cada grabación muestre la falla y lo demás se pueda probar detenido.
+    /// Parked, with the key ON and the engine off. It goes for a drive when recorded, so every recording
+    /// shows the fault and the rest can be tested while stopped.
     pub fn real_time() -> Self {
         let start = Instant::now();
         let simulator = Self::new(Duration::from_millis(6), move || start.elapsed().as_secs_f64());
         Self { trip: Trip::Parked, ..simulator }
     }
 
-    /// Un Hyundai Accent estacionado, con la llave en ON.
+    /// A parked Hyundai Accent, with the key ON.
     pub fn accent() -> Self {
         Self { kind: Kind::Accent, vin: ACCENT_VIN, gearbox: GearboxSpeaks::Uds, ..Self::real_time() }
     }
 
-    /// Un Mazda CX-5 estacionado, con la llave en ON.
+    /// A parked Mazda CX-5, with the key ON.
     pub fn cx5() -> Self {
         Self { kind: Kind::Cx5, vin: CX5_VIN, gearbox: GearboxSpeaks::Uds, ..Self::real_time() }
     }
 
-    /// Sin esperas y con el recorrido detenido en un segundo dado.
+    /// With no waits and the drive frozen at a given second.
     pub fn frozen_at(seconds: f64) -> Self {
         Self::new(Duration::ZERO, move || seconds)
     }
@@ -151,7 +151,7 @@ impl Simulator {
             target: 0x7DF,
             cleared: BTreeSet::new(),
             unlocked: false,
-            // La de un JK 2012 real.
+            // That of a real 2012 JK.
             lights: [0x10, 0xBE, 2, 2, 2, 2, 0, 0, 3, 0, 0, 0, 0, 0],
             equipment: [0x3E, 0x02, 0x05, 0, 2, 2, 3, 1, 3, 0x90, 0x80, 0x1E, 0x92, 0],
             lights_locked: false,
@@ -162,13 +162,13 @@ impl Simulator {
         }
     }
 
-    /// Todo lo que le llegó al auto, para comprobar que solo se leyó.
+    /// Everything that reached the car, to check it was only read.
     pub fn request_log(&self) -> RequestLog {
         Arc::clone(&self.requests)
     }
 
-    /// Los tres servicios del respaldo de la TCM: abrir sesión, desbloquear y leer memoria.
-    /// `None` si no es uno de ellos, para que lo atienda la caja normal.
+    /// The three services of the TCM backup: open session, unlock and read memory. `None` if it is not one
+    /// of them, so the normal gearbox handles it.
     fn tcm_backup(&mut self, request: &[u8]) -> Option<Vec<u8>> {
         match request {
             [0x10, session] => Some(vec![0x50, *session]),
@@ -260,7 +260,7 @@ impl Simulator {
             .map(|i| line.get(i..i + 2).and_then(|h| u8::from_str_radix(h, 16).ok()))
             .collect();
         let Some(request) = bytes else { return "?".into() };
-        self.requests.lock().expect("registro del simulador").push(request.clone());
+        self.requests.lock().expect("simulator log").push(request.clone());
         if self.ignition_off {
             return "CAN ERROR".into();
         }
@@ -319,7 +319,7 @@ impl Simulator {
         if let Trip::Driving { since, .. } = self.trip { Drive::at(now - since) } else { Drive::PARKED }
     }
 
-    /// Honda y otros: el motor es el 10 y quien pregunta el F1.
+    /// Honda and others: the engine is 10 and the one asking is F1.
     fn answer_wide(&mut self, request: &[u8]) -> Option<(u32, Vec<Vec<u8>>)> {
         if self.target != 0x18DA_10F1 {
             return None;
@@ -332,11 +332,11 @@ impl Simulator {
         Some((0x18DA_F110, vec![answer]))
     }
 
-    /// Las direcciones y los datos, según la biblioteca pública: lo mismo que supone la app.
+    /// The addresses and data, per the public library: the same the app assumes.
     fn answer_cx5(&mut self, request: &[u8]) -> Option<(u32, Vec<Vec<u8>>)> {
         let drive = self.drive(request);
         let target = self.target;
-        self.asked.lock().expect("registro del simulador").insert(target);
+        self.asked.lock().expect("simulator log").insert(target);
         let parked = drive.rpm == 0.0;
         let cleared = self.cleared.contains(&target);
         let data = |bytes: &[u8]| Some([&[0x62, request[1], request[2]][..], bytes].concat());
@@ -361,7 +361,7 @@ impl Simulator {
             (0x726, [0x22, 0x40, 0x28]) => data(&[209]),
             (0x726, [0x22, 0x40, 0x29]) => data(&[62]),
             (0x726, [0x22, 0x40, 0x2A]) => data(&12_610u16.to_be_bytes()),
-            // Se quedó sin saber de la cámara, alguna vez.
+            // It lost contact with the camera at some point.
             (0x760, [0x19, 0x02, _]) => Some(vec![0x59, 0x02, 0xFF, 0xC2, 0x35, 0x00, 0x08]),
             (0x7E1 | 0x720 | 0x726 | 0x730 | 0x737, [0x19, 0x02, _]) => Some(vec![0x59, 0x02, 0xFF]),
             (0x7E1 | 0x720 | 0x726 | 0x730 | 0x737 | 0x760, [0x22, 0xF1, 0x88]) => data(b"SIMULADO-CX5"),
@@ -372,11 +372,11 @@ impl Simulator {
         Some((target + 8, vec![answer.unwrap_or_else(|| vec![0x7F, request[0], refusal])]))
     }
 
-    /// Unos contestan UDS y otros solo el idioma antiguo, como pasa en estos Hyundai.
+    /// Some answer UDS and others only the older protocol, as happens in these Hyundais.
     fn answer_accent(&mut self, request: &[u8]) -> Option<(u32, Vec<Vec<u8>>)> {
         let drive = self.drive(request);
         let target = self.target;
-        self.asked.lock().expect("registro del simulador").insert(target);
+        self.asked.lock().expect("simulator log").insert(target);
         let parked = drive.rpm == 0.0;
         let cleared = self.cleared.contains(&target);
         let answer = match (target, request) {
@@ -387,10 +387,10 @@ impl Simulator {
             (0x7E0, [0x09, 0x02]) => Some([&[0x49, 0x02, 0x01][..], self.vin.as_bytes()].concat()),
             (0x7E0, [0x02 | 0x06, ..]) => None,
             (0x7E0, [0x07]) => Some(vec![0x47, 0]),
-            // Falla de encendido en el cilindro 2, alguna vez.
+            // Misfire in cylinder 2 at some point.
             (0x7E0, [0x19, 0x02, _]) if !cleared => Some(vec![0x59, 0x02, 0xFF, 0x03, 0x02, 0x00, 0x08]),
             (0x7E0, _) => engine(request, &drive, cleared),
-            // Sin preguntas de datos, la caja solo da sus temperaturas y marchas.
+            // With no data questions, the gearbox only gives its temperatures and gears.
             (0x7E1, [0x21, 0xA0]) => {
                 let mut data = vec![0; 26];
                 data[13] = 84 + 40;
@@ -402,7 +402,7 @@ impl Simulator {
                 Some([&[0x62, 0xB0, 0x02, 0, 0, 0, 0, 45, 126, km[1], km[2], km[3], 0, 0, 0][..]].concat())
             }
             (0x7C6 | 0x7B3 | 0x7D2 | 0x7E1, [0x19, 0x02, _]) => Some(vec![0x59, 0x02, 0xFF]),
-            // El ABS solo entiende KWP2000: perdió la señal de una rueda, alguna vez.
+            // The ABS only understands KWP2000: it lost the signal from one wheel at some point.
             (0x7D1, [0x18, 0x00, 0xFF, 0x00]) => Some(vec![0x58, 1, 0x52, 0x00, 0x20]),
             (0x7D1, [0x19, ..]) => return None,
             (0x7E1 | 0x7C6 | 0x7B3 | 0x7D1 | 0x7D2 | 0x7D4, _) => None,
@@ -415,7 +415,7 @@ impl Simulator {
     fn answer(&mut self, request: &[u8]) -> Option<(u16, Vec<Vec<u8>>)> {
         let drive = self.drive(request);
         if drive.limp {
-            // La caja volvió a fallar: sus códigos y el del motor aparecen de nuevo.
+            // The gearbox failed again: its codes and the engine's show up again.
             self.cleared.clear();
         }
         let refuse = |code| vec![0x7F, request[0], code];
@@ -436,7 +436,7 @@ impl Simulator {
             return Some((from, vec![[&[request[0] + 0x40], echo].concat()]));
         }
         let cleared = self.cleared.contains(&self.target);
-        self.asked.lock().expect("registro del simulador").insert(self.target);
+        self.asked.lock().expect("simulator log").insert(self.target);
         if request == [0x09, 0x02] && self.target == 0x7E0 {
             return one(0x7E8, [&[0x49, 0x02, 0x01][..], self.vin.as_bytes()].concat());
         }
@@ -457,13 +457,13 @@ impl Simulator {
                 0x514,
                 match request {
                     [0x19, 0x02, _] => vec![0x59, 0x02, 0xFF],
-                    // En décimas de kilómetro, entre otros datos.
+                    // In tenths of a kilometre, among other data.
                     [0x22, 0xF1, 0xB0] => {
                         [&[0x62, 0xF1, 0xB0, 0x03][..], &(ODOMETER * 10 + 4).to_be_bytes()[1..], &[0x5A]].concat()
                     }
                     [0x22, 0xF1, 0x87] => [&[0x62, 0xF1, 0x87][..], b"SIMULADOR2"].concat(),
                     [0x22, ..] => refuse(0x31),
-                    // El segundo dato es la unidad: 0 kilómetros, 1 millas.
+                    // The second value is the unit: 0 kilometres, 1 miles.
                     [0x21, 0x10] => {
                         vec![0x61, 0x10, 0x55, *self.units.lock().expect("unidades"), 0x66, 0x77, 0x88, 0x99, 0xAA]
                     }
@@ -479,7 +479,7 @@ impl Simulator {
                     _ => refuse(0x11),
                 },
             ),
-            // Uno que no está en la lista de la app.
+            // One that is not in the app's list.
             0x76A => one(
                 0x4EA,
                 match request {
@@ -488,13 +488,13 @@ impl Simulator {
                     _ => refuse(0x11),
                 },
             ),
-            // Se identifica, pero no contesta nada sobre códigos, como el real.
+            // It identifies itself, but answers nothing about codes, like the real one.
             0x622 if request == [0x1A, 0x87] => one(0x484, [&[0x5A, 0x87][..], b"SIMULADOR3"].concat()),
-            // Contesta, pero no deja leer sus códigos.
+            // It answers, but does not let its codes be read.
             0x6E0 => one(0x51C, refuse(0x33)),
-            // Tiene quemada la luz baja izquierda (B162C): aunque se borre, vuelve al tiro.
-            // Rechaza la 18 02 igual que el TIPM real del JK 2012. Que conteste a la 18 00
-            // es lo que manda la norma: al real todavía no se le ha preguntado. Pide tiempo antes de darlos.
+            // Its left low beam is burnt out (B162C): even if cleared, it comes straight back. It rejects 18
+            // 02 just like the real TIPM of the 2012 JK, and accepts 18 00, as the real one does. It asks
+            // for time before returning them.
             0x620 => {
                 let frames = match request {
                     [0x10, session] => {
@@ -502,7 +502,7 @@ impl Simulator {
                         vec![vec![0x50, *session]]
                     }
                     [0x21, 0x03] => vec![[&[0x61, 0x03][..], &self.lights].concat()],
-                    // Sin sensores de presión, como un JK 2012 real.
+                    // Without pressure sensors, like a real 2012 JK.
                     [0x21, 0x0B] => vec![[&[0x61, 0x0B][..], &self.equipment].concat()],
                     [0x21, 0x0C] => {
                         vec![vec![0x61, 0x0C, 0x0C, 0x8A, 3, 0xE8, 0x0A, 0xA0, 9, 0xDD, 0xFF, 0xFF, 0, 0, 0x11, 0x1B, 0, 0, 0, 0, 0]]
@@ -553,8 +553,8 @@ impl Link for Simulator {
     }
 }
 
-/// Un recorrido de un minuto que se repite: acelera, al pasar de 3ra a 4ta las RPM
-/// se disparan, la caja queda en 2da, y termina detenido.
+/// A one-minute drive that repeats: it accelerates, when shifting from 3rd to 4th the RPM shoots up, the
+/// gearbox stays in 2nd, and it ends stopped.
 struct Drive {
     rpm: f64,
     kmh: f64,
@@ -610,7 +610,7 @@ impl Drive {
 fn engine(request: &[u8], drive: &Drive, cleared: bool) -> Option<Vec<u8>> {
     let status = |code: [u8; 2], sub, state| [&code[..], &[sub, state]].concat();
     if cleared {
-        // Recién borrado: sin códigos ni foto, y con las revisiones y contadores en cero.
+        // Just cleared: no codes or freeze frame, and with checks and counters at zero.
         match request {
             [0x01, 0x01] => return Some(vec![0x41, 0x01, 0x00, 0x6E, 0b1100_1001, 0b1100_1001]),
             [0x01, id @ (0x21 | 0x31 | 0x4D | 0x4E)] => return Some(vec![0x41, *id, 0, 0]),
@@ -640,7 +640,7 @@ fn engine(request: &[u8], drive: &Drive, cleared: bool) -> Option<Vec<u8>> {
         [0x06, 0x31] => vec![0x46, 0x31, 0x01, 0x10, 0x00, 0x46, 0x00, 0x00, 0x00, 0x64],
         [0x06, 0x85] => vec![0x46, 0x85, 0x01, 0x10, 0x00, 0x9B, 0x00, 0x00, 0x00, 0x78],
         [0x07] => vec![0x47, 0x01, 0x08, 0x50],
-        // Un código pendiente, y uno que el motor aún no ha evaluado.
+        // One pending code, and one the engine has not evaluated yet.
         [0x19, 0x02, _] => [
             vec![0x59, 0x02, 0xFF],
             status([0x08, 0x50], 0x00, 0x04),
@@ -697,7 +697,7 @@ fn engine_pid(id: u8, drive: &Drive) -> Option<Vec<u8>> {
     })
 }
 
-/// Una palanca que pasa de P a D cada tres segundos: algo que se mueva en el explorador.
+/// A shifter that moves from P to D every three seconds: something that moves in the explorer.
 fn shifter(request: &[u8], seconds: f64) -> Vec<u8> {
     let position = (seconds / 3.0) as u8 % 4;
     match request {
@@ -716,13 +716,13 @@ fn gearbox(speaks: GearboxSpeaks, request: &[u8], drive: &Drive, cleared: bool) 
     let count = codes.len() as u8;
     match (speaks, request) {
         (_, [0x03]) => Some([vec![0x43, count], codes.iter().flat_map(|c| c.0).collect()].concat()),
-        // Supuesto: que solo conoce la 18 02, la única que se le ha preguntado a la real.
+        // Assumed: it only knows 18 02, the only one the real one has been asked.
         (GearboxSpeaks::Kwp, [0x18, 0x00, ..]) => Some(vec![0x7F, 0x18, 0x12]),
         (GearboxSpeaks::Kwp, [0x18, ..]) => {
             let codes = codes.iter().flat_map(|(c, s)| [c[0], c[1], *s]).collect();
             Some([vec![0x58, count], codes].concat())
         }
-        // Sale de fábrica en marzo de 2012 y nadie la ha actualizado.
+        // It leaves the factory in March 2012 and nobody has updated it.
         (GearboxSpeaks::Kwp, [0x1A, what]) => {
             let data = match what {
                 0x86 => [&[0; 5][..], &[0x45, 0x11, 0x07, 0x12, 0, 0, 0, 0, 0x12, 0x03, 0x15]].concat(),
@@ -769,7 +769,7 @@ fn gearbox_block(block: u8, drive: &Drive) -> Option<Vec<u8>> {
             data[21] = u8::from(drive.limp) << 1;
         }
         0x31 => {
-            // En 1ra (y 5ta) el sensor N3 no gira y N2 lo hace más lento.
+            // In 1st (and 5th) the N3 sensor does not turn and N2 turns more slowly.
             let first = drive.gear == 1;
             put(0, if first { turbine / 1.64 } else { turbine });
             put(2, if first { 0.0 } else { turbine });

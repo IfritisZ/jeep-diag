@@ -1,5 +1,5 @@
-# Códigos de falla en inglés, de https://github.com/Wal33D/dtc-database, Copyright (c) 2024 Wal33D (Waleed Judah),
-# licencia MIT. Lo arma herramientas/biblioteca.py. Primero los de la norma; después, los de cada marca.
+# Trouble codes in English, from https://github.com/Wal33D/dtc-database, Copyright (c) 2024 Wal33D (Waleed Judah),
+# MIT licence. Built by tools/library.py. First the standard ones; then each make's own.
 P0005;Fuel Shutoff Valve A Control Circuit/Open
 P0006;Fuel Shutoff Valve A Control Circuit Low
 P0007;Fuel Shutoff Valve A Control Circuit High

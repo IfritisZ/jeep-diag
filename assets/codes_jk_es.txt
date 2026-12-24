@@ -1,5 +1,5 @@
-# Códigos propios del Wrangler JK: qué vigila cada uno según el índice del manual de
-# taller 2012, dicho en español. Mandan sobre los de codigos.txt.
+# Wrangler JK manufacturer codes: what each one monitors per the index of the 2012 service
+# manual, in Spanish. They override the ones in codes_es.txt.
 B1000;Botón del aire acondicionado: funciona mal
 B1009;Botón de recirculación: funciona mal
 B1015;Botón del desempañador trasero: funciona mal

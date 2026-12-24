@@ -1,22 +1,22 @@
-//! La pregunta antes de instalar una versión nueva.
+//! The question before installing a new version.
 
 use rust_glass::context::HostCommand;
 use rust_glass::prelude::*;
 
 use super::look::{self, BODY, Press};
-use super::{JeepApp, Link, Update};
+use super::{OpenObdApp, Link, Update};
 use crate::update;
 
 const WIDTH: f32 = 420.0;
 
-/// Lo que avisa el hilo que busca y descarga.
+/// What the thread that checks and downloads reports.
 pub enum Event {
     Found(update::Release),
     Installed(Result<std::path::PathBuf, String>),
 }
 
-impl JeepApp {
-    /// En segundo plano. Si no hay internet, no molesta: se intenta la próxima vez.
+impl OpenObdApp {
+    /// In the background. If there is no internet it does not bother: it tries again next time.
     pub(super) fn look_for_updates(&self, ctx: &Context) {
         self.in_background(ctx, || update::check().ok().flatten().map(Event::Found));
     }
@@ -40,12 +40,12 @@ impl JeepApp {
                 Event::Installed(Err(why)) => {
                     self.update = Update::None;
                     self.fail(why);
-                    // Se vuelve a ofrecer.
+                    // It is offered again.
                     self.look_for_updates(ctx);
                 }
                 Event::Installed(Ok(path)) => {
                     self.update = Update::None;
-                    // Si mientras tanto conectaron el auto, no se corta.
+                    // If the car was connected in the meantime, it is not cut off.
                     if matches!(self.link, Link::Off) && update::launch(&path).is_ok() {
                         ctx.host_commands.push(HostCommand::Close);
                     } else {
@@ -57,7 +57,7 @@ impl JeepApp {
     }
 }
 
-pub fn show(app: &mut JeepApp, ctx: &mut Context) {
+pub fn show(app: &mut OpenObdApp, ctx: &mut Context) {
     let Update::Ready(release) = app.update.clone() else { return };
     let mut open = app.update_open;
     let mut agreed = false;
@@ -84,7 +84,7 @@ pub fn show(app: &mut JeepApp, ctx: &mut Context) {
             }
         });
     });
-    // Escape la cierra desde adentro.
+    // Escape closes it from inside.
     app.update_open &= open;
     if agreed && matches!(app.link, Link::Off) {
         app.update = Update::Installing;

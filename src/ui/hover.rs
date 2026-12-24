@@ -1,12 +1,12 @@
-//! Qué pieza señala el mouse, sin saltar de una a otra.
+//! Which part the mouse points at, without jumping from one to another.
 //!
-//! Las piezas se cruzan en pantalla, así que elegir la línea más cercana cambia de
-//! ganador a cada píxel. Aquí cada una tiene una zona llena, gana la de marca más
-//! cercana, y para quitarle el lugar a la actual hay que acercarse claramente a otra.
+//! The parts overlap on screen, so picking the closest line changes the winner at every pixel. Here each one
+//! has a filled area, the one with the closest marker wins, and taking over from the current one requires
+//! getting clearly closer to another.
 
 use rust_glass::prelude::*;
 
-/// Lo que ocupa una pieza en pantalla.
+/// The space a part takes up on screen.
 pub struct Zone {
     pub module: usize,
     pub anchor: Vec2,
@@ -18,7 +18,7 @@ impl Zone {
         Self { module, anchor, outline: hull(points.collect()) }
     }
 
-    /// Distancia del mouse a la marca, si está dentro de la zona o a `margin` de ella.
+    /// Distance from the mouse to the marker, if it is inside the area or within `margin` of it.
     fn reach(&self, pointer: Vec2, margin: f32) -> Option<f32> {
         const MARK: f32 = 18.0;
         let to_mark = (pointer - self.anchor).length();
@@ -29,12 +29,12 @@ impl Zone {
 #[derive(Default)]
 pub struct Hover {
     current: Option<usize>,
-    /// Lo que quiere reemplazar a la actual, y desde cuándo.
+    /// What wants to replace the current one, and since when.
     next: Option<(Option<usize>, f64)>,
 }
 
 impl Hover {
-    /// Cuánto más cerca tiene que estar otra pieza para ganarle a la actual.
+    /// How much closer another part must be to win over the current one.
     const ADVANTAGE: f32 = 18.0;
     const ENTER: f64 = 0.07;
     const LEAVE: f64 = 0.16;
@@ -43,7 +43,7 @@ impl Hover {
         self.current
     }
 
-    /// Falta poco para cambiar: hay que seguir dibujando aunque el mouse no se mueva.
+    /// It is about to change: drawing must go on even if the mouse does not move.
     pub fn is_waiting(&self) -> bool {
         self.next.is_some()
     }
@@ -52,7 +52,7 @@ impl Hover {
         *self = Self::default();
     }
 
-    /// Señalada sin dudas, desde su etiqueta.
+    /// Pointed at beyond doubt, from its label.
     pub fn set(&mut self, module: usize) {
         *self = Self { current: Some(module), next: None };
     }
@@ -86,7 +86,7 @@ impl Hover {
     }
 }
 
-/// La pieza de este punto, sin memoria: sirve para un clic inmediato.
+/// The part at this point, without memory: useful for an immediate click.
 pub fn nearest(zones: &[Zone], pointer: Vec2) -> Option<(usize, f32)> {
     zones
         .iter()
@@ -98,7 +98,7 @@ fn turn(a: Vec2, b: Vec2, c: Vec2) -> f32 {
     (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
 }
 
-/// El contorno que encierra todos los puntos, como un elástico.
+/// The outline that encloses all the points, like a rubber band.
 fn hull(mut points: Vec<Vec2>) -> Vec<Vec2> {
     points.sort_by(|a, b| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)));
     let half = |points: &mut dyn Iterator<Item = Vec2>| {
@@ -117,7 +117,7 @@ fn hull(mut points: Vec<Vec2>) -> Vec<Vec2> {
     [lower, upper].concat()
 }
 
-/// Cero si el punto está dentro.
+/// Zero if the point is inside.
 fn distance_to_shape(outline: &[Vec2], p: Vec2) -> f32 {
     let edges = || outline.iter().zip(outline.iter().cycle().skip(1));
     if outline.len() >= 3 && edges().all(|(a, b)| turn(*a, *b, p) >= 0.0) {
@@ -139,7 +139,7 @@ mod tests {
         super::super::stage::zones(&jeep, &camera, &MODULES)
     }
 
-    /// Un pulso nada firme: tres píxeles para cada lado, distinto en cada cuadro.
+    /// A shaky hand: three pixels to each side, different on every frame.
     fn shake(frame: usize) -> Vec2 {
         let t = frame as f32;
         vec2(3.0 * (t * 2.1).sin(), 3.0 * (t * 3.7).cos())
@@ -158,11 +158,11 @@ mod tests {
                     hover.update(&zones, Some(vec2(x as f32, y as f32) + shake(frame)), frame as f64 / 60.0);
                     changes += usize::from(hover.current() != before);
                 }
-                assert!(changes <= 1, "{changes} cambios en ({x}, {y})");
+                assert!(changes <= 1, "{changes} changes at ({x}, {y})");
                 seen.extend(hover.current());
             }
         }
-        assert_eq!(seen.len(), MODULES.len(), "todas las piezas se pueden señalar");
+        assert_eq!(seen.len(), MODULES.len(), "every part can be pointed at");
     }
 
     #[test]
@@ -176,7 +176,7 @@ mod tests {
                 hover.update(&zones, Some(vec2(frame as f32 * 2.0, y as f32) + shake(frame)), frame as f64 / 60.0);
                 if hover.current() != before {
                     let stay = frame - shown_since;
-                    assert!(before.is_none() || stay >= 6, "la pieza {before:?} duró {stay} cuadros en y={y}");
+                    assert!(before.is_none() || stay >= 6, "part {before:?} lasted {stay} frames at y={y}");
                     shown_since = frame;
                 }
             }

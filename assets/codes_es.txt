@@ -1,4 +1,4 @@
-# Códigos de la norma SAE J2012, explicados en español. Una línea por código.
+# Codes of the SAE J2012 standard, explained in Spanish. One line per code.
 P0001;Regulador de volumen de combustible: circuito abierto
 P0002;Regulador de volumen de combustible: rango o funcionamiento
 P0003;Regulador de volumen de combustible: señal baja

@@ -1,11 +1,11 @@
-//! Lo que se le puede mandar al auto: peticiones de lectura y tres órdenes fijas para borrar
-//! códigos. Aparte, con su propia lista cerrada, están la copia del programa de la caja
-//! ([`crate::backup`]) y las opciones del auto ([`crate::settings`]), lo único que configura.
+//! What can be sent to the car: read requests and three fixed commands to clear codes. Separately, each with
+//! its own closed list, are the copy of the gearbox software ([`crate::backup`]) and the car's options
+//! ([`crate::settings`]), the only part that configures anything.
 
 use std::fmt;
 
-/// Servicios de diagnóstico que solo leen. Una [`ReadRequest`] no puede llevar otra cosa: ni cambiar de sesión (10), ni reiniciar (11), ni escribir (2E, 3B, 3D),
-/// ni activar rutinas (30, 31), ni programar (34, 36).
+/// Diagnostic services that only read. A [`ReadRequest`] cannot carry anything else: no session change (10),
+/// no reset (11), no writes (2E, 3B, 3D), no routines (30, 31), no programming (34, 36).
 pub const READ_SERVICES: &[(u8, &str)] = &[
     (0x01, "OBD: datos actuales"),
     (0x02, "OBD: foto del momento de la falla"),
@@ -21,7 +21,7 @@ pub const READ_SERVICES: &[(u8, &str)] = &[
     (0x22, "UDS: datos"),
 ];
 
-/// Algo que se le puede mandar a un computador del auto.
+/// Something that can be sent to one of the car's control units.
 pub(crate) trait Request {
     fn bytes(&self) -> &[u8];
 
@@ -36,11 +36,10 @@ pub(crate) trait Request {
     }
 }
 
-/// Borrar los códigos de un computador. Son mensajes completos y fijos: no hay forma de
-/// armar otro.
+/// Clear a control unit's codes. They are complete, fixed messages: there is no way to build another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClearOrder {
-    /// La de la norma, para el motor. Es la que apaga el check engine.
+    /// The standard one, for the engine. It is the one that turns off the check engine light.
     Obd,
     Kwp,
     Uds,
@@ -60,8 +59,8 @@ impl Request for ClearOrder {
     }
 }
 
-/// Una petición de lectura ya revisada. El campo es privado a propósito: la única
-/// forma de crear una es [`ReadRequest::new`], que rechaza todo lo que no sea leer.
+/// A read request that has already been checked. The field is private on purpose: the only way to create one
+/// is [`ReadRequest::new`], which rejects anything that is not a read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReadRequest {
     bytes: Vec<u8>,
@@ -86,7 +85,7 @@ impl std::error::Error for Blocked {}
 
 impl ReadRequest {
     pub fn new(bytes: &[u8]) -> Result<Self, Blocked> {
-        // Siete bytes es lo que cabe en un solo mensaje CAN; ninguna lectura necesita más.
+        // Seven bytes is what fits in a single CAN message; no read needs more.
         if bytes.is_empty() || bytes.len() > 7 {
             return Err(Blocked::BadLength(bytes.len()));
         }
@@ -102,8 +101,8 @@ impl Request for ReadRequest {
         &self.bytes
     }
 
-    /// ¿Esta respuesta contesta a esta petición? Evita atribuir a una pregunta
-    /// una respuesta atrasada de otra.
+    /// Does this answer match this request? It keeps a late answer to one question from being credited to
+    /// another.
     fn is_answered_by(&self, response: &[u8]) -> bool {
         let echoed = match self.service() {
             0x01 | 0x02 | 0x06 | 0x09 | 0x19 | 0x1A | 0x21 => 1,
@@ -132,7 +131,7 @@ mod tests {
         let allowed = [0x01, 0x02, 0x03, 0x06, 0x07, 0x09, 0x0A, 0x18, 0x19, 0x1A, 0x21, 0x22];
         for service in 0..=0xFFu8 {
             let built = ReadRequest::new(&[service, 0x00]);
-            assert_eq!(built.is_ok(), allowed.contains(&service), "servicio {service:02X}");
+            assert_eq!(built.is_ok(), allowed.contains(&service), "service {service:02X}");
         }
     }
 

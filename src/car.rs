@@ -1,4 +1,4 @@
-//! Qué auto es: lo que va en el recuadro del plano y al comienzo del informe.
+//! Which car it is: what goes in the drawing's title block and at the top of the report.
 
 use crate::elm::AdapterInfo;
 use crate::knowledge::Knowledge;
@@ -52,7 +52,7 @@ pub struct Car<'a> {
 }
 
 impl Car<'_> {
-    /// `None` si no se sabe.
+    /// `None` if unknown.
     pub fn get(&self, fact: Fact) -> Option<String> {
         let year = self.vin.and_then(model_year);
         match fact {
@@ -66,9 +66,9 @@ impl Car<'_> {
             Fact::Engine => self.vin.and_then(engine).map(str::to_owned),
             Fact::Vin => self.vin.map(str::to_owned),
             Fact::Odometer => self.odometer.map(odometer::text),
-            // «ELM327 v2.3 / vLinker FS»: el segundo es el nombre propio.
+            // "ELM327 v2.3 / vLinker FS": the second one is its own name.
             Fact::Adapter => self.adapter.name.rsplit(" / ").next().map(str::to_owned),
-            // Es un filtro de Chrysler: los demás no lo tienen.
+            // It is a Chrysler filter: other makes do not have it.
             Fact::Gateway if self.family != Family::Wrangler => {
                 let chrysler = ["Jeep", "Dodge", "Ram", "Chrysler", "Fiat", "Alfa Romeo"];
                 match self.family.brand() {
@@ -89,9 +89,9 @@ impl Car<'_> {
     }
 }
 
-/// El motor, según el octavo carácter del chasis. Solo los tres que llevó el JK,
-/// comprobados año por año en el decodificador de la NHTSA; en 2008 y 2009 no
-/// concuerda para el diésel, así que en esos años solo se acepta el que calza.
+/// The engine, from the eighth character of the VIN. Only the three the JK came with, checked year by year
+/// in NHTSA's decoder; in 2008 and 2009 it disagrees for the diesel, so in those years only the one that
+/// matches is accepted.
 pub fn engine(vin: &str) -> Option<&'static str> {
     match (vin.chars().nth(7)?, model_year(vin)?) {
         ('1', ..=2011) => Some("3.8 bencinero"),
@@ -101,8 +101,8 @@ pub fn engine(vin: &str) -> Option<&'static str> {
     }
 }
 
-/// El filtro que Chrysler puso entre el conector y los computadores, y que impide
-/// borrar códigos con equipos ajenos. Llegó en 2018 con el Wrangler siguiente, el JL.
+/// The filter Chrysler put between the connector and the control units, which stops third-party tools from
+/// clearing codes. It arrived in 2018 with the next Wrangler, the JL.
 fn gateway(year: u16) -> &'static str {
     if year < 2018 { "no tiene" } else { "no debería tener" }
 }
@@ -113,11 +113,11 @@ mod tests {
 
     #[test]
     fn the_chassis_number_says_which_engine() {
-        // Números inventados.
+        // Made-up numbers.
         assert_eq!(engine("1C4BJWA50CL000000"), Some("2.8 diésel"));
         assert_eq!(engine("1C4BJWDG0CL000000"), Some("3.6 bencinero"));
         assert_eq!(engine("1J4BA5H10AL000000"), Some("3.8 bencinero"));
-        // Letras de otros autos, años que no concuerdan y basura.
+        // Letters from other cars, years that disagree, and garbage.
         for other in ["1C4BJWDT0CL000000", "1C4BJWD10CL000000", "1J4GA39508L000000", "S1MULAD0R00000000", "", "ñandú"] {
             assert_eq!(engine(other), None, "{other}");
         }

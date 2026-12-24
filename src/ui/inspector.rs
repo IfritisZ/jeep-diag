@@ -1,9 +1,9 @@
-//! Columna derecha: conectar, el resumen del auto o todo lo de un computador.
+//! Right column: connecting, the car summary or everything about one control unit.
 
 use rust_glass::prelude::*;
 
 use super::look::{self, BODY, HAIRLINE, ICE, INK, Press, SMALL, SOFT};
-use super::{Activity, Exploration, JeepApp, Link, Page, Status, faults};
+use super::{Activity, Exploration, OpenObdApp, Link, Page, Status, faults};
 use crate::clear;
 use crate::explore;
 use crate::knowledge::Named;
@@ -18,7 +18,7 @@ use crate::worker::{Choice, Command, Target};
 
 const PAD: f32 = 22.0;
 
-pub fn show(app: &mut JeepApp, ctx: &mut Context, area: Rect) {
+pub fn show(app: &mut OpenObdApp, ctx: &mut Context, area: Rect) {
     region(ctx, "detalle", area, |ui| {
         look::panel(ui, area);
         ui.painter().fill(rect(area.min.x, area.min.y, 1.0, area.height()), 0.0, HAIRLINE);
@@ -41,7 +41,7 @@ fn scroll<R: Default>(ui: &mut Ui, id: &'static str, f: impl FnOnce(&mut Ui) -> 
     })
 }
 
-fn connect_form(app: &mut JeepApp, ui: &mut Ui) {
+fn connect_form(app: &mut OpenObdApp, ui: &mut Ui) {
     look::title(ui, "Conecta el auto");
     ui.space(6.0);
     let steps = [
@@ -85,22 +85,20 @@ fn connect_form(app: &mut JeepApp, ui: &mut Ui) {
         ui.ctx.request_relayout();
     }
     look::section(ui, "¿Sin el auto a mano?");
-    look::note(ui, "El simulador muestra la app con un auto inventado: un Wrangler con la caja fallando, un Mazda CX-5 o un Hyundai Accent.");
+    look::note(ui, "El simulador muestra la app con un auto inventado. Elige cuál.");
     ui.space(4.0);
-    let third = (width - 16.0) / 3.0;
-    ui.horizontal(|ui| {
-        ui.spacing = 8.0;
-        for (label, target) in [("Wrangler", Target::Simulator), ("CX-5", Target::SimulatedCx5), ("Accent", Target::SimulatedAccent)] {
-            if Press::new(label).small().width(third).enabled(!connecting).show(ui) {
-                app.connect(target);
-            }
-        }
-    });
+    let cars: Vec<&str> = Target::SIMULATED.iter().map(|car| car.label).collect();
+    ComboBox::new(&mut app.simulated_car, &cars).width(width).show(ui);
+    if Press::new("Abrir simulador").width(width).enabled(!connecting).show(ui)
+        && let Some(car) = Target::SIMULATED.get(app.simulated_car)
+    {
+        app.connect(car.target.clone());
+    }
     look::section(ui, "Qué puede cambiar en el auto");
     look::note(ui, "Solo si tú lo pides: borrar códigos y, en el Wrangler JK, cambiar opciones de la central como los focos LED. No mueve piezas ni carga programas.");
 }
 
-/// Pasos que van en orden.
+/// Steps that go in order.
 pub fn numbered(ui: &mut Ui, steps: &[&str]) {
     let width = ui.available_width();
     for (i, step) in steps.iter().enumerate() {
@@ -113,8 +111,8 @@ pub fn numbered(ui: &mut Ui, steps: &[&str]) {
     }
 }
 
-/// Qué auto es, si no quedó claro por el chasis. De eso depende lo que se puede leer.
-fn which_car(app: &mut JeepApp, ui: &mut Ui) {
+/// Which car it is, if the VIN did not make it clear. What can be read depends on it.
+fn which_car(app: &mut OpenObdApp, ui: &mut Ui) {
     if app.version().is_some() || !app.vin_asked {
         return;
     }
@@ -136,7 +134,7 @@ fn which_car(app: &mut JeepApp, ui: &mut Ui) {
     ui.space(4.0);
 }
 
-fn overview(app: &mut JeepApp, ui: &mut Ui) {
+fn overview(app: &mut OpenObdApp, ui: &mut Ui) {
     let reading = matches!(app.activity, Activity::Reading { .. });
     let read_modules = app.reports.iter().flatten().count();
     let reports = || app.reports.iter().flatten().chain(&app.others);
@@ -162,7 +160,7 @@ fn overview(app: &mut JeepApp, ui: &mut Ui) {
         let text = if reading { format!("Van {total} en {computers}.") } else { format!("En {computers}. Toca uno para ver todo lo suyo.") };
         look::note(ui, &text);
     }
-    // En los demás autos, el que no contesta es lo normal: la lista junta los de toda la marca.
+    // In the other cars, not answering is normal: the list combines those of the whole make.
     let wrangler = app.is_wrangler();
     let unread = app.reports.iter().flatten().filter(|r| r.outcome == Outcome::AnswersButNoCodes || wrangler && r.outcome == Outcome::Silent).count();
     if !reading && half_on(app.reports.iter().flatten()) {
@@ -179,7 +177,7 @@ fn overview(app: &mut JeepApp, ui: &mut Ui) {
 
     scroll(ui, "resumen", |ui| {
         let mut chosen = None;
-        // Primero los computadores con algo fallando en este momento.
+        // First the control units with something failing right now.
         let mut order: Vec<usize> = (0..app.modules().len()).collect();
         order.sort_by_key(|&i| app.reports[i].iter().flat_map(|r| &r.codes).map(|c| c.state().1).min());
         for i in order {
@@ -242,8 +240,8 @@ fn overview(app: &mut JeepApp, ui: &mut Ui) {
     });
 }
 
-/// Los computadores que tenga el auto fuera de la lista de la app.
-fn other_computers(app: &mut JeepApp, ui: &mut Ui) {
+/// The control units the car has outside the app's list.
+fn other_computers(app: &mut OpenObdApp, ui: &mut Ui) {
     look::section(ui, "Otros computadores");
     for report in &app.others {
         let id = report.identification.iter().find_map(|i| i.text.as_deref()).unwrap_or("sin identificar");
@@ -262,7 +260,7 @@ fn other_computers(app: &mut JeepApp, ui: &mut Ui) {
 pub const TAB_CODES: usize = 0;
 const TAB_DATA: usize = 1;
 
-fn module(app: &mut JeepApp, ui: &mut Ui, i: usize) {
+fn module(app: &mut OpenObdApp, ui: &mut Ui, i: usize) {
     let module = &app.modules()[i];
     let can_read = app.is_connected() && app.is_idle();
     let top = ui.next_pos();
@@ -294,7 +292,7 @@ fn module(app: &mut JeepApp, ui: &mut Ui, i: usize) {
     }
 }
 
-fn codes(app: &mut JeepApp, ui: &mut Ui, i: usize) {
+fn codes(app: &mut OpenObdApp, ui: &mut Ui, i: usize) {
     let Some(report) = &app.reports[i] else {
         look::note(ui, "Este computador todavía no se ha leído.");
         return;
@@ -318,7 +316,7 @@ fn codes(app: &mut JeepApp, ui: &mut Ui, i: usize) {
         look::note(ui, &text);
     }
 
-    // El check engine puede quedar encendido aunque ya no haya códigos.
+    // The check engine light may stay on even when there are no codes left.
     let light_on = app.modules()[i] == *PCM && app.engine.as_ref().is_some_and(|e| e.warning_light == Some(true));
     let something = report.outcome == Outcome::Read && (!report.codes.is_empty() || light_on);
     if something && clear::is_allowed(&app.modules()[i]) {
@@ -331,7 +329,7 @@ fn codes(app: &mut JeepApp, ui: &mut Ui, i: usize) {
     }
 }
 
-fn data(app: &mut JeepApp, ui: &mut Ui, i: usize) {
+fn data(app: &mut OpenObdApp, ui: &mut Ui, i: usize) {
     let module = &app.modules()[i];
     let short = module.short;
     let wrangler = app.is_wrangler();
@@ -351,8 +349,8 @@ fn data(app: &mut JeepApp, ui: &mut Ui, i: usize) {
     explorer(app, ui, i);
 }
 
-/// Lo que entregó según la biblioteca pública. Viene de otros autos iguales, no de este.
-fn library_data(app: &JeepApp, ui: &mut Ui, i: usize) {
+/// What it returned per the public library. It comes from other cars like this one, not from this one.
+fn library_data(app: &OpenObdApp, ui: &mut Ui, i: usize) {
     let Some(report) = app.reports[i].as_ref().filter(|r| !r.readings.is_empty()) else { return };
     look::section(ui, "Datos propios de este modelo");
     look::status_line(ui, Icon::Info, look::WARNING, "Sin confirmar en este auto: qué es cada dato lo dice OBDb, una biblioteca pública.", SMALL);
@@ -407,8 +405,8 @@ fn engine_data(ui: &mut Ui, engine: &EngineSnapshot) {
     }
 }
 
-/// Lo que se puede cambiar de un computador: lo que trae la app y lo aprendido en este auto.
-fn options(app: &mut JeepApp, ui: &mut Ui, i: usize) {
+/// What can be changed in a control unit: what the app ships with and what was learned from this car.
+fn options(app: &mut OpenObdApp, ui: &mut Ui, i: usize) {
     let short = app.modules()[i].short;
     let ready = app.is_connected() && app.is_idle();
     let mut chosen = None;
@@ -467,8 +465,8 @@ fn options(app: &mut JeepApp, ui: &mut Ui, i: usize) {
     }
 }
 
-/// Enseñarle a la app una opción que no trae: foto, cambiar una cosa, comparar.
-fn teach(app: &mut JeepApp, ui: &mut Ui, i: usize, ready: bool) {
+/// Teaching the app an option it does not have: snapshot, change one thing, compare.
+fn teach(app: &mut OpenObdApp, ui: &mut Ui, i: usize, ready: bool) {
     look::section(ui, "Enseñarle una opción nueva");
     numbered(ui, &[
         "Toma la foto. Solo lee.",
@@ -515,9 +513,9 @@ fn teach(app: &mut JeepApp, ui: &mut Ui, i: usize, ready: bool) {
     app.compared = Some((module, found, other));
 }
 
-/// Con qué ruedas y diferencial cree el auto que anda, y si calza con las que tiene. Si no
-/// calzan, la caja puede marcar marchas equivocadas sin que haya nada roto.
-fn wheels(app: &mut JeepApp, ui: &mut Ui) {
+/// Which wheels and axle ratio the car thinks it has, and whether they match the real ones. If they do not,
+/// the gearbox may report wrong gears with nothing broken.
+fn wheels(app: &mut OpenObdApp, ui: &mut Ui) {
     look::section(ui, "Ruedas y diferencial");
     let Some(d) = app.drivetrain() else {
         look::note(ui, "Lo que el auto cree tener puesto. Se lee de la central.");
@@ -552,8 +550,8 @@ fn wheels(app: &mut JeepApp, ui: &mut Ui) {
     look::small(ui, "El diferencial real sale en una plaquita del eje trasero, o contando vueltas. Aquí solo se muestra: la caja guarda otra copia y la app no lo cambia.");
 }
 
-/// Lo demás que se entiende de la configuración de la central.
-fn central(app: &mut JeepApp, ui: &mut Ui) {
+/// The rest of what is understood of the TIPM configuration.
+fn central(app: &mut OpenObdApp, ui: &mut Ui) {
     wheels(app, ui);
     let Some((_, changes)) = &app.config else { return };
     if !changes.is_empty() {
@@ -564,8 +562,8 @@ fn central(app: &mut JeepApp, ui: &mut Ui) {
     }
 }
 
-/// Datos de la caja durante una grabación, con su advertencia siempre a la vista.
-fn gearbox(app: &mut JeepApp, ui: &mut Ui) {
+/// Gearbox data during a recording, with its warning always in sight.
+fn gearbox(app: &mut OpenObdApp, ui: &mut Ui) {
     look::text(ui, "Caja en vivo", BODY, Weight::Semibold, INK);
     if app.samples.is_empty() {
         look::note(ui, "Marcha, temperatura del aceite y solenoides se ven mientras se graba.");
@@ -580,7 +578,7 @@ fn gearbox(app: &mut JeepApp, ui: &mut Ui) {
     gearbox_values(app, ui);
 }
 
-pub fn gearbox_values(app: &JeepApp, ui: &mut Ui) {
+pub fn gearbox_values(app: &OpenObdApp, ui: &mut Ui) {
     let Some(sample) = app.samples.back() else { return };
     let values: Vec<_> =
         CHANNELS.iter().enumerate().filter(|(_, c)| !c.confirmed).filter_map(|(i, c)| Some((c, sample.get(i)?))).collect();
@@ -605,8 +603,8 @@ pub fn gearbox_values(app: &JeepApp, ui: &mut Ui) {
     }
 }
 
-/// Los datos en bruto a los que la persona ya les puso nombre.
-fn named_data(app: &JeepApp, ui: &mut Ui, i: usize) {
+/// The raw values the person has already named.
+fn named_data(app: &OpenObdApp, ui: &mut Ui, i: usize) {
     let mut names = app.known.names_of(app.modules()[i].short).peekable();
     if names.peek().is_none() {
         return;
@@ -619,7 +617,7 @@ fn named_data(app: &JeepApp, ui: &mut Ui, i: usize) {
     look::small(ui, "También se guardan al grabar en vivo.");
 }
 
-fn explorer(app: &mut JeepApp, ui: &mut Ui, i: usize) {
+fn explorer(app: &mut OpenObdApp, ui: &mut Ui, i: usize) {
     let module = &app.modules()[i];
     named_data(app, ui, i);
     look::section(ui, "Explorar datos en bruto");
@@ -672,8 +670,8 @@ fn explorer(app: &mut JeepApp, ui: &mut Ui, i: usize) {
     }
 }
 
-/// Convierte un byte en un dato con nombre, unidad y escala.
-fn naming_form(app: &mut JeepApp, ui: &mut Ui) {
+/// Turns a byte into a value with a name, unit and scale.
+fn naming_form(app: &mut OpenObdApp, ui: &mut Ui) {
     let Some(mut naming) = app.naming.take() else { return };
     let mut open = true;
     look::section(ui, &format!("Dato {}, byte {}", crate::request::hex(&naming.question), naming.offset + 1));
@@ -734,7 +732,7 @@ fn naming_form(app: &mut JeepApp, ui: &mut Ui) {
     }
 }
 
-/// Los datos en bruto. Contesta qué byte se apretó: `(dato, posición)`.
+/// The raw data. Returns which byte was pressed: `(value, position)`.
 fn findings(
     ui: &mut Ui,
     exploration: &Exploration,
@@ -753,7 +751,7 @@ fn findings(
     let cell = ui.layout_text("00", &style).size.x + 7.0;
     let width = ui.available_width();
     let per_line = (((width - LABEL) / cell) as usize).max(1);
-    // Primero los que se han movido: son los que importan.
+    // First the ones that have moved: those are the ones that matter.
     let mut order: Vec<usize> = (0..exploration.findings.len()).collect();
     order.sort_by_key(|i| exploration.changes[*i] == 0);
     let gap = std::mem::replace(&mut ui.spacing, 0.0);
@@ -803,8 +801,8 @@ fn findings(
     pressed
 }
 
-/// Qué programa trae la caja, si hay uno más nuevo, cómo se carga, y cómo guardar una copia.
-/// Devuelve `true` si se pidió guardar la copia.
+/// Which software the gearbox has, whether there is a newer one, how it is loaded, and how to save a copy.
+/// Returns `true` if saving the copy was requested.
 fn gearbox_program(ui: &mut Ui, report: &ModuleReport, year: Option<u16>, can_backup: bool) -> bool {
     let program = Program::of(report);
     let verdict = program.verdict(year);
@@ -839,7 +837,7 @@ fn gearbox_program(ui: &mut Ui, report: &ModuleReport, year: Option<u16>, can_ba
     backup
 }
 
-fn identity(app: &JeepApp, ui: &mut Ui, i: usize) -> bool {
+fn identity(app: &OpenObdApp, ui: &mut Ui, i: usize) -> bool {
     let module = &app.modules()[i];
     let mut backup = false;
     if let Some(report) = &app.reports[i] {

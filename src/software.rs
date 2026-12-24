@@ -1,20 +1,20 @@
-//! Qué programa trae la caja, y si Chrysler publicó uno más nuevo.
+//! Which software the gearbox has, and whether Chrysler published a newer one.
 //!
-//! Los números de programa vigentes no son públicos, pero los boletines sí, y tienen
-//! fecha. Por eso se comparan fechas. Cuando no alcanza para saberlo, se dice.
+//! The current software numbers are not public, but the service bulletins are, and they are dated. That is
+//! why dates are compared. When that is not enough to know, it says so.
 
 use chrono::{Datelike, Local, NaiveDate, Weekday};
 
 use crate::vehicle::{Identification, ModuleReport};
 
-/// Un boletín de Chrysler que manda reprogramar la caja W5A580 del Wrangler JK.
+/// A Chrysler bulletin that calls for reprogramming the Wrangler JK's W5A580 gearbox.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Bulletin {
     first_year: u16,
     last_year: u16,
     pub number: &'static str,
     pub date: NaiveDate,
-    /// La actualización anterior: un programa de antes de esta fecha no puede ser el último.
+    /// The previous update: software from before this date cannot be the latest.
     previous: NaiveDate,
     pub fixes: &'static str,
 }
@@ -23,9 +23,9 @@ const fn date(year: i32, month: u32, day: u32) -> NaiveDate {
     NaiveDate::from_ymd_opt(year, month, day).unwrap()
 }
 
-/// Publicados por la NHTSA: static.nhtsa.gov/odi/tsbs. Revisado en diciembre de 2026.
+/// Published by NHTSA: static.nhtsa.gov/odi/tsbs. Checked in December 2026.
 static BULLETINS: [Bulletin; 3] = [
-    // MC-10139799; el anterior es el 21-005-13.
+    // MC-10139799; the previous one is 21-005-13.
     Bulletin {
         first_year: 2012,
         last_year: 2012,
@@ -34,7 +34,7 @@ static BULLETINS: [Bulletin; 3] = [
         previous: date(2013, 5, 17),
         fixes: "Corrige un P0730 que se marca sin motivo. En el 2.8 diésel, también marchas que se quedan pegadas al partir y vibración al acelerar.",
     },
-    // SB-10058533; el anterior es el 21-014-14.
+    // SB-10058533; the previous one is 21-014-14.
     Bulletin {
         first_year: 2013,
         last_year: 2013,
@@ -43,7 +43,7 @@ static BULLETINS: [Bulletin; 3] = [
         previous: date(2014, 4, 16),
         fixes: "Corrige cambios erráticos en subidas, con remolque o con la baja puesta.",
     },
-    // MC-10150549; el anterior es el 21-023-14.
+    // MC-10150549; the previous one is 21-023-14.
     Bulletin {
         first_year: 2014,
         last_year: 2015,
@@ -63,7 +63,7 @@ fn bcd(byte: u8) -> Option<u32> {
     (tens < 10 && units < 10).then(|| u32::from(tens * 10 + units))
 }
 
-/// Una fecha que pueda ser cierta: ni de antes del JK ni del futuro.
+/// A date that can be true: neither before the JK nor in the future.
 fn plausible(date: NaiveDate) -> Option<NaiveDate> {
     (date.year() >= 2005 && date <= Local::now().date_naive()).then_some(date)
 }
@@ -86,7 +86,7 @@ fn number(bytes: &[u8]) -> Option<String> {
     (text.len() >= 6 && text.bytes().all(|b| b.is_ascii_alphanumeric())).then(|| text.to_owned())
 }
 
-/// Lo que dice una respuesta de identificación.
+/// What an identification answer says.
 #[derive(Default)]
 struct Facts {
     number: Option<String>,
@@ -96,8 +96,8 @@ struct Facts {
     loaded: Option<NaiveDate>,
 }
 
-/// Formato de Daimler (KWP, `1A`), tomado del proyecto público ecu_diagnostics, y fechas
-/// de la norma UDS. Si el largo no calza, no se interpreta.
+/// Daimler format (KWP, `1A`), taken from the public ecu_diagnostics project, and dates from the UDS
+/// standard. If the length does not match, it is not interpreted.
 fn decode(question: &[u8], d: &[u8]) -> Facts {
     let mut facts = Facts::default();
     match question {
@@ -132,7 +132,7 @@ pub fn short_date(date: NaiveDate) -> String {
     date.format("%d-%m-%Y").to_string()
 }
 
-/// La respuesta en palabras, si se entiende.
+/// The answer in words, if it is understood.
 pub fn explain(question: &[u8], data: &[u8]) -> Option<String> {
     let f = decode(question, data);
     let parts = [
@@ -146,15 +146,15 @@ pub fn explain(question: &[u8], data: &[u8]) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
-/// El programa que trae un computador.
+/// The software a control unit has.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Program {
     pub number: Option<String>,
     pub part: Option<String>,
     pub version: Option<String>,
-    /// La semana en que el fabricante lo terminó.
+    /// The week the manufacturer finished it.
     pub written: Option<NaiveDate>,
-    /// La última vez que alguien lo cargó en el computador.
+    /// The last time someone loaded it into the control unit.
     pub loaded: Option<NaiveDate>,
 }
 
@@ -192,7 +192,7 @@ impl Program {
         }
     }
 
-    /// Lo que se sabe del programa, para mostrar.
+    /// What is known about the software, for display.
     pub fn rows(&self) -> Vec<(&'static str, String)> {
         let rows = [
             ("Número de programa", self.number.clone()),
@@ -243,9 +243,9 @@ mod tests {
         let judge = |written, loaded| program(written, loaded).verdict(Some(2012));
         assert!(matches!(judge(None, Some(date(2012, 3, 15))), Verdict::Outdated(b) if b.number == "21-033-14"));
         assert!(matches!(judge(Some(date(2012, 2, 13)), None), Verdict::Outdated(_)));
-        // Cargado hace poco, pero el programa es viejo.
+        // Loaded recently, but the software is old.
         assert!(matches!(judge(Some(date(2012, 2, 13)), Some(date(2020, 1, 1))), Verdict::Outdated(_)));
-        // Con la actualización de 2013 falta la de 2014.
+        // With the 2013 update, the 2014 one is missing.
         assert!(matches!(judge(Some(date(2013, 3, 4)), Some(date(2013, 8, 1))), Verdict::Outdated(_)));
         assert!(matches!(judge(Some(date(2014, 8, 4)), Some(date(2015, 1, 9))), Verdict::UpToDate(_)));
     }
@@ -265,7 +265,7 @@ mod tests {
             assert_eq!(day(y, m, d), None);
         }
         assert_eq!(week(0x12, 0x60), None);
-        // Un largo distinto es otro formato.
+        // A different length is another format.
         assert_eq!(explain(&[0x1A, 0x86], &[0x12; 15]), None);
         assert_eq!(explain(&[0x22, 0xF1, 0x99], &[0x20, 0x14, 0x11, 0x05]).as_deref(), Some("Cargado el 05-11-2014"));
     }

@@ -1,21 +1,21 @@
-//! Recorridos completos contra el auto simulado.
+//! Complete runs against the simulated car.
 
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
-use jeep_diag::checks::{self, Check};
-use jeep_diag::clear;
-use jeep_diag::software::{Program, Verdict};
-use jeep_diag::elm::{Adapter, RequestError};
-use jeep_diag::explore::{self, Answer};
-use jeep_diag::knowledge::Named;
-use jeep_diag::odometer;
-use jeep_diag::live::{GEAR, LIMP, Poller, RATIO, RPM, SPEED};
-use jeep_diag::request::is_read_service;
-use jeep_diag::settings::{self, SETTINGS};
-use jeep_diag::sim::{GearboxSpeaks, ODOMETER, Simulator, VIN};
-use jeep_diag::vehicle::{self, Family, MODULES, Outcome, PCM, TCM};
-use jeep_diag::worker::{self, Choice, Command, Event, Target};
+use openobd::checks::{self, Check};
+use openobd::clear;
+use openobd::software::{Program, Verdict};
+use openobd::elm::{Adapter, RequestError};
+use openobd::explore::{self, Answer};
+use openobd::knowledge::Named;
+use openobd::odometer;
+use openobd::live::{GEAR, LIMP, Poller, RATIO, RPM, SPEED};
+use openobd::request::is_read_service;
+use openobd::settings::{self, SETTINGS};
+use openobd::sim::{GearboxSpeaks, ODOMETER, Simulator, VIN};
+use openobd::vehicle::{self, Family, MODULES, Outcome, PCM, TCM};
+use openobd::worker::{self, Choice, Command, Event, Target};
 
 type Requests = Arc<Mutex<Vec<Vec<u8>>>>;
 
@@ -24,18 +24,18 @@ fn connect(simulator: Simulator) -> (Adapter, Requests) {
     let (mut adapter, info) = Adapter::start(Box::new(simulator), Box::new(|_, _| {})).unwrap();
     assert!(info.name.contains("SIMULADOR"));
     assert_eq!(info.voltage.as_deref(), Some("14.1V"));
-    // Lo primero que hace la app, aunque con la llave en OFF no conteste nadie.
+    // The first thing the app does, even if nobody answers with the key OFF.
     let _ = vehicle::read_vin(&mut adapter);
     (adapter, requests)
 }
 
-/// Con la llave en ON y el motor apagado.
+/// With the key ON and the engine off.
 fn connect_parked(gearbox: GearboxSpeaks) -> (Adapter, Requests) {
     let mut simulator = Simulator::real_time();
     simulator.gearbox = gearbox;
     let requests = simulator.request_log();
     let (mut adapter, _) = Adapter::start(Box::new(simulator), Box::new(|_, _| {})).unwrap();
-    // Lo primero que hace la app, aunque con la llave en OFF no conteste nadie.
+    // The first thing the app does, even if nobody answers with the key OFF.
     let _ = vehicle::read_vin(&mut adapter);
     (adapter, requests)
 }
@@ -62,7 +62,7 @@ fn a_full_session_only_reads() {
     let requests = requests.lock().unwrap();
     assert!(requests.len() > 100);
     for request in requests.iter() {
-        assert!(is_read_service(request[0]), "se envió {request:02X?}");
+        assert!(is_read_service(request[0]), "sent {request:02X?}");
     }
 }
 
@@ -93,7 +93,7 @@ fn each_module_reports_its_own_situation() {
     assert_eq!(scan("ABS").outcome, Outcome::Read);
     let lamp = scan("TIPM");
     assert_eq!((lamp.outcome, lamp.codes.len(), lamp.codes[0].code.as_str()), (Outcome::Read, 1, "B162C"));
-    // Solo se lee con la 18 00: la 18 02 la rechaza, como el TIPM real.
+    // It is only read with 18 00: it rejects 18 02, like the real TIPM.
     let trail = lamp.details.join("\n");
     assert!(trail.contains("1 códigos"), "{trail}");
     assert_eq!(scan("ORC").outcome, Outcome::AnswersButNoCodes);
@@ -174,12 +174,12 @@ fn the_slip_check_finds_the_simulated_fault() {
 
 #[test]
 fn each_wrangler_is_asked_where_its_computers_are() {
-    // (chasis inventado, dónde están los del simulador, dónde se debe leer el ABS)
+    // (made-up VIN, where the simulator's ones are, where the ABS must be read)
     for (vin, jl_addresses, abs) in [
-        ("1J4BA5H10BL000000", false, 0x784), // JK 2011
-        ("1C4BJWDG0JL000000", false, 0x784), // JK 2018
-        ("1J4BA5H10BL000000", true, 0x747),  // JK que los tuviera en la otra dirección
-        ("1C4HJXDG0JW000000", true, 0x747),  // JL 2018
+        ("1J4BA5H10BL000000", false, 0x784), // 2011 JK
+        ("1C4BJWDG0JL000000", false, 0x784), // 2018 JK
+        ("1J4BA5H10BL000000", true, 0x747), // a JK that had them at the other address
+        ("1C4HJXDG0JW000000", true, 0x747), // 2018 JL
     ] {
         let mut simulator = Simulator::frozen_at(0.0);
         (simulator.vin, simulator.jl_addresses) = (vin, jl_addresses);
@@ -192,7 +192,7 @@ fn each_wrangler_is_asked_where_its_computers_are() {
         }
         let shifter = vehicle::find("ESM").unwrap();
         vehicle::scan(&mut adapter, shifter).unwrap();
-        // Lo demás que se le pregunte va solo a donde quedó ubicado.
+        // Anything else it is asked goes only where it was located.
         assert!(matches!(explore::ask(&mut adapter, shifter, &[0x21, 0x01]), Ok(explore::Answer::Data(_))));
         for module in &MODULES {
             vehicle::scan(&mut adapter, module).unwrap();
@@ -210,7 +210,7 @@ fn the_catalogue_of_possible_codes_is_never_asked_for() {
         requests.lock().unwrap().clear();
         vehicle::scan(&mut adapter, module).unwrap();
         let asked: Vec<u8> = requests.lock().unwrap().iter().filter(|r| r[0] == 0x18).map(|r| r[1]).collect();
-        // 18 01 y 18 03 entregan todos los códigos que existen, no los que fallaron.
+        // 18 01 and 18 03 return every code that exists, not the ones that failed.
         assert!(!asked.is_empty() && asked.iter().all(|kind| [0x00, 0x02].contains(kind)), "{}", module.short);
         let first = if ["TCM", "ESM"].contains(&module.short) { 0x02 } else { 0x00 };
         assert_eq!(asked[0], first, "{}", module.short);
@@ -252,14 +252,14 @@ fn a_named_byte_is_recorded_while_driving() {
     assert_eq!(poller.poll(&mut adapter, 4.0).unwrap().named, [Some(1.0)]);
 }
 
-/// El recorrido completo por el hilo: buscar, ponerle nombre, y que lo recuerde al reconectar.
+/// The complete run through the thread: search, name it, and remember it on reconnecting.
 #[test]
 fn what_is_learned_survives_a_new_connection() {
-    let root = std::env::temp_dir().join(format!("jeep-diag-sesion-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("openobd-sesion-{}", std::process::id()));
     let (sender, events) = mpsc::channel();
     let commands = worker::spawn(root.clone(), move |e| drop(sender.send(e)));
     let wait = |wanted: &dyn Fn(&Event) -> bool| loop {
-        let event = events.recv_timeout(Duration::from_secs(30)).expect("el hilo dejó de contestar");
+        let event = events.recv_timeout(Duration::from_secs(30)).expect("the thread stopped answering");
         if let Event::Error(why) = &event {
             panic!("{why}");
         }
@@ -271,7 +271,7 @@ fn what_is_learned_survives_a_new_connection() {
     let connect = || {
         commands.send(Command::Connect(Target::Simulator)).unwrap();
         wait(&|e| matches!(e, Event::Connected { .. }));
-        // Sin pedir ninguna lectura, ya dice qué auto es.
+        // Without requesting any reading, it already says which car it is.
         wait(&|e| matches!(e, Event::Vin(Some(vin)) if vin == VIN));
     };
     connect();
@@ -297,7 +297,7 @@ fn what_is_learned_survives_a_new_connection() {
     connect();
     commands.send(Command::Explore { module: shifter, search: false }).unwrap();
     wait(&|e| matches!(e, Event::Learned(k) if k.names[0].name == "Palanca"));
-    // Directo a los datos, sin las 543 preguntas de la primera vez.
+    // Straight to the data, without the first time's 543 questions.
     let next = wait(&|e| matches!(e, Event::Exploring { .. } | Event::Explored { .. }));
     assert!(matches!(next, Event::Explored { findings, .. } if findings.len() == 2));
     commands.send(Command::Stop).unwrap();
@@ -322,7 +322,7 @@ fn the_explorer_sees_the_lever_move() {
     assert!(!explore::is_stopped(&mut driving).unwrap());
 }
 
-/// Lo que se le mandó al auto y no era leer.
+/// What was sent to the car and was not a read.
 fn orders(requests: &Requests) -> Vec<Vec<u8>> {
     requests.lock().unwrap().iter().filter(|r| !is_read_service(r[0])).cloned().collect()
 }
@@ -378,13 +378,13 @@ fn a_fault_that_is_still_there_is_not_reported_as_cleared() {
     assert!(cleared.text().contains("sigue B162C"), "{}", cleared.text());
 }
 
-/// Por el hilo: primero queda guardado lo que había, y sin ese archivo no se borra.
+/// Through the thread: first what was there is saved, and without that file nothing is cleared.
 #[test]
 fn codes_are_saved_before_clearing_or_not_cleared_at_all() {
-    let root = std::env::temp_dir().join(format!("jeep-diag-borrar-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("openobd-borrar-{}", std::process::id()));
     let (sender, events) = mpsc::channel();
     let commands = worker::spawn(root.clone(), move |e| drop(sender.send(e)));
-    let next = || events.recv_timeout(Duration::from_secs(30)).expect("el hilo dejó de contestar");
+    let next = || events.recv_timeout(Duration::from_secs(30)).expect("the thread stopped answering");
     let clear = |module| {
         commands.send(Command::Clear(module)).unwrap();
         let (mut sent, mut errors) = (Vec::new(), Vec::new());
@@ -414,21 +414,21 @@ fn codes_are_saved_before_clearing_or_not_cleared_at_all() {
     let (result, sent, errors) = clear(vehicle::find("ORC").unwrap());
     assert_eq!((result, sent.len(), errors.len()), (None, 0, 1));
 
-    // Sin carpeta donde guardar, no se borra.
+    // With no folder to save to, nothing is cleared.
     std::fs::remove_dir_all(&root).unwrap();
     let (result, sent, errors) = clear(TCM);
     assert_eq!((result, sent.len()), (None, 0));
     assert!(errors[0].starts_with("No borré nada."), "{errors:?}");
 }
 
-/// Por el hilo: el respaldo desbloquea la caja, copia su programa a un archivo, y queda
-/// la nota que lo explica. Nada de lo enviado escribe.
+/// Through the thread: the backup unlocks the gearbox, copies its software to a file, and leaves the note
+/// that explains it. Nothing that is sent writes.
 #[test]
 fn the_gearbox_program_can_be_copied_to_a_file() {
-    let root = std::env::temp_dir().join(format!("jeep-diag-copia-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("openobd-copia-{}", std::process::id()));
     let (sender, events) = mpsc::channel();
     let commands = worker::spawn(root.clone(), move |e| drop(sender.send(e)));
-    let next = || events.recv_timeout(Duration::from_secs(30)).expect("el hilo dejó de contestar");
+    let next = || events.recv_timeout(Duration::from_secs(30)).expect("the thread stopped answering");
 
     commands.send(Command::Connect(Target::Simulator)).unwrap();
     let folder = loop {
@@ -441,18 +441,18 @@ fn the_gearbox_program_can_be_copied_to_a_file() {
     let mut services = std::collections::BTreeSet::new();
     let saved = loop {
         match next() {
-            // Solo las peticiones al auto, no los comandos del adaptador (ATSH, etc.).
+            // Only the requests to the car, not the adapter commands (ATSH, etc.).
             Event::Traffic { sent: true, text } if !text.starts_with(|c: char| c.is_alphabetic()) => {
                 services.insert(text[..2].to_owned());
             }
             Event::BackupFinished { saved } => break saved,
-            Event::Error(why) => panic!("no debió fallar: {why}"),
+            Event::Error(why) => panic!("should not have failed: {why}"),
             _ => {}
         }
     };
 
-    let (path, bytes) = saved.expect("debió guardar la copia");
-    assert_eq!(bytes, jeep_diag::sim::SIM_FLASH_LEN as usize);
+    let (path, bytes) = saved.expect("should have saved the copy");
+    assert_eq!(bytes, openobd::sim::SIM_FLASH_LEN as usize);
     assert_eq!(path, folder.join("copia_TCM_1.bin"));
     let copied = std::fs::read(&path).unwrap();
     assert_eq!(copied.len(), bytes);
@@ -460,10 +460,10 @@ fn the_gearbox_program_can_be_copied_to_a_file() {
     let note = std::fs::read_to_string(folder.join("copia_TCM_1.txt")).unwrap();
     assert!(note.contains("SIMULADOR") && note.contains("volver al"), "{note}");
 
-    // Se usaron abrir sesión (10), desbloquear (27) y leer memoria (23). Y nada que escriba.
+    // Open session (10), unlock (27) and read memory (23) were used. And nothing that writes.
     assert!(["10", "23", "27"].iter().all(|s| services.contains(*s)), "{services:?}");
     let writes = ["2E", "14", "34", "36", "31", "3B", "3D", "04"];
-    assert!(services.iter().all(|s| !writes.contains(&s.as_str())), "escribió algo: {services:?}");
+    assert!(services.iter().all(|s| !writes.contains(&s.as_str())), "wrote something: {services:?}");
 
     commands.send(Command::Disconnect).unwrap();
     std::fs::remove_dir_all(&root).ok();
@@ -477,7 +477,7 @@ fn the_gearbox_program_is_read_and_compared_with_the_bulletins() {
         assert!(orders(&requests).is_empty());
         program
     };
-    let year = vehicle::model_year(jeep_diag::sim::VIN);
+    let year = vehicle::model_year(openobd::sim::VIN);
     let factory = read(GearboxSpeaks::Kwp);
     let shown: Vec<_> = factory.rows().into_iter().map(|(_, value)| value).collect();
     assert_eq!(shown, ["SIMULADO07", "SIMULADOR1", "12.07.00", "13-02-2012", "15-03-2012"]);
@@ -492,14 +492,14 @@ fn the_gearbox_program_is_read_and_compared_with_the_bulletins() {
     assert!(matches!(quiet.verdict(year), Verdict::Unknown(Some(_))));
 }
 
-/// Se escribe lo que marca el tablero, la app lo ubica, y al reconectar lo lee sola.
+/// What the dashboard shows is typed in, the app locates it, and on reconnecting reads it by itself.
 #[test]
 fn the_odometer_is_located_once_and_then_read_alone() {
-    let root = std::env::temp_dir().join(format!("jeep-diag-odometro-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("openobd-odometro-{}", std::process::id()));
     let (sender, events) = mpsc::channel();
     let commands = worker::spawn(root.clone(), move |e| drop(sender.send(e)));
     let wait = |wanted: &dyn Fn(&Event) -> bool| loop {
-        let event = events.recv_timeout(Duration::from_secs(30)).expect("el hilo dejó de contestar");
+        let event = events.recv_timeout(Duration::from_secs(30)).expect("the thread stopped answering");
         if let Event::Error(why) = &event {
             panic!("{why}");
         }
@@ -523,16 +523,16 @@ fn the_odometer_is_located_once_and_then_read_alone() {
     connect(Some(f64::from(ODOMETER)));
     commands.send(Command::ReadAll).unwrap();
     let Event::ReadFinished { report: Some(path) } = wait(&|e| matches!(e, Event::ReadFinished { .. })) else {
-        panic!("sin informe")
+        panic!("no report")
     };
     let report = std::fs::read_to_string(path).unwrap();
     for line in ["Modelo: Wrangler Sport", "Año: 2012", "Motor: 2.8 diésel", "Odómetro: 148.213 km", "Security Gateway: no tiene"] {
-        assert!(report.contains(line), "falta «{line}» en:\n{report}");
+        assert!(report.contains(line), "\"{line}\" is missing in:\n{report}");
     }
     std::fs::remove_dir_all(&root).unwrap();
 }
 
-/// Un número equivocado no deja nada guardado, y buscarlo no manda más que lecturas.
+/// A wrong number leaves nothing saved, and looking for it only sends reads.
 #[test]
 fn a_wrong_number_is_not_found() {
     let (mut adapter, requests) = connect(Simulator::frozen_at(0.0));
@@ -549,13 +549,13 @@ fn a_wrong_number_is_not_found() {
     assert!(requests.lock().unwrap().iter().all(|r| is_read_service(r[0])));
 }
 
-/// Leer, activar y volver atrás. Solo cambia un bit, y lo de antes queda en el disco.
+/// Read, turn on and go back. Only one bit changes, and the previous state stays on disk.
 #[test]
 fn the_led_option_changes_one_bit_and_can_be_undone() {
-    let root = std::env::temp_dir().join(format!("jeep-diag-luces-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("openobd-luces-{}", std::process::id()));
     let (sender, events) = mpsc::channel();
     let commands = worker::spawn(root.clone(), move |e| drop(sender.send(e)));
-    let next = || events.recv_timeout(Duration::from_secs(30)).expect("el hilo dejó de contestar");
+    let next = || events.recv_timeout(Duration::from_secs(30)).expect("the thread stopped answering");
     commands.send(Command::Connect(Target::Simulator)).unwrap();
 
     let run = |change| {
@@ -566,7 +566,7 @@ fn the_led_option_changes_one_bit_and_can_be_undone() {
                 Event::Traffic { sent: true, text } => sent.push(text),
                 Event::Config { config, changes } => state = Some(([0, 1].map(|i: usize| SETTINGS[i].is_on(&config).unwrap()), changes)),
                 Event::ConfigFinished { result } => return (state.unwrap(), result, sent),
-                Event::Error(why) => panic!("no debió fallar: {why}"),
+                Event::Error(why) => panic!("should not have failed: {why}"),
                 _ => {}
             }
         }
@@ -575,18 +575,18 @@ fn the_led_option_changes_one_bit_and_can_be_undone() {
 
     let (state, result, sent) = run(None);
     assert_eq!((state, result), (([false, false], vec![]), None));
-    assert!(!sent.iter().any(|t| t.starts_with("STPX") || t.starts_with("10")), "leer no abre sesión ni escribe");
+    assert!(!sent.iter().any(|t| t.starts_with("STPX") || t.starts_with("10")), "reading neither opens a session nor writes");
 
     let (state, result, sent) = run(Some((Choice::Known(&SETTINGS[0]), true)));
     assert_eq!(state, ([true, false], vec!["Bloque 03, dato 1: 10 → 12".to_owned()]));
     assert!(result.unwrap().0);
     assert_eq!(writes(&sent), ["STPXD:3B0312BE0202020200000300000000 00".replace(' ', "")]);
-    assert!(sent.contains(&"1081".to_owned()), "debe cerrar la sesión");
+    assert!(sent.contains(&"1081".to_owned()), "must close the session");
 
     let (_, result, sent) = run(Some((Choice::Known(&SETTINGS[0]), true)));
     assert!(result.unwrap().1.contains("Ya estaba") && writes(&sent).is_empty());
 
-    // Las altas se suman a las bajas, y se sacan sin tocarlas.
+    // The high beams are added to the low beams, and removed without touching them.
     let (state, _, sent) = run(Some((Choice::Known(&SETTINGS[1]), true)));
     assert_eq!(state.0, [true, true]);
     assert_eq!(writes(&sent), ["STPXD:3B0316BE020202020000030000000000"]);
@@ -606,7 +606,7 @@ fn the_led_option_changes_one_bit_and_can_be_undone() {
 
 #[test]
 fn a_refused_led_change_leaves_everything_as_it_was() {
-    use jeep_diag::settings::{Change, change};
+    use openobd::settings::{Change, change};
     let saved = |adapter: &mut Adapter| settings::read_config(adapter).unwrap();
     let mut simulator = Simulator::frozen_at(0.0);
     simulator.lights_locked = true;
@@ -618,7 +618,7 @@ fn a_refused_led_change_leaves_everything_as_it_was() {
         assert_eq!(saved(&mut adapter), first);
     }
 
-    // Sin respaldo no se escribe.
+    // Without a backup nothing is written.
     let (mut adapter, requests) = connect(Simulator::frozen_at(0.0));
     let result = change(&mut adapter, SETTINGS[1].edit(true), false).unwrap();
     assert!(matches!(result, Change::Unchanged(_)));
@@ -627,7 +627,7 @@ fn a_refused_led_change_leaves_everything_as_it_was() {
 
 #[test]
 fn every_setting_goes_and_comes_back() {
-    use jeep_diag::settings::{Change, change};
+    use openobd::settings::{Change, change};
     let (mut adapter, _) = connect(Simulator::frozen_at(0.0));
     let first = settings::read_config(&mut adapter).unwrap();
     for setting in &SETTINGS {
@@ -640,7 +640,7 @@ fn every_setting_goes_and_comes_back() {
     }
 }
 
-/// Dos que no entregan códigos por motivos distintos, y ninguno es una falla de lectura.
+/// Two that return no codes for different reasons, and neither is a read failure.
 #[test]
 fn the_steering_sensor_and_the_missing_tire_module_are_told_apart() {
     let (mut adapter, _) = connect(Simulator::frozen_at(0.0));
@@ -648,18 +648,18 @@ fn the_steering_sensor_and_the_missing_tire_module_are_told_apart() {
     let steering = scan("SAS");
     assert_eq!((steering.outcome, steering.identification.len()), (Outcome::CodesInAbs, 1));
     assert_eq!(scan("TPM").outcome, Outcome::NotFitted);
-    // Si el auto dice que sí lo trae, no contestar vuelve a ser un problema.
+    // If the car says it does have it, not answering is a problem again.
     let mut simulator = Simulator::frozen_at(0.0);
     simulator.equipment[0] |= 1;
     let (mut adapter, _) = connect(simulator);
     assert_eq!(vehicle::scan(&mut adapter, vehicle::find("TPM").unwrap()).unwrap().outcome, Outcome::Silent);
 }
 
-/// Foto, cambiar las unidades en el menú del tablero, comparar, y desde ahí cambiarlas aquí.
+/// Snapshot, change the units in the dashboard menu, compare, and from then on change them here.
 #[test]
 fn an_option_is_learned_from_the_dashboard_and_then_changed() {
-    use jeep_diag::learn;
-    use jeep_diag::settings::{Change, change};
+    use openobd::learn;
+    use openobd::settings::{Change, change};
     let simulator = Simulator::frozen_at(0.0);
     let units = Arc::clone(&simulator.units);
     let (mut adapter, requests) = connect(simulator);
@@ -678,34 +678,34 @@ fn an_option_is_learned_from_the_dashboard_and_then_changed() {
     *units.lock().unwrap() = 1;
     let (mut found, other) = learn::compare(cluster, 148_213.0, &before, &photo());
     assert!(other.is_empty() && found.len() == 1, "{found:?} {other:?}");
-    assert!(requests.lock().unwrap().iter().all(|r| is_read_service(r[0])), "aprender solo lee");
+    assert!(requests.lock().unwrap().iter().all(|r| is_read_service(r[0])), "learning only reads");
 
     let mut miles = found.remove(0);
     miles.name = "Unidades en millas".into();
-    // Sobrevive en el archivo del auto, y lo inválido no entra.
-    let mut known = jeep_diag::knowledge::Knowledge::default();
+    // It survives in the car's file, and anything invalid is kept out.
+    let mut known = openobd::knowledge::Knowledge::default();
     known.learn(miles.clone());
     let text = known.text() + "opcion;WCM;10;7;1;00;01;llave\n";
-    let known = jeep_diag::knowledge::Knowledge::parse(&text);
+    let known = openobd::knowledge::Knowledge::parse(&text);
     assert_eq!(known.learned, [miles.clone()]);
 
     assert_eq!(change(&mut adapter, miles.edit(false).unwrap(), true).unwrap(), Change::Done);
     assert_eq!(*units.lock().unwrap(), 0);
     assert_eq!(change(&mut adapter, miles.edit(true).unwrap(), true).unwrap(), Change::Done);
     assert_eq!(*units.lock().unwrap(), 1);
-    // Un tercer valor: la app no sabe qué es y no lo toca.
+    // A third value: the app does not know what it is and leaves it alone.
     *units.lock().unwrap() = 5;
     assert!(matches!(change(&mut adapter, miles.edit(false).unwrap(), true).unwrap(), Change::Unchanged(_)));
     assert_eq!(*units.lock().unwrap(), 5);
 }
 
-/// Sin saber dónde está el odómetro no se aprende nada; con él, la foto queda para después.
+/// Without knowing where the odometer is nothing is learned; with it, the snapshot is kept for later.
 #[test]
 fn learning_waits_for_the_odometer() {
-    let root = std::env::temp_dir().join(format!("jeep-diag-foto-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("openobd-foto-{}", std::process::id()));
     let (sender, events) = mpsc::channel();
     let commands = worker::spawn(root.clone(), move |e| drop(sender.send(e)));
-    let next = || events.recv_timeout(Duration::from_secs(30)).expect("el hilo dejó de contestar");
+    let next = || events.recv_timeout(Duration::from_secs(30)).expect("the thread stopped answering");
     let cluster = vehicle::find("CCN").unwrap();
     commands.send(Command::Connect(Target::Simulator)).unwrap();
     let photo = || {
@@ -725,7 +725,7 @@ fn learning_waits_for_the_odometer() {
     while !matches!(next(), Event::OdometerSearched { found: Some(_) }) {}
     assert_eq!(photo(), (Some(1), vec![]));
 
-    // La foto sobrevive a desconectarse, que es lo que hay que hacer para usar otro programa.
+    // The snapshot survives disconnecting, which is what has to be done to use another program.
     commands.send(Command::Disconnect).unwrap();
     commands.send(Command::Connect(Target::Simulator)).unwrap();
     commands.send(Command::Compare(cluster)).unwrap();
