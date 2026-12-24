@@ -10,7 +10,7 @@ https://github.com/user-attachments/assets/aa517f99-0309-4024-aa2a-32b1956a0495
 
 Shown with the simulated cars. [Video file](docs/video/openobd-demo.mp4) · [Credits](docs/video/CREDITS.md)
 
-The app is in English and Spanish. English arrives with the version after 0.17.0; until then, build it from source.
+The app is in English and Spanish.
 
 ## What it does
 

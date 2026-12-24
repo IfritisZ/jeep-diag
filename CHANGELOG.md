@@ -2,7 +2,7 @@
 
 Versions up to 0.15.0 were published as Jeep Diag.
 
-## Unreleased
+## [0.18.0] - 2026-12-24
 
 - The app is now also in English: screens, codes, guides, reports and files.
 - It starts in the computer's language. Whoever already used it stays in Spanish, and it can be changed on the start
