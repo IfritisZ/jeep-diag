@@ -11,9 +11,10 @@ use crate::pids;
 use crate::request::ClearOrder;
 use crate::vehicle::{self, MODULES, Module, ModuleReport, Outcome, PCM, read};
 
-/// Los airbags no se tocan, ni tampoco los computadores que la app no sabe qué son.
+/// Los airbags no se tocan, ni tampoco los computadores que la app no conoce bien: fuera del
+/// Wrangler, solo el motor y la caja, que son los que define la norma.
 pub fn is_allowed(module: &Module) -> bool {
-    module.short != "ORC" && MODULES.iter().any(|m| m == module)
+    !module.is_airbag() && MODULES.iter().any(|m| m == module)
 }
 
 /// Llave en ON y motor apagado. Si el motor no lo confirma, no se da por hecho.
@@ -116,6 +117,6 @@ mod tests {
     fn airbags_and_unknown_computers_are_never_cleared() {
         let excluded: Vec<_> = MODULES.iter().filter(|m| !is_allowed(m)).map(|m| m.short).collect();
         assert_eq!(excluded, ["ORC"]);
-        assert!(!vehicle::others().iter().any(is_allowed));
+        assert!(!crate::library::brands().flat_map(|b| crate::library::find(b, "").unwrap().modules()).any(|m| is_allowed(m) && m != PCM && m != crate::vehicle::TCM));
     }
 }

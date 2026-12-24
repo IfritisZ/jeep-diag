@@ -6,25 +6,29 @@ use jeep_diag::{console, recorder};
 use rust_glass::{Options, run};
 
 const HELP: &str = "\
-Jeep Diag: diagnóstico para Jeep Wrangler JK
+openOBD: diagnóstico de autos con un adaptador OBD
 
   jeep-diag                       abre la ventana
   jeep-diag --simulador           abre la ventana con el auto simulado
   jeep-diag --consola             lee todo sin abrir la ventana
       --simulador                 usa el auto simulado
-      --puerto NOMBRE             puerto del adaptador
+      --simulador-cx5             usa un Mazda CX-5 simulado
+      --simulador-accent          usa un Hyundai Accent simulado
+      --puerto NOMBRE             puerto del adaptador, o su dirección si es Wi-Fi (192.168.0.10:35000)
       --segundos N                además graba N segundos en vivo";
 
 fn main() -> Result<(), String> {
     let mut use_console = false;
-    let mut simulator = false;
+    let mut simulator = None;
     let mut port = None;
     let mut seconds = 0;
     let mut arguments = std::env::args().skip(1);
     while let Some(argument) = arguments.next() {
         match argument.as_str() {
             "--consola" => use_console = true,
-            "--simulador" => simulator = true,
+            "--simulador" => simulator = Some(Target::Simulator),
+            "--simulador-cx5" => simulator = Some(Target::SimulatedCx5),
+            "--simulador-accent" => simulator = Some(Target::SimulatedAccent),
             "--puerto" => port = Some(arguments.next().ok_or("falta el nombre del puerto")?),
             "--segundos" => {
                 let text = arguments.next().ok_or("faltan los segundos")?;
@@ -41,7 +45,7 @@ fn main() -> Result<(), String> {
     }
 
     let root = recorder::default_root();
-    let target = if simulator { Some(Target::Simulator) } else { port.map(Target::Port) };
+    let target = simulator.or(port.map(Target::Port));
     if use_console {
         let target = target
             .or_else(|| {
@@ -52,7 +56,7 @@ fn main() -> Result<(), String> {
     }
 
     let options = Options {
-        title: "Jeep Diag".into(),
+        title: "openOBD".into(),
         size: (1340.0, 868.0),
         min_size: (1120.0, 700.0),
         low_power: true,

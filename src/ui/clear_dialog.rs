@@ -4,13 +4,13 @@ use rust_glass::prelude::*;
 
 use super::look::{self, BODY, INK, Press};
 use super::JeepApp;
-use crate::vehicle::{MODULES, PCM, TCM};
+use crate::vehicle::{PCM, TCM};
 use crate::worker::Command;
 
 const WIDTH: f32 = 420.0;
 
 pub fn show(app: &mut JeepApp, ctx: &mut Context) {
-    let module = &MODULES[app.clearing];
+    let Some(module) = app.modules().get(app.clearing) else { return };
     let mut open = app.clear_open;
     let mut agreed = false;
     modal(ctx, Id::new("borrar"), &mut open, WIDTH, |ui| {

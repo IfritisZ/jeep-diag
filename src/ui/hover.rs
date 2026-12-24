@@ -123,20 +123,20 @@ fn distance_to_shape(outline: &[Vec2], p: Vec2) -> f32 {
     if outline.len() >= 3 && edges().all(|(a, b)| turn(*a, *b, p) >= 0.0) {
         return 0.0;
     }
-    edges().map(|(a, b)| crate::jeep::distance_to_segment(p, *a, *b)).fold(f32::MAX, f32::min)
+    edges().map(|(a, b)| crate::shape::distance_to_segment(p, *a, *b)).fold(f32::MAX, f32::min)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::jeep::{CENTER, Camera, Doors, HOME, Jeep};
+    use crate::shape::{Body, CENTER, Camera, Doors, HOME, Shape};
     use crate::vehicle::MODULES;
 
     fn car() -> Vec<Zone> {
         let stage = Rect { min: vec2(0.0, 0.0), max: vec2(700.0, 760.0) };
-        let jeep = Jeep::new(Doors::Two);
+        let jeep = Shape::new(Body::Wrangler(Doors::Two));
         let camera = Camera::new(HOME, CENTER, stage, jeep.wheelbase);
-        super::super::stage::zones(&jeep, &camera)
+        super::super::stage::zones(&jeep, &camera, &MODULES)
     }
 
     /// Un pulso nada firme: tres píxeles para cada lado, distinto en cada cuadro.

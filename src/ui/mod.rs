@@ -1,6 +1,7 @@
 //! La ventana: estado, avisos que llegan del hilo del auto y distribución general.
 
 mod bar;
+mod car_dialog;
 mod checks_page;
 mod clear_dialog;
 mod faults;
@@ -31,13 +32,13 @@ use crate::elm::AdapterInfo;
 use crate::explore::Finding;
 use crate::dtc::Dtc;
 use crate::guide::{self, Lamp};
-use crate::jeep::{CENTER, Doors, HOME, Jeep, Point, View};
 use crate::knowledge::{Knowledge, Named};
 use crate::link::{self, PortInfo};
 use crate::live::{SPEED, Sample};
 use crate::learn::Learned;
 use crate::settings::{Config, Drivetrain, SETTINGS};
-use crate::vehicle::{self, EngineSnapshot, MODULES, Module, ModuleReport, Outcome, Version};
+use crate::shape::{Body, CENTER, Doors, HOME, Point, Shape, View};
+use crate::vehicle::{self, EngineSnapshot, Family, Module, ModuleReport, Outcome, Version};
 use crate::worker::{self, Choice, Command, Event, Target};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -122,6 +123,7 @@ impl Exploration {
 /// El dato al que se le está poniendo nombre, con lo escrito hasta ahora.
 struct Naming {
     module: usize,
+    short: &'static str,
     question: Vec<u8>,
     offset: usize,
     /// La pestaña elegida: la primera es un byte.
@@ -133,10 +135,11 @@ struct Naming {
 }
 
 impl Naming {
-    fn new(module: usize, question: Vec<u8>, offset: usize, existing: Option<&Named>) -> Self {
+    fn new(module: usize, short: &'static str, question: Vec<u8>, offset: usize, existing: Option<&Named>) -> Self {
         let decimal = |v: f64| v.to_string().replace('.', ",");
         Self {
             module,
+            short,
             question,
             offset,
             length: existing.map_or(0, |n| n.length - 1),
@@ -151,7 +154,7 @@ impl Naming {
     fn named(&self) -> Option<Named> {
         let decimal = |text: &str| text.trim().replace(',', ".").parse().ok().filter(|v: &f64| v.is_finite());
         Some(Named {
-            module: MODULES[self.module].short.to_owned(),
+            module: self.short.to_owned(),
             question: self.question.clone(),
             offset: self.offset,
             length: self.length + 1,
@@ -239,6 +242,12 @@ pub struct JeepApp {
     /// Recién abierta: el cursor parte en su campo.
     odometer_focus: bool,
     seeking_odometer: bool,
+    /// La ventana para elegir el auto, y lo que se ha escrito para buscarlo.
+    car_open: bool,
+    car_typed: String,
+    car_focus: bool,
+    /// La dirección del adaptador, si es Wi-Fi.
+    wifi: Option<String>,
 
     /// Lo que ocupan arriba los botones de la ventana, si van sobre la app.
     top: f32,
@@ -246,7 +255,8 @@ pub struct JeepApp {
     tab: usize,
     selected: Option<usize>,
     hover: hover::Hover,
-    reports: [Option<ModuleReport>; MODULES.len()],
+    /// Uno por cada computador de la lista de este auto.
+    reports: Vec<Option<ModuleReport>>,
     /// Los que contestaron fuera de la lista de la app.
     others: Vec<ModuleReport>,
     known: Knowledge,
@@ -266,7 +276,7 @@ pub struct JeepApp {
     chart_window: usize,
     traffic: VecDeque<(bool, String)>,
 
-    explorations: [Option<Exploration>; MODULES.len()],
+    explorations: Vec<Option<Exploration>>,
     exploring: Option<usize>,
 
     check: usize,
@@ -277,8 +287,10 @@ pub struct JeepApp {
     flares: Vec<Flare>,
     analyzed: f64,
 
-    doors: Doors,
-    jeep: Jeep,
+    /// Qué auto es; de eso salen la lista de computadores y el dibujo.
+    family: Family,
+    body: Body,
+    shape: Shape,
     drawing: stage::Drawing,
     view: View,
     wheel_angle: f32,
@@ -288,7 +300,8 @@ impl JeepApp {
     pub fn new(root: PathBuf) -> Self {
         let (notify, events) = mpsc::channel();
         let (update_notify, update_events) = mpsc::channel();
-        let doors = load_doors(&root);
+        let (family, body) = load_car(&root);
+        let count = family.modules().len();
         let last_config = last_car(&root);
         Self {
             root,
@@ -319,12 +332,16 @@ impl JeepApp {
             odometer_typed: String::new(),
             odometer_focus: false,
             seeking_odometer: false,
+            car_open: false,
+            car_typed: String::new(),
+            car_focus: false,
+            wifi: None,
             top: 0.0,
             page: Page::Car,
             tab: 0,
             selected: None,
             hover: hover::Hover::default(),
-            reports: Default::default(),
+            reports: vec![None; count],
             others: Vec::new(),
             known: Knowledge::default(),
             last_config,
@@ -339,7 +356,7 @@ impl JeepApp {
             live_names: Vec::new(),
             chart_window: 0,
             traffic: VecDeque::new(),
-            explorations: Default::default(),
+            explorations: std::iter::repeat_with(|| None).take(count).collect(),
             exploring: None,
             check: 0,
             running: None,
@@ -348,8 +365,9 @@ impl JeepApp {
             flares: Vec::new(),
             analyzed: 0.0,
             drawing: stage::Drawing::default(),
-            jeep: Jeep::new(doors),
-            doors,
+            shape: Shape::new(body),
+            family,
+            body,
             view: HOME,
             wheel_angle: 0.0,
         }
@@ -406,15 +424,56 @@ impl JeepApp {
     /// Desde dónde mirar lo elegido, y hacia qué punto. Si es la central y tiene una luz
     /// con falla, se mira desde la esquina de esa luz.
     fn framing(&self) -> (View, Point) {
-        let short = self.selected.map(|i| MODULES[i].short);
-        let Some(part) = short.and_then(|s| self.jeep.part(s)) else { return (HOME, CENTER) };
-        if short == Some("TIPM")
+        let module = self.selected.map(|i| &self.modules()[i]);
+        let Some(part) = module.and_then(|m| self.shape.part(m)) else { return (HOME, CENTER) };
+        if module.is_some_and(|m| m.short == "TIPM")
             && let Some(&(_, lamp, left)) = self.failed_lamps().first()
         {
-            return self.jeep.lamp_framing(part.anchor, lamp, left);
+            return self.shape.lamp_framing(part.anchor, lamp, left);
         }
         let toward = |i: usize| CENTER[i] + (part.anchor[i] - CENTER[i]) * 0.8;
         (part.view, [toward(0), toward(1), toward(2)])
+    }
+
+    pub fn modules(&self) -> &'static [Module] {
+        self.family.modules()
+    }
+
+    /// Lo que la app sabe del Wrangler JK no vale para otro auto.
+    fn is_wrangler(&self) -> bool {
+        self.family == Family::Wrangler
+    }
+
+    fn index_of(&self, module: &Module) -> Option<usize> {
+        self.modules().iter().position(|m| m.short == module.short)
+    }
+
+    /// Abre la lista de autos.
+    pub fn ask_car(&mut self) {
+        self.car_open = true;
+        self.car_focus = true;
+        self.car_typed.clear();
+    }
+
+    pub fn type_car(&mut self, text: &str) {
+        self.car_typed = text.to_owned();
+    }
+
+    /// Un modelo vacío es «no está en la lista».
+    pub fn choose_car(&mut self, brand: &str, model: &str) {
+        self.car_open = false;
+        self.send(Command::Choose(brand.to_owned(), model.to_owned()));
+    }
+
+    fn set_family(&mut self, family: Family) {
+        if self.family != family {
+            self.family = family;
+            self.selected = None;
+            self.compared = None;
+            self.config = None;
+            self.clear_readings();
+        }
+        self.reshape();
     }
 
     pub fn read_all(&mut self) {
@@ -446,6 +505,9 @@ impl JeepApp {
     /// Ruedas y diferencial configurados: lo recién leído, lo que ya se sabía de este auto o,
     /// sin conexión, lo del último.
     fn drivetrain(&self) -> Option<Drivetrain> {
+        if !self.is_wrangler() {
+            return None;
+        }
         let read = self.config.as_ref().map(|(config, _)| config);
         let last = matches!(self.link, Link::Off).then_some(&self.last_config);
         read.into_iter().chain([&self.known.config]).chain(last).find_map(Drivetrain::from_config)
@@ -458,7 +520,7 @@ impl JeepApp {
     /// La foto de un computador, o qué cambió desde ella. Solo leen.
     pub fn learn(&mut self, module: usize, compare: bool) {
         if self.is_idle() {
-            let target = &MODULES[module];
+            let target = &self.modules()[module];
             self.exploring = Some(module);
             self.compared = None;
             self.activity = Activity::Exploring { done: 0, total: 1, found: 0 };
@@ -491,7 +553,7 @@ impl JeepApp {
         self.explorations[module] = None;
         self.naming = None;
         self.activity = Activity::Exploring { done: 0, total: 1, found: 0 };
-        self.send(Command::Explore { module: &MODULES[module], search });
+        self.send(Command::Explore { module: &self.modules()[module], search });
     }
 
     pub fn discover(&mut self) {
@@ -513,8 +575,9 @@ impl JeepApp {
 
     /// Abre la ficha para ponerle nombre a un byte.
     pub fn name_byte(&mut self, module: usize, question: Vec<u8>, offset: usize) {
-        let existing = self.known.names_of(MODULES[module].short).find(|n| n.question == question && n.offset == offset);
-        self.naming = Some(Naming::new(module, question, offset, existing));
+        let short = self.modules()[module].short;
+        let existing = self.known.names_of(short).find(|n| n.question == question && n.offset == offset);
+        self.naming = Some(Naming::new(module, short, question, offset, existing));
     }
 
     /// El último valor de un dato con nombre: de la exploración, o de la grabación.
@@ -576,6 +639,9 @@ impl JeepApp {
 
     /// Las luces del auto con falla, primero la más urgente: el código, cuál es y si es la izquierda.
     fn failed_lamps(&self) -> Vec<(&str, Lamp, bool)> {
+        if !self.is_wrangler() {
+            return Vec::new();
+        }
         let mut codes: Vec<&Dtc> = self.reports.iter().flatten().flat_map(|r| &r.codes).collect();
         codes.sort_by_key(|c| c.state().1);
         codes.iter().filter_map(|c| guide::lamp(&c.code).map(|(lamp, left)| (c.code.as_str(), lamp, left))).collect()
@@ -647,16 +713,17 @@ impl JeepApp {
                 }
                 Event::ReadStarted => {
                     self.clear_readings();
-                    self.activity = Activity::Reading { name: "Chasis", step: 0, total: MODULES.len() };
+                    self.activity = Activity::Reading { name: "Chasis", step: 0, total: self.modules().len() };
                 }
                 Event::Reading { module, step, total } => {
                     self.activity = Activity::Reading { name: module.name, step, total };
                 }
                 Event::Vin(vin) => self.identify(vin),
+                Event::Family(family) => self.set_family(family),
                 Event::Odometer(km) => self.odometer = km,
                 Event::Engine(engine) => self.engine = Some(engine),
                 Event::Module(report) => {
-                    if let Some(i) = index_of(report.module) {
+                    if let Some(i) = self.index_of(report.module) {
                         self.reports[i] = Some(report);
                     } else {
                         self.others.retain(|r| r.module != report.module);
@@ -697,7 +764,7 @@ impl JeepApp {
                 }
                 Event::PhotoTaken { count: None, .. } => {}
                 Event::Compared { module, found, other } => {
-                    self.compared = index_of(module).map(|i| (i, found, other));
+                    self.compared = self.index_of(module).map(|i| (i, found, other));
                 }
                 Event::ConfigFinished { result } => {
                     self.activity = Activity::Idle;
@@ -746,7 +813,7 @@ impl JeepApp {
                     ctx.toast(Some(Icon::Check), format!("Grabación guardada: {rows} lecturas"));
                 }
                 Event::ExploreStarted { module } => {
-                    self.exploring = index_of(module);
+                    self.exploring = self.index_of(module);
                 }
                 Event::Exploring { done, total, found } => {
                     self.activity = Activity::Exploring { done, total, found };
@@ -796,13 +863,22 @@ impl JeepApp {
     pub fn identify(&mut self, vin: Option<String>) {
         self.vin = vin;
         self.vin_asked = true;
-        let Some(version) = self.version().filter(|v| v.doors != self.doors) else { return };
-        self.doors = version.doors;
-        self.jeep = Jeep::new(self.doors);
+        if self.version().is_some() {
+            self.set_family(Family::Wrangler);
+        }
+    }
+
+    fn reshape(&mut self) {
+        let Some(body) = vehicle::body(self.family, self.vin.as_deref()) else { return };
         // El simulador no es el auto de nadie: no se recuerda.
         if !self.is_simulated() {
-            save_doors(&self.root, self.doors);
+            save_car(&self.root, self.family, body);
         }
+        if body == self.body {
+            return;
+        }
+        self.body = body;
+        self.shape = Shape::new(body);
         if self.selected.is_some() {
             self.select(self.selected);
         }
@@ -813,12 +889,13 @@ impl JeepApp {
     }
 
     fn clear_readings(&mut self) {
-        self.reports = Default::default();
+        let count = self.modules().len();
+        self.reports = vec![None; count];
         self.others.clear();
         self.naming = None;
         self.engine = None;
         self.last_report = None;
-        self.explorations = Default::default();
+        self.explorations = std::iter::repeat_with(|| None).take(count).collect();
     }
 
     /// Mientras no haya conexión, mira cada dos segundos si enchufaron el adaptador.
@@ -830,8 +907,9 @@ impl JeepApp {
         if self.ports_checked.is_none_or(|at| ctx.time - at >= EVERY) {
             self.ports_checked = Some(ctx.time);
             let chosen = self.ports.get(self.port).map(|p| p.name.clone());
-            // Solo USB: macOS siempre ofrece además un puerto Bluetooth que no es el adaptador.
-            self.ports = link::list_ports().into_iter().filter(|p| p.is_usb).collect();
+            // Primero los USB: los Bluetooth pueden ser unos audífonos.
+            self.ports = link::list_ports();
+            self.ports.sort_by_key(|p| !p.is_usb);
             self.port = self.ports.iter().position(|p| Some(&p.name) == chosen.as_ref()).unwrap_or(0);
         }
         ctx.request_repaint_after(Duration::from_secs_f64(EVERY));
@@ -846,7 +924,7 @@ impl JeepApp {
         let kmh = self.samples.back().and_then(|s| s.get(SPEED)).unwrap_or(0.0) as f32;
         if self.activity == Activity::Live && kmh > 0.0 {
             // A escala real giraría tan rápido que se vería quieta.
-            self.wheel_angle += kmh / 3.6 / crate::jeep::TIRE_RADIUS * ctx.dt * 0.12;
+            self.wheel_angle += kmh / 3.6 / self.shape.tire * ctx.dt * 0.12;
             ctx.request_repaint();
         }
     }
@@ -888,7 +966,7 @@ impl App for JeepApp {
         if self.activity == Activity::Live && ctx.input.take_key(Key::Space) {
             self.mark_fault(ctx);
         }
-        let asking = self.error_open || self.clear_open || self.setting_open || self.odometer_open || self.update_open;
+        let asking = self.error_open || self.clear_open || self.setting_open || self.odometer_open || self.update_open || self.car_open;
         if self.page == Page::Car && self.selected.is_some() && !asking && ctx.input.take_key(Key::Escape) {
             // Primero se cierra lo que está encima.
             if self.naming.take().is_none() {
@@ -929,17 +1007,10 @@ impl App for JeepApp {
         clear_dialog::show(self, ctx);
         settings_dialog::show(self, ctx);
         odometer_dialog::show(self, ctx);
+        car_dialog::show(self, ctx);
         update_dialog::show(self, ctx);
         alert(ctx, Id::new("error"), &mut self.error_open, "Atención", &self.error, &["Entendido"]);
     }
-}
-
-fn index_of(module: &Module) -> Option<usize> {
-    index_of_short(module.short)
-}
-
-fn index_of_short(short: &str) -> Option<usize> {
-    MODULES.iter().position(|m| m.short == short)
 }
 
 /// El mismo ángulo, pero por el camino corto desde donde está la cámara.
@@ -959,16 +1030,33 @@ fn last_car(root: &Path) -> Config {
         .unwrap_or_default()
 }
 
-/// La forma del último auto conectado, para dibujarlo mientras no hay conexión.
-fn load_doors(root: &Path) -> Doors {
+/// El último auto conectado, para mostrarlo mientras no hay conexión.
+fn load_car(root: &Path) -> (Family, Body) {
     let saved = std::fs::read_to_string(root.join("ajustes.txt")).unwrap_or_default();
-    if saved.contains("puertas=4") { Doors::Four } else { Doors::Two }
+    let doors = match saved.lines().find_map(|l| l.strip_prefix("puertas=")) {
+        Some("4") => Some(Doors::Four),
+        Some(_) => Some(Doors::Two),
+        None => None,
+    };
+    let chosen = saved.lines().find_map(|l| l.strip_prefix("auto=")).and_then(|car| car.split_once(';'));
+    let family = match (doors, chosen) {
+        (Some(_), _) => Family::Wrangler,
+        (None, Some((brand, model))) => Family::chosen(brand, model).unwrap_or(Family::Other),
+        (None, None) => Family::Other,
+    };
+    let body = vehicle::body(family, None).unwrap_or(Body::Wrangler(doors.unwrap_or(Doors::Two)));
+    (family, body)
 }
 
-fn save_doors(root: &Path, doors: Doors) {
+fn save_car(root: &Path, family: Family, body: Body) {
+    let text = match (body, family) {
+        (Body::Wrangler(doors), _) => format!("puertas={}\n", if doors == Doors::Four { 4 } else { 2 }),
+        (_, Family::Library(car)) => format!("auto={};{}\n", car.brand(), car.model().unwrap_or_default()),
+        _ => return,
+    };
     // Es solo el dibujo: si no se puede guardar, no vale la pena molestar.
     let _ = std::fs::create_dir_all(root);
-    let _ = std::fs::write(root.join("ajustes.txt"), format!("puertas={}\n", if doors == Doors::Four { 4 } else { 2 }));
+    let _ = std::fs::write(root.join("ajustes.txt"), text);
 }
 
 /// Abre una carpeta o archivo con el programa del sistema.
@@ -992,17 +1080,22 @@ mod tests {
     fn the_drawing_takes_the_shape_of_the_connected_car() {
         let root = std::env::temp_dir().join(format!("jeep-diag-forma-{}", std::process::id()));
         let mut app = JeepApp::new(root.clone());
-        assert_eq!(app.doors, Doors::Two);
+        assert_eq!((app.body, app.modules().len()), (Body::Other, 2));
         app.identify(Some("1C4BJWDG0CL000000".into()));
-        assert_eq!((app.doors, app.jeep.wheelbase), (Doors::Four, Doors::Four.wheelbase()));
+        assert_eq!((app.body, app.shape.wheelbase), (Body::Wrangler(Doors::Four), Doors::Four.wheelbase()));
         // Al abrir la próxima vez parte con el último auto conectado.
-        assert_eq!(JeepApp::new(root.clone()).doors, Doors::Four);
+        assert_eq!(JeepApp::new(root.clone()).body, Body::Wrangler(Doors::Four));
         // Un chasis que no se pudo leer o no se conoce no cambia nada.
         app.identify(None);
         app.identify(Some("S1MULAD0R00000000".into()));
-        assert_eq!(app.doors, Doors::Four);
+        assert_eq!(app.body, Body::Wrangler(Doors::Four));
         app.identify(Some("1C4BJWA50CL000000".into()));
-        assert_eq!((app.doors, app.jeep.wheelbase), (Doors::Two, Doors::Two.wheelbase()));
+        assert_eq!((app.body, app.shape.wheelbase), (Body::Wrangler(Doors::Two), Doors::Two.wheelbase()));
+        // Otro auto trae otra lista, y también se recuerda.
+        app.vin = None;
+        app.set_family(Family::chosen("Mazda", "CX 5").unwrap());
+        assert_eq!((app.body, app.reports.len()), (Body::Cx5, app.modules().len()));
+        assert_eq!(JeepApp::new(root.clone()).family, app.family);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
@@ -1013,6 +1106,7 @@ mod tests {
         std::fs::create_dir_all(&cars).unwrap();
         let block = |tire: &str| format!("config;0C;0C8A03E80AA0{tire}FFFF0000111B0000000000\n");
         std::fs::write(cars.join("1C4BJWA50CL000000.txt.viejo"), block("0935")).unwrap();
+        std::fs::write(root.join("ajustes.txt"), "puertas=2\n").unwrap();
         assert_eq!(JeepApp::new(root.clone()).drivetrain(), None);
         std::fs::write(cars.join("1C4BJWDG0CL000000.txt"), block("09DD")).unwrap();
         let mut app = JeepApp::new(root.clone());

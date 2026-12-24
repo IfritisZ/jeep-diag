@@ -6,11 +6,10 @@ use super::look::{self, INK, Press};
 use super::{Activity, JeepApp, Page};
 use crate::live::{RPM, SPEED};
 use crate::pids::number;
-use crate::vehicle::MODULES;
 use crate::worker::Command;
 
 pub fn show(app: &mut JeepApp, ctx: &mut Context, area: Rect) {
-    let explored = app.exploring.map_or("", |i| MODULES[i].name);
+    let explored = app.exploring.map_or("", |i| app.modules()[i].name);
     let exploring = if app.seeking_odometer { format!("Buscando el odómetro en {explored}") } else { format!("Explorando {explored}") };
     let watching = format!("Mirando qué cambia en {explored}");
     let (mode, width) = match app.activity {

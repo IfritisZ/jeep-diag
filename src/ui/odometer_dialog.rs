@@ -16,7 +16,7 @@ pub fn show(app: &mut JeepApp, ctx: &mut Context) {
         ui.spacing = 6.0;
         look::heading(ui, "¿Cuánto marca el odómetro?");
         ui.space(2.0);
-        look::note(ui, "El fabricante no publica dónde guarda ese número cada Jeep. Escribe lo que dice el tablero y la app lo busca entre los datos del auto. Se hace una vez: después lo lee sola.");
+        look::note(ui, "El fabricante no publica dónde guarda ese número cada auto. Escribe lo que dice el tablero y la app lo busca entre los datos del auto. Se hace una vez: después lo lee sola.");
         ui.space(8.0);
         let width = ui.available_width();
         let field = ui.add(TextEdit::new(&mut app.odometer_typed).hint("Kilómetros, por ejemplo 148.213").width(width));

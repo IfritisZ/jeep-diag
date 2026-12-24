@@ -1,7 +1,7 @@
-//! Un Jeep de mentira detrás de un adaptador de mentira, para probar sin auto.
+//! Un auto de mentira detrás de un adaptador de mentira, para probar sin auto.
 //!
 //! Sirve para revisar que el programa funciona, no que las direcciones o los
-//! significados sean los de este Jeep: el simulador usa las mismas suposiciones.
+//! significados sean los de un auto real: el simulador usa las mismas suposiciones.
 
 use std::collections::{BTreeSet, VecDeque};
 use std::io;
@@ -15,6 +15,12 @@ use crate::pids::PIDS;
 pub const VIN: &str = "1C4BJWA50CL000000";
 /// Lo que marca su tablero.
 pub const ODOMETER: u32 = 148_213;
+
+/// Un CX-5 inventado, también con el número de serie en cero.
+pub const CX5_VIN: &str = "JM3KF0000N0000000";
+pub const ACCENT_VIN: &str = "KMHC00000M0000000";
+pub const ACCENT_ODOMETER: u32 = 48_250;
+pub const CX5_ODOMETER: u32 = 48_213;
 
 /// Todo lo que le llegó al auto de mentira, para comprobar qué se le mandó.
 pub type RequestLog = Arc<Mutex<Vec<Vec<u8>>>>;
@@ -41,13 +47,30 @@ pub enum GearboxSpeaks {
     ObdOnly,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Wrangler,
+    Cx5,
+    Accent,
+    /// Uno que solo atiende direcciones de 29 bits, como los Honda, a 500 o a 250 kbit/s.
+    Wide { slow: bool },
+}
+
 pub struct Simulator {
+    pub kind: Kind,
+    /// Con el botón de partida apretado una sola vez: el motor y varios más siguen apagados.
+    pub half_on: bool,
+    /// Un ELM327 de los baratos, que no conoce las órdenes nuevas.
+    pub basic_adapter: bool,
+    /// La red elegida, como la nombra el adaptador, y los tres bits altos de las direcciones largas.
+    protocol: String,
+    priority: u32,
     pub gearbox: GearboxSpeaks,
     pub vin: &'static str,
     /// Los frenos y la palanca están donde los tiene el Wrangler JL.
     pub jl_addresses: bool,
     /// A qué direcciones se les ha preguntado.
-    pub asked: Arc<Mutex<BTreeSet<u16>>>,
+    pub asked: Arc<Mutex<BTreeSet<u32>>>,
     /// Pierde este trozo de cada respuesta larga, como un cable con mal contacto.
     pub lose_piece: Option<usize>,
     /// Como si la llave estuviera en OFF.
@@ -57,9 +80,9 @@ pub struct Simulator {
     trip: Trip,
     requests: Arc<Mutex<Vec<Vec<u8>>>>,
     echo: bool,
-    target: u16,
+    target: u32,
     /// A quiénes les borraron los códigos y no han vuelto a fallar.
-    cleared: BTreeSet<u16>,
+    cleared: BTreeSet<u32>,
     /// Si la caja ya aceptó la llave de desbloqueo, para dejar leer su memoria.
     unlocked: bool,
     /// La configuración de las luces de la central, y si tiene abierta la sesión para cambiarla.
@@ -92,6 +115,16 @@ impl Simulator {
         Self { trip: Trip::Parked, ..simulator }
     }
 
+    /// Un Hyundai Accent estacionado, con la llave en ON.
+    pub fn accent() -> Self {
+        Self { kind: Kind::Accent, vin: ACCENT_VIN, gearbox: GearboxSpeaks::Uds, ..Self::real_time() }
+    }
+
+    /// Un Mazda CX-5 estacionado, con la llave en ON.
+    pub fn cx5() -> Self {
+        Self { kind: Kind::Cx5, vin: CX5_VIN, gearbox: GearboxSpeaks::Uds, ..Self::real_time() }
+    }
+
     /// Sin esperas y con el recorrido detenido en un segundo dado.
     pub fn frozen_at(seconds: f64) -> Self {
         Self::new(Duration::ZERO, move || seconds)
@@ -99,9 +132,14 @@ impl Simulator {
 
     fn new(latency: Duration, clock: impl Fn() -> f64 + Send + 'static) -> Self {
         Self {
+            kind: Kind::Wrangler,
+            basic_adapter: false,
+            protocol: "ATSP6".into(),
+            priority: 0x18,
             gearbox: GearboxSpeaks::Kwp,
             vin: VIN,
             jl_addresses: false,
+            half_on: false,
             asked: Arc::default(),
             lose_piece: None,
             ignition_off: false,
@@ -165,6 +203,11 @@ impl Simulator {
         }
         let answer = if line.is_empty() {
             String::new()
+        } else if self.basic_adapter && ["ST", "ATCEA", "ATAT"].iter().any(|new| line.starts_with(new)) {
+            "?".into()
+        } else if line.starts_with("STP5") {
+            self.protocol = line.into();
+            "OK".into()
         } else if let Some(command) = line.strip_prefix("AT") {
             self.adapter_command(command)
         } else if line.starts_with("STCFCPA") {
@@ -188,7 +231,14 @@ impl Simulator {
 
     fn adapter_command(&mut self, command: &str) -> String {
         if let Some(id) = command.strip_prefix("SH") {
-            self.target = u16::from_str_radix(id, 16).unwrap_or(0);
+            let long = if id.len() > 3 { self.priority << 24 } else { 0 };
+            self.target = u32::from_str_radix(id, 16).unwrap_or(0) | long;
+        }
+        if let Some(priority) = command.strip_prefix("CP") {
+            self.priority = u32::from_str_radix(priority, 16).unwrap_or(0);
+        }
+        if command.starts_with("SP") {
+            self.protocol = format!("AT{command}");
         }
         match command {
             "Z" => {
@@ -214,7 +264,21 @@ impl Simulator {
         if self.ignition_off {
             return "CAN ERROR".into();
         }
-        let Some((id, messages)) = self.answer(&request) else {
+        let right_speed = match self.kind {
+            Kind::Wide { slow } => slow == ["ATSP8", "ATSP9"].contains(&self.protocol.as_str()),
+            _ => self.protocol == "ATSP6" || self.protocol == "ATSP7",
+        };
+        if !right_speed {
+            return if self.protocol.starts_with("STP") { "NO DATA".into() } else { "CAN ERROR".into() };
+        }
+        let answer = match self.kind {
+            Kind::Wrangler => self.answer(&request).map(|(id, m)| (u32::from(id), m)),
+            Kind::Cx5 if self.half_on && ![0x7E1, 0x726, 0x760].contains(&self.target) => None,
+            Kind::Cx5 => self.answer_cx5(&request),
+            Kind::Accent => self.answer_accent(&request),
+            Kind::Wide { .. } => self.answer_wide(&request),
+        };
+        let Some((id, messages)) = answer else {
             std::thread::sleep(self.latency * 6);
             return "NO DATA".into();
         };
@@ -222,7 +286,7 @@ impl Simulator {
         lines.join("\r")
     }
 
-    fn frames(&self, id: u16, message: &[u8]) -> Vec<String> {
+    fn frames(&self, id: u32, message: &[u8]) -> Vec<String> {
         let line = |mut data: Vec<u8>| {
             data.resize(8, 0x00);
             format!("{id:03X}{}", crate::request::hex(&data))
@@ -255,6 +319,99 @@ impl Simulator {
         if let Trip::Driving { since, .. } = self.trip { Drive::at(now - since) } else { Drive::PARKED }
     }
 
+    /// Honda y otros: el motor es el 10 y quien pregunta el F1.
+    fn answer_wide(&mut self, request: &[u8]) -> Option<(u32, Vec<Vec<u8>>)> {
+        if self.target != 0x18DA_10F1 {
+            return None;
+        }
+        let drive = self.drive(request);
+        let answer = match request {
+            [0x09, 0x02] => [&[0x49, 0x02, 0x01][..], self.vin.as_bytes()].concat(),
+            _ => engine(request, &drive, false).unwrap_or_else(|| vec![0x7F, request[0], 0x11]),
+        };
+        Some((0x18DA_F110, vec![answer]))
+    }
+
+    /// Las direcciones y los datos, según la biblioteca pública: lo mismo que supone la app.
+    fn answer_cx5(&mut self, request: &[u8]) -> Option<(u32, Vec<Vec<u8>>)> {
+        let drive = self.drive(request);
+        let target = self.target;
+        self.asked.lock().expect("registro del simulador").insert(target);
+        let parked = drive.rpm == 0.0;
+        let cleared = self.cleared.contains(&target);
+        let data = |bytes: &[u8]| Some([&[0x62, request[1], request[2]][..], bytes].concat());
+        let answer = match (target, request) {
+            (0x7E0, [0x04]) | (0x7E1, [0x14, 0xFF, 0xFF, 0xFF]) if parked => {
+                self.cleared.insert(target);
+                Some(vec![request[0] + 0x40])
+            }
+            (0x7E0, [0x09, 0x02]) => Some([&[0x49, 0x02, 0x01][..], self.vin.as_bytes()].concat()),
+            (0x7E0, [0x22, 0x13, 0x10]) => data(&[0x33, 0x90]),
+            (0x7E0, [0x22, 0x05, 0x19]) => data(&[0x05, 0xDC]),
+            (0x7E0, [0x02 | 0x06, ..]) => None,
+            (0x7E0, [0x07]) => Some(vec![0x47, 0]),
+            (0x7E0, [0x19, 0x02, _]) if !cleared => Some(vec![0x59, 0x02, 0xFF, 0x04, 0x56, 0x00, 0x08]),
+            (0x7E0, _) => engine(request, &drive, cleared),
+            (0x7E1, [0x22, 0x1E, 0x1C]) => data(&(84u16 * 16).to_be_bytes()),
+            (0x7E1, [0x22, 0x1E, 0x12]) => data(&[if parked { 0 } else { drive.gear }]),
+            (0x720, [0x22, 0xDD, 0x01]) => data(&CX5_ODOMETER.to_be_bytes()[1..]),
+            (0x720, [0x22, 0x61, 0xB1]) => data(&[38]),
+            (0x720, [0x22, 0x2A, wheel @ 0x05..=0x08]) => data(&[172 + wheel % 4]),
+            (0x720, [0x22, 0x2A, wheel @ 0x0A..=0x0D]) => data(&[72 + wheel % 3]),
+            (0x726, [0x22, 0x40, 0x28]) => data(&[209]),
+            (0x726, [0x22, 0x40, 0x29]) => data(&[62]),
+            (0x726, [0x22, 0x40, 0x2A]) => data(&12_610u16.to_be_bytes()),
+            // Se quedó sin saber de la cámara, alguna vez.
+            (0x760, [0x19, 0x02, _]) => Some(vec![0x59, 0x02, 0xFF, 0xC2, 0x35, 0x00, 0x08]),
+            (0x7E1 | 0x720 | 0x726 | 0x730 | 0x737, [0x19, 0x02, _]) => Some(vec![0x59, 0x02, 0xFF]),
+            (0x7E1 | 0x720 | 0x726 | 0x730 | 0x737 | 0x760, [0x22, 0xF1, 0x88]) => data(b"SIMULADO-CX5"),
+            (0x7E1 | 0x720 | 0x726 | 0x730 | 0x737 | 0x760, _) => None,
+            _ => return None,
+        };
+        let refusal = if request[0] == 0x22 { 0x31 } else { 0x11 };
+        Some((target + 8, vec![answer.unwrap_or_else(|| vec![0x7F, request[0], refusal])]))
+    }
+
+    /// Unos contestan UDS y otros solo el idioma antiguo, como pasa en estos Hyundai.
+    fn answer_accent(&mut self, request: &[u8]) -> Option<(u32, Vec<Vec<u8>>)> {
+        let drive = self.drive(request);
+        let target = self.target;
+        self.asked.lock().expect("registro del simulador").insert(target);
+        let parked = drive.rpm == 0.0;
+        let cleared = self.cleared.contains(&target);
+        let answer = match (target, request) {
+            (0x7E0, [0x04]) | (0x7E1, [0x14, 0xFF, 0xFF, 0xFF]) if parked => {
+                self.cleared.insert(target);
+                Some(vec![request[0] + 0x40])
+            }
+            (0x7E0, [0x09, 0x02]) => Some([&[0x49, 0x02, 0x01][..], self.vin.as_bytes()].concat()),
+            (0x7E0, [0x02 | 0x06, ..]) => None,
+            (0x7E0, [0x07]) => Some(vec![0x47, 0]),
+            // Falla de encendido en el cilindro 2, alguna vez.
+            (0x7E0, [0x19, 0x02, _]) if !cleared => Some(vec![0x59, 0x02, 0xFF, 0x03, 0x02, 0x00, 0x08]),
+            (0x7E0, _) => engine(request, &drive, cleared),
+            // Sin preguntas de datos, la caja solo da sus temperaturas y marchas.
+            (0x7E1, [0x21, 0xA0]) => {
+                let mut data = vec![0; 26];
+                data[13] = 84 + 40;
+                data[21] = if parked { 0 } else { drive.gear };
+                Some([&[0x61, 0xA0][..], &data].concat())
+            }
+            (0x7C6, [0x22, 0xB0, 0x02]) => {
+                let km = ACCENT_ODOMETER.to_be_bytes();
+                Some([&[0x62, 0xB0, 0x02, 0, 0, 0, 0, 45, 126, km[1], km[2], km[3], 0, 0, 0][..]].concat())
+            }
+            (0x7C6 | 0x7B3 | 0x7D2 | 0x7E1, [0x19, 0x02, _]) => Some(vec![0x59, 0x02, 0xFF]),
+            // El ABS solo entiende KWP2000: perdió la señal de una rueda, alguna vez.
+            (0x7D1, [0x18, 0x00, 0xFF, 0x00]) => Some(vec![0x58, 1, 0x52, 0x00, 0x20]),
+            (0x7D1, [0x19, ..]) => return None,
+            (0x7E1 | 0x7C6 | 0x7B3 | 0x7D1 | 0x7D2 | 0x7D4, _) => None,
+            _ => return None,
+        };
+        let refusal = if request[0] == 0x22 { 0x31 } else { 0x11 };
+        Some((target + 8, vec![answer.unwrap_or_else(|| vec![0x7F, request[0], refusal])]))
+    }
+
     fn answer(&mut self, request: &[u8]) -> Option<(u16, Vec<Vec<u8>>)> {
         let drive = self.drive(request);
         if drive.limp {
@@ -270,7 +427,7 @@ impl Simulator {
             _ => false,
         };
         if clears {
-            let from = if self.target == 0x620 { 0x504 } else { self.target + 8 };
+            let from = if self.target == 0x620 { 0x504 } else { self.target as u16 + 8 };
             if drive.rpm > 0.0 {
                 return Some((from, vec![refuse(0x22)]));
             }
@@ -443,7 +600,7 @@ impl Drive {
             rpm: moving.max(idle) + flare + 6.0 * (seconds * 7.0).sin(),
             kmh,
             gear,
-            target: if t >= FAULT && t < LIMP { 4 } else { gear },
+            target: if (FAULT..LIMP).contains(&t) { 4 } else { gear },
             limp,
             pedal: if t > 4.0 && t < 30.0 { 34.0 } else { 0.0 },
         }

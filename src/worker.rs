@@ -13,29 +13,42 @@ use crate::backup;
 use crate::car::Car;
 use crate::checks::Check;
 use crate::clear;
-use crate::elm::{Adapter, AdapterInfo, Direction, RequestError};
+use crate::elm::{Adapter, AdapterInfo, Bus, Direction, RequestError};
 use crate::explore::{self, Answer, Finding};
 use crate::knowledge::{Knowledge, Named, Store};
 use crate::learn::{self, Learned};
-use crate::link::{Link, SerialLink};
+use crate::link::{Link, SerialLink, WifiLink};
 use crate::live::{Poller, Sample};
 use crate::odometer;
 use crate::request::hex;
 use crate::recorder::{FullReport, Session};
 use crate::settings::{self, Change, Config, SETTINGS, Setting};
 use crate::sim::Simulator;
-use crate::vehicle::{self, EngineSnapshot, MODULES, Module, ModuleReport, Outcome};
+use crate::vehicle::{self, EngineSnapshot, Family, Module, ModuleReport, Outcome, model_year};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Target {
+    /// Un puerto de este computador, o una dirección de red si lleva «:».
     Port(String),
     Simulator,
+    /// Un Mazda CX-5 inventado.
+    SimulatedCx5,
+    /// Un Hyundai Accent inventado.
+    SimulatedAccent,
+}
+
+impl Target {
+    pub fn is_simulated(&self) -> bool {
+        !matches!(self, Self::Port(_))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
     Connect(Target),
     Disconnect,
+    /// Qué auto es, cuando el chasis no lo dice: marca y modelo.
+    Choose(String, String),
     ReadAll,
     /// Vuelve a leer un solo módulo.
     ReadModule(&'static Module),
@@ -98,6 +111,8 @@ pub enum Event {
     ReadStarted,
     Reading { module: &'static Module, step: usize, total: usize },
     Vin(Option<String>),
+    /// Qué auto se va a leer. De eso dependen sus computadores.
+    Family(Family),
     Odometer(Option<f64>),
     Engine(EngineSnapshot),
     Module(ModuleReport),
@@ -138,8 +153,9 @@ pub enum Event {
     Error(String),
 }
 
-/// 115200 es la velocidad de fábrica del vLinker FS; las otras, por si se cambió.
-const BAUD_RATES: [u32; 3] = [115_200, 38_400, 1_000_000];
+/// 115200 es la del vLinker FS y los OBDLink; 38400 y 9600, las de muchos ELM327; las otras, por
+/// si se cambió. Por Bluetooth da lo mismo cuál sea.
+const BAUD_RATES: [u32; 5] = [115_200, 38_400, 9_600, 500_000, 1_000_000];
 
 const NO_CAR: &str = "El adaptador funciona, pero el auto no contesta. Pon la llave en ON (o enciende el motor), \
                       revisa que el cable esté bien metido y vuelve a leer.";
@@ -190,7 +206,7 @@ impl Worker {
                 Ok(connection) => {
                     self.tell(Event::Connected {
                         adapter: connection.info.clone(),
-                        simulated: target == Target::Simulator,
+                        simulated: target.is_simulated(),
                         folder: connection.session.folder.clone(),
                     });
                     self.connection = Some(connection);
@@ -205,6 +221,7 @@ impl Worker {
                 self.connection = None;
                 self.tell(Event::Disconnected);
             }
+            Command::Choose(brand, model) => self.with_connection(|w, c| w.choose(c, brand, model)),
             Command::ReadAll => self.with_connection(Self::read_all),
             Command::ReadModule(module) => self.with_connection(|w, c| w.read_module(c, module)),
             Command::Clear(module) => self.with_connection(|w, c| {
@@ -267,14 +284,18 @@ impl Worker {
     }
 
     fn connect(&self, target: &Target) -> Result<Connection, String> {
-        let simulated = *target == Target::Simulator;
+        let simulated = target.is_simulated();
+        let wifi = matches!(target, Target::Port(name) if name.contains(':'));
         let session = Session::create(&self.root, simulated, Local::now())
             .map_err(|e| format!("No pude crear la carpeta de registros en {}: {e}", self.root.display()))?;
         let mut last_error = String::new();
-        let speeds: &[u32] = if simulated { &BAUD_RATES[..1] } else { &BAUD_RATES };
+        let speeds: &[u32] = if simulated || wifi { &BAUD_RATES[..1] } else { &BAUD_RATES };
         for &baud in speeds {
             let link: Box<dyn Link> = match target {
                 Target::Simulator => Box::new(Simulator::real_time()),
+                Target::SimulatedCx5 => Box::new(Simulator::cx5()),
+                Target::SimulatedAccent => Box::new(Simulator::accent()),
+                Target::Port(name) if wifi => Box::new(WifiLink::open(name)?),
                 Target::Port(name) => Box::new(SerialLink::open(name, baud)?),
             };
             let mut file = session.traffic_file().map_err(|e| e.to_string())?;
@@ -287,7 +308,13 @@ impl Worker {
                 notify(Event::Traffic { sent, text: text.to_owned() });
             });
             match Adapter::start(link, log) {
-                Ok((adapter, info)) => return Ok(Connection { adapter, info, session, store: Store::default() }),
+                Ok((mut adapter, info)) => {
+                    // Su chasis dice la marca pero no el modelo: en un auto real, lo elige la persona.
+                    if *target == Target::SimulatedAccent {
+                        adapter.assumed = Family::chosen("Hyundai", "Accent");
+                    }
+                    return Ok(Connection { adapter, info, session, store: Store::default() });
+                }
                 Err(why) => last_error = why,
             }
         }
@@ -324,22 +351,28 @@ impl Worker {
     fn read_everything(&self, connection: &mut Connection) -> Result<(), RequestError> {
         let Connection { adapter, info, session, store } = connection;
         info.voltage = adapter.voltage();
-        let vin = vehicle::read_vin(adapter)?;
-        self.tell(Event::Vin(vin.clone()));
-        self.recall(store, vin.clone());
-        let odometer = odometer::read_from(adapter, &store.known)?;
+        let (vin, family) = self.identify(adapter, store)?;
+        let year = vin.as_deref().and_then(model_year);
+        let odometer = odometer::read_from(adapter, &store.known, year)?;
         self.tell(Event::Odometer(odometer));
-        let others: Vec<_> = store.known.others.iter().filter_map(|a| vehicle::other(*a)).collect();
-        let total = MODULES.len() + others.len();
+        let others: Vec<_> = store.known.others.iter().filter_map(|a| vehicle::other(*a, family)).collect();
+        // Los que quedaron anotados dos veces, una por cada red, se leen una vez.
+        let main: Vec<u32> = others.iter().filter(|m| m.address.bus == Bus::Main).map(|m| m.address.tx).collect();
+        let others: Vec<_> = others.into_iter().filter(|m| !vehicle::is_repeated(m, main.iter().copied())).collect();
+        let total = family.modules().len() + others.len();
         let mut modules = Vec::with_capacity(total);
-        for (step, module) in MODULES.iter().chain(others).enumerate() {
+        for (step, module) in family.modules().iter().chain(others).enumerate() {
             self.tell(Event::Reading { module, step, total });
-            let report = vehicle::scan(adapter, module)?;
+            let mut report = vehicle::scan(adapter, module)?;
+            if report.outcome != Outcome::Silent {
+                report.readings = vehicle::readings(adapter, module, year, false, || !self.interrupted(store))?;
+            }
             self.tell(Event::Module(report.clone()));
             modules.push(report);
         }
         // La primera vez, guarda cómo viene configurado: ruedas y diferencial van en el plano.
-        if store.vin.is_some() && store.known.config.is_empty() && adapter.generation != Some(vehicle::Generation::Jl) {
+        let is_jk = family == Family::Wrangler && adapter.generation != Some(vehicle::Generation::Jl);
+        if is_jk && store.vin.is_some() && store.known.config.is_empty() {
             store.known.config = settings::read_config(adapter)?;
             if !store.known.config.is_empty() {
                 self.keep(store);
@@ -353,7 +386,7 @@ impl Worker {
         }
         let report = FullReport {
             when: Local::now(),
-            car: Car { vin: vin.as_deref(), adapter: info, odometer, known: &store.known },
+            car: Car { family, vin: vin.as_deref(), adapter: info, odometer, known: &store.known },
             engine: &engine,
             modules: &modules,
         };
@@ -370,15 +403,68 @@ impl Worker {
 
     fn read_module(&self, connection: &mut Connection, module: &'static Module) -> Result<(), RequestError> {
         self.tell(Event::Reading { module, step: 0, total: 1 });
-        let result = vehicle::scan(&mut connection.adapter, module).and_then(|report| {
-            self.tell(Event::Module(report));
-            if module == vehicle::PCM {
-                self.tell(Event::Engine(vehicle::engine_snapshot(&mut connection.adapter)?));
-            }
-            Ok(())
-        });
+        let Connection { adapter, store, .. } = connection;
+        let result = self.read_one(adapter, store, module);
         self.tell(Event::ReadFinished { report: None });
         result
+    }
+
+    fn read_one(&self, adapter: &mut Adapter, store: &mut Store, module: &'static Module) -> Result<(), RequestError> {
+        let mut report = vehicle::scan(adapter, module)?;
+        self.tell(Event::Module(report.clone()));
+        if report.outcome != Outcome::Silent {
+            let year = store.vin.as_deref().and_then(model_year);
+            report.readings = vehicle::readings(adapter, module, year, true, || !self.interrupted(store))?;
+            self.tell(Event::Module(report));
+        }
+        if module == vehicle::PCM {
+            self.tell(Event::Engine(vehicle::engine_snapshot(adapter)?));
+        }
+        Ok(())
+    }
+
+    fn interrupted(&self, store: &mut Store) -> bool {
+        self.attend(store).stop
+    }
+
+    /// Averigua qué auto es: por el chasis, o por lo que eligió la persona antes.
+    fn identify(&self, adapter: &mut Adapter, store: &mut Store) -> Result<(Option<String>, Family), RequestError> {
+        let vin = vehicle::read_vin(adapter)?;
+        if vin.is_some() && vin != store.vin && store.vin.is_some() {
+            // Enchufaron el adaptador en otro auto.
+            adapter.assumed = None;
+        }
+        self.tell(Event::Vin(vin.clone()));
+        self.recall(store, vin.clone());
+        if let Some((brand, model)) = &store.known.car {
+            adapter.assumed = Family::chosen(brand, model);
+        }
+        vehicle::settle_family(adapter, store.vin.as_deref());
+        let family = adapter.family.unwrap_or(Family::Other);
+        self.tell(Event::Family(family));
+        Ok((vin, family))
+    }
+
+    fn choose(&self, connection: &mut Connection, brand: String, model: String) -> Result<(), RequestError> {
+        let Connection { adapter, store, .. } = connection;
+        let Some(family) = Family::chosen(&brand, &model) else { return Ok(()) };
+        adapter.assumed = Some(family);
+        store.known.car = Some((brand, model));
+        // Sin chasis vale solo para esta conexión, y conviene buscarlo donde esa marca lo guarda.
+        self.identify(adapter, store)?;
+        self.keep(store);
+        let year = store.vin.as_deref().and_then(model_year);
+        self.tell(Event::Odometer(odometer::read_from(adapter, &store.known, year)?));
+        Ok(())
+    }
+
+    /// Lo que la app solo sabe hacer en el Wrangler JK no se intenta en otro auto.
+    fn must_be_wrangler(&self, adapter: &Adapter) -> bool {
+        let is = adapter.family == Some(Family::Wrangler);
+        if !is {
+            self.tell(Event::Error("Esto es solo para el Jeep Wrangler JK. En este auto no hice nada.".into()));
+        }
+        is
     }
 
     /// Guarda lo que hay, borra, y vuelve a leer. Si algo no calza antes de borrar, no borra.
@@ -407,11 +493,12 @@ impl Worker {
             return give_up("No pude leer sus códigos, y no se borra algo que no se pudo guardar antes.".into());
         }
         let is_engine = module == vehicle::PCM;
-        let odometer = odometer::read_from(adapter, &store.known)?;
+        let family = adapter.family.unwrap_or(Family::Other);
+        let odometer = odometer::read_from(adapter, &store.known, store.vin.as_deref().and_then(model_year))?;
         let engine = if is_engine { vehicle::engine_snapshot(adapter)? } else { EngineSnapshot::default() };
         let report = FullReport {
             when: Local::now(),
-            car: Car { vin: store.vin.as_deref(), adapter: info, odometer, known: &store.known },
+            car: Car { family, vin: store.vin.as_deref(), adapter: info, odometer, known: &store.known },
             engine: &engine,
             modules: std::slice::from_ref(&before),
         };
@@ -440,6 +527,9 @@ impl Worker {
     fn backup_tcm(&self, connection: &mut Connection) -> Result<Option<(PathBuf, usize)>, RequestError> {
         let Connection { adapter, session, store, .. } = connection;
         self.recall_from_car(adapter, store)?;
+        if !self.must_be_wrangler(adapter) {
+            return Ok(None);
+        }
         // Son miles de lecturas: solo con el auto detenido y la llave en ON.
         if !self.must_be_stopped(adapter)? {
             return Ok(None);
@@ -483,6 +573,9 @@ impl Worker {
             Ok(None)
         };
         self.recall_from_car(adapter, store)?;
+        if !self.must_be_wrangler(adapter) {
+            return Ok(None);
+        }
         if store.vin.is_none() {
             return give_up("No pude leer el número de chasis, y sin él no sé de qué auto sería el respaldo.".into());
         }
@@ -541,11 +634,14 @@ impl Worker {
             return Ok(None);
         }
         self.recall_from_car(adapter, store)?;
+        if !self.must_be_wrangler(adapter) {
+            return Ok(None);
+        }
         if store.vin.is_none() {
             self.tell(Event::Error("No pude leer el número de chasis, y sin él no sé de qué auto es la foto.".into()));
             return Ok(None);
         }
-        let odometer = odometer::read_from(adapter, &store.known)?.filter(|km| *km >= f64::from(odometer::LEAST));
+        let odometer = odometer::read_from(adapter, &store.known, None)?.filter(|km| *km >= f64::from(odometer::LEAST));
         if odometer.is_none() {
             self.tell(Event::Error("Primero ubica el odómetro: en Resumen, «Buscarlo». Así la app nunca lo confunde con una opción.".into()));
         }
@@ -641,10 +737,9 @@ impl Worker {
     /// Averigua qué auto es, si aún no se sabe.
     fn recall_from_car(&self, adapter: &mut Adapter, store: &mut Store) -> Result<(), RequestError> {
         if store.vin.is_none() {
-            let vin = vehicle::read_vin(adapter)?;
-            self.tell(Event::Vin(vin.clone()));
-            self.recall(store, vin);
-            self.tell(Event::Odometer(odometer::read_from(adapter, &store.known)?));
+            let (vin, _) = self.identify(adapter, store)?;
+            let year = vin.as_deref().and_then(model_year);
+            self.tell(Event::Odometer(odometer::read_from(adapter, &store.known, year)?));
         }
         Ok(())
     }
@@ -699,20 +794,22 @@ impl Worker {
     fn discover(&self, connection: &mut Connection) -> Result<Option<usize>, RequestError> {
         let Connection { adapter, store, .. } = connection;
         self.recall_from_car(adapter, store)?;
-        let places = vehicle::others();
+        let places = vehicle::others(adapter);
         let mut found = 0;
-        for (done, module) in places.iter().enumerate() {
+        let mut seen = Vec::new();
+        for (done, module) in places.iter().copied().enumerate() {
             if self.attend(store).stop || (done % 32 == 0 && !self.must_be_stopped(adapter)?) {
                 return Ok(None);
             }
             self.tell(Event::Discovering { done, total: places.len(), found });
-            if !vehicle::may_ask(adapter, module) || !vehicle::is_present(adapter, module)? {
+            if vehicle::is_repeated(module, seen.iter().copied()) || !vehicle::may_ask(adapter, module) || !vehicle::is_present(adapter, module)? {
                 continue;
             }
             found += 1;
+            seen.push(module.address.tx);
             let report = vehicle::scan(adapter, module)?;
             self.tell(Event::Module(report));
-            store.known.add_other(module.address.tx);
+            store.known.add_other(module.key());
             self.keep(store);
         }
         Ok(Some(found))
@@ -726,7 +823,7 @@ impl Worker {
     ) -> Result<Option<Option<&'static Module>>, RequestError> {
         let Connection { adapter, store, .. } = connection;
         self.recall_from_car(adapter, store)?;
-        for module in odometer::places() {
+        for module in odometer::places(adapter.family.unwrap_or(Family::Other)) {
             if self.attend(store).stop || !self.must_be_stopped(adapter)? {
                 return Ok(None);
             }
@@ -738,7 +835,7 @@ impl Worker {
             if let Some(named) = odometer::locate(km, module, &findings) {
                 store.known.name(named);
                 self.keep(store);
-                self.tell(Event::Odometer(odometer::read_from(adapter, &store.known)?));
+                self.tell(Event::Odometer(odometer::read_from(adapter, &store.known, None)?));
                 return Ok(Some(Some(module)));
             }
         }

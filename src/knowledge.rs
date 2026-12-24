@@ -3,7 +3,7 @@
 //!
 //! Cumple el papel de las definiciones que otros programas bajan de su servidor, pero
 //! sale de leer el auto mismo. Es un archivo de texto por número de chasis, para que
-//! lo de un Jeep nunca se mezcle con lo de otro.
+//! lo de un auto nunca se mezcle con lo de otro.
 
 use std::collections::BTreeMap;
 use std::io;
@@ -47,6 +47,8 @@ pub struct Knowledge {
     /// Preguntas que cada computador sí contestó, por sigla.
     pub questions: BTreeMap<String, Vec<Vec<u8>>>,
     pub names: Vec<Named>,
+    /// La marca y el modelo que eligió la persona, si el chasis no lo decía.
+    pub car: Option<(String, String)>,
     /// Computadores encontrados fuera de la lista de la app, por su dirección.
     pub others: Vec<u16>,
     /// Cómo estaba configurada la central la primera vez que se leyó. No se pisa nunca.
@@ -74,8 +76,12 @@ impl Knowledge {
         match fields[..] {
             ["computador", address] => {
                 let address = u16::from_str_radix(address, 16).ok()?;
-                vehicle::other(address)?;
+                vehicle::other(address, vehicle::Family::Other)?;
                 self.add_other(address);
+            }
+            ["auto", brand, model] => {
+                vehicle::Family::chosen(brand, model)?;
+                self.car = Some((brand.to_owned(), model.to_owned()));
             }
             ["foto", module, question, data] => {
                 vehicle::find(module).filter(|m| learn::is_allowed(m))?;
@@ -121,10 +127,11 @@ impl Knowledge {
 
     pub fn text(&self) -> String {
         let mut lines = vec![
-            "# Lo que Jeep Diag ha aprendido leyendo este auto. Se puede copiar a otro computador.".to_owned(),
+            "# Lo que openOBD ha aprendido leyendo este auto. Se puede copiar a otro computador.".to_owned(),
             "# computador;direccion   dato;modulo;pregunta".to_owned(),
             "# nombre;modulo;pregunta;byte;largo;multiplicar;sumar;unidad;nombre".to_owned(),
         ];
+        lines.extend(self.car.iter().map(|(brand, model)| format!("auto;{brand};{model}")));
         lines.extend(self.others.iter().map(|a| format!("computador;{a:03X}")));
         lines.extend(self.config.iter().map(|(block, data)| format!("config;{block:02X};{}", hex(data))));
         for (module, questions) in &self.questions {
@@ -151,6 +158,7 @@ impl Knowledge {
         for (block, data) in newer.config {
             self.config.entry(block).or_insert(data);
         }
+        self.car = newer.car.or(self.car.take());
         self.photos.extend(newer.photos);
         newer.learned.into_iter().for_each(|l| self.learn(l));
         newer.others.into_iter().for_each(|a| self.add_other(a));
@@ -200,8 +208,8 @@ fn question_from(module: &str, text: &str) -> Option<Vec<u8>> {
     vehicle::find(module).filter(|m| explore::is_allowed(m)).map(|_| bytes)
 }
 
-fn bytes_from(text: &str) -> Option<Vec<u8>> {
-    if !text.is_ascii() || text.len() % 2 != 0 {
+pub(crate) fn bytes_from(text: &str) -> Option<Vec<u8>> {
+    if !text.is_ascii() || !text.len().is_multiple_of(2) {
         return None;
     }
     (0..text.len()).step_by(2).map(|i| u8::from_str_radix(&text[i..i + 2], 16).ok()).collect()
@@ -273,6 +281,7 @@ mod tests {
         known.questions.insert("ESM".into(), vec![vec![0x21, 0x01], vec![0x22, 0xF1, 0x87]]);
         known.name(lever());
         known.name(Named { name: "Aceite".into(), ..lever() });
+        known.car = Some(("Toyota".into(), "RAV4".into()));
         let again = Knowledge::parse(&known.text());
         assert_eq!(again, known);
         assert_eq!((again.others.len(), again.names.len()), (1, 1));
@@ -289,6 +298,7 @@ mod tests {
         let known = Knowledge::parse(text);
         assert_eq!(known.questions, BTreeMap::from([("ESM".to_owned(), vec![vec![0x21, 0x01]])]));
         assert!(known.names.is_empty() && known.others.is_empty());
+        assert!(Knowledge::parse("auto;Nada;Nada\ndato;RCM;22F187\ndato;715;22F187").questions.is_empty());
         assert!(known.text().contains("futuro;algo"), "lo que no entiende no se pierde");
     }
 

@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 use crate::request::hex;
 
 pub const PUBLIC_KEY: &str = include_str!("../recursos/clave_publica.txt");
-const RELEASES: &str = "https://github.com/IfritisZ/jeep-diag/releases";
+const RELEASES: &str = "https://github.com/IfritisZ/openOBD/releases";
 const MANIFEST: &str = "version.txt";
 /// Ninguna versión se acerca a esto; es para no bajar cualquier cosa sin fin.
 const LARGEST: usize = 100 * 1024 * 1024;
@@ -138,7 +138,7 @@ fn installed() -> Result<PathBuf, String> {
         return Ok(program);
     }
     if program.components().any(|c| c.as_os_str() == "AppTranslocation") {
-        return Err("Mueve Jeep Diag a la carpeta Aplicaciones, ábrela desde ahí y vuelve a actualizar.".into());
+        return Err("Mueve la app a la carpeta Aplicaciones, ábrela desde ahí y vuelve a actualizar.".into());
     }
     let app = program.ancestors().nth(3).filter(|a| a.extension().is_some_and(|e| e == "app"));
     app.map(Path::to_owned).ok_or("Esta copia no es la app empaquetada, así que no se actualiza sola.".into())
@@ -225,7 +225,7 @@ fn download(url: &str, largest: usize) -> Result<Vec<u8>, String> {
 }
 
 pub fn from_hex(text: &str) -> Option<Vec<u8>> {
-    if !text.is_ascii() || text.len() % 2 != 0 {
+    if !text.is_ascii() || !text.len().is_multiple_of(2) {
         return None;
     }
     (0..text.len()).step_by(2).map(|i| u8::from_str_radix(&text[i..i + 2], 16).ok()).collect()

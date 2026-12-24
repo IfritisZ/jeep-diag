@@ -14,16 +14,18 @@ use jeep_diag::live::{GEAR, LIMP, Poller, RATIO, RPM, SPEED};
 use jeep_diag::request::is_read_service;
 use jeep_diag::settings::{self, SETTINGS};
 use jeep_diag::sim::{GearboxSpeaks, ODOMETER, Simulator, VIN};
-use jeep_diag::vehicle::{self, MODULES, Outcome, PCM, TCM};
+use jeep_diag::vehicle::{self, Family, MODULES, Outcome, PCM, TCM};
 use jeep_diag::worker::{self, Choice, Command, Event, Target};
 
 type Requests = Arc<Mutex<Vec<Vec<u8>>>>;
 
 fn connect(simulator: Simulator) -> (Adapter, Requests) {
     let requests = simulator.request_log();
-    let (adapter, info) = Adapter::start(Box::new(simulator), Box::new(|_, _| {})).unwrap();
+    let (mut adapter, info) = Adapter::start(Box::new(simulator), Box::new(|_, _| {})).unwrap();
     assert!(info.name.contains("SIMULADOR"));
     assert_eq!(info.voltage.as_deref(), Some("14.1V"));
+    // Lo primero que hace la app, aunque con la llave en OFF no conteste nadie.
+    let _ = vehicle::read_vin(&mut adapter);
     (adapter, requests)
 }
 
@@ -32,7 +34,9 @@ fn connect_parked(gearbox: GearboxSpeaks) -> (Adapter, Requests) {
     let mut simulator = Simulator::real_time();
     simulator.gearbox = gearbox;
     let requests = simulator.request_log();
-    let (adapter, _) = Adapter::start(Box::new(simulator), Box::new(|_, _| {})).unwrap();
+    let (mut adapter, _) = Adapter::start(Box::new(simulator), Box::new(|_, _| {})).unwrap();
+    // Lo primero que hace la app, aunque con la llave en OFF no conteste nadie.
+    let _ = vehicle::read_vin(&mut adapter);
     (adapter, requests)
 }
 
@@ -202,7 +206,7 @@ fn each_wrangler_is_asked_where_its_computers_are() {
 #[test]
 fn the_catalogue_of_possible_codes_is_never_asked_for() {
     let (mut adapter, requests) = connect(Simulator::frozen_at(0.0));
-    for module in vehicle::MODULES.iter().chain(vehicle::others()) {
+    for module in vehicle::MODULES.iter().chain(vehicle::others(&adapter)) {
         requests.lock().unwrap().clear();
         vehicle::scan(&mut adapter, module).unwrap();
         let asked: Vec<u8> = requests.lock().unwrap().iter().filter(|r| r[0] == 0x18).map(|r| r[1]).collect();
@@ -217,7 +221,7 @@ fn the_catalogue_of_possible_codes_is_never_asked_for() {
 fn an_unlisted_computer_is_found_and_read() {
     let (mut adapter, requests) = connect(Simulator::frozen_at(0.0));
     let mut found = Vec::new();
-    for module in vehicle::others() {
+    for module in vehicle::others(&adapter) {
         if vehicle::is_present(&mut adapter, module).unwrap() {
             found.push(module);
         }
@@ -532,7 +536,7 @@ fn the_odometer_is_located_once_and_then_read_alone() {
 #[test]
 fn a_wrong_number_is_not_found() {
     let (mut adapter, requests) = connect(Simulator::frozen_at(0.0));
-    let dash = odometer::places()[0];
+    let dash = odometer::places(Family::Wrangler)[0];
     let mut findings = Vec::new();
     for question in explore::questions().iter().flatten() {
         if let Answer::Data(data) = explore::ask(&mut adapter, dash, question).unwrap() {

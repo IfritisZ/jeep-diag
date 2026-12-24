@@ -6,7 +6,7 @@ use crate::elm::{Adapter, RequestError};
 use crate::explore::Finding;
 use crate::knowledge::{Knowledge, Named};
 use crate::pids;
-use crate::vehicle::{self, Module, PCM, read};
+use crate::vehicle::{self, Family, Module, PCM, read};
 
 /// Con este nombre queda guardado entre los datos del auto.
 pub const NAME: &str = "Odómetro";
@@ -15,15 +15,15 @@ pub const LEAST: u32 = 1_000;
 pub const MOST: u32 = 1_500_000;
 
 /// Dónde buscar primero.
-const FIRST: [&str; 4] = ["CCN", "TIPM", "PCM", "ABS"];
+const FIRST: [&str; 6] = ["CCN", "TIPM", "IC", "FBCM", "PCM", "ABS"];
 
 /// Unidades en que podría estar guardado, llevadas a kilómetros.
 const SCALES: [f64; 5] = [1.0, 0.1, 0.125, 1.609_344, 0.160_934_4];
 
 /// Los computadores en el orden en que conviene revisarlos.
-pub fn places() -> Vec<&'static Module> {
-    let mut modules: Vec<_> = vehicle::MODULES.iter().filter(|m| crate::explore::is_allowed(m)).collect();
-    modules.sort_by_key(|m| FIRST.iter().position(|f| *f == m.short).unwrap_or(FIRST.len()));
+pub fn places(family: Family) -> Vec<&'static Module> {
+    let mut modules: Vec<_> = family.modules().iter().filter(|m| crate::explore::is_allowed(m)).collect();
+    modules.sort_by_key(|m| FIRST.iter().position(|f| *f == m.short).unwrap_or(if m.name.starts_with("Tablero") { 0 } else { FIRST.len() }));
     modules
 }
 
@@ -65,8 +65,9 @@ pub fn locate(km: u32, module: &Module, findings: &[Finding]) -> Option<Named> {
     None
 }
 
-/// Lo lee de donde se haya encontrado antes, o de la norma si el motor lo trae.
-pub fn read_from(adapter: &mut Adapter, known: &Knowledge) -> Result<Option<f64>, RequestError> {
+/// Lo lee de donde se haya encontrado antes, de la norma si el motor lo trae, o de donde diga la
+/// biblioteca.
+pub fn read_from(adapter: &mut Adapter, known: &Knowledge, year: Option<u16>) -> Result<Option<f64>, RequestError> {
     for named in known.names.iter().filter(|n| n.name.trim().eq_ignore_ascii_case(NAME)) {
         let Some(module) = vehicle::find(&named.module) else { continue };
         let response = pids::optional(adapter.request(module.address, &read(&named.question)))?;
@@ -74,9 +75,13 @@ pub fn read_from(adapter: &mut Adapter, known: &Knowledge) -> Result<Option<f64>
             return Ok(Some(value));
         }
     }
-    let Some(pid) = pids::find(0xA6) else { return Ok(None) };
-    let response = pids::optional(adapter.request(PCM.address, &read(&[0x01, pid.id])))?;
-    Ok(response.and_then(|r| pid.value(r.get(2..)?)))
+    if let Some(pid) = pids::find(0xA6) {
+        let response = pids::optional(adapter.request(PCM.address, &read(&[0x01, pid.id])))?;
+        if let Some(value) = response.and_then(|r| pid.value(r.get(2..)?)) {
+            return Ok(Some(value));
+        }
+    }
+    vehicle::library_odometer(adapter, year)
 }
 
 /// 148213.4 → «148.213 km»
@@ -98,7 +103,7 @@ mod tests {
 
     fn found(km: u32, data: &[u8]) -> Option<(usize, usize, f64)> {
         let finding = Finding { question: vec![0x21, 0x05], data: data.to_vec() };
-        locate(km, places()[0], &[finding]).map(|n| (n.offset, n.length, n.factor))
+        locate(km, places(Family::Wrangler)[0], &[finding]).map(|n| (n.offset, n.length, n.factor))
     }
 
     #[test]
@@ -131,8 +136,8 @@ mod tests {
 
     #[test]
     fn the_dash_goes_first_and_the_airbags_never() {
-        let order: Vec<_> = places().iter().map(|m| m.short).collect();
-        assert_eq!(order[..4], FIRST);
+        let order: Vec<_> = places(Family::Wrangler).iter().map(|m| m.short).collect();
+        assert_eq!(order[..4], ["CCN", "TIPM", "PCM", "ABS"]);
         assert!(!order.contains(&"ORC"));
         assert_eq!(order.len(), vehicle::MODULES.len() - 1);
     }

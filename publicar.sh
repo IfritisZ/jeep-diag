@@ -4,7 +4,7 @@
 # La llave está en el llavero de este Mac ("Jeep Diag firma"). Sin ella no se puede publicar.
 set -euo pipefail
 cd "$(dirname "$0")"
-repo=IfritisZ/jeep-diag
+repo=IfritisZ/openOBD
 [ $# -gt 0 ] || { echo 'Di qué cambió: ./publicar.sh "Una frase por cambio"'; exit 1; }
 [ -z "$(git status --porcelain)" ] || { echo "Hay cambios sin guardar en git."; exit 1; }
 git fetch -q origin
@@ -32,6 +32,7 @@ carpeta=$(mktemp -d)
 gh run download "$run" -R $repo -D "$carpeta/partes"
 lista="$carpeta/version.txt"
 {
+  # El nombre viejo se queda: lo revisan las apps ya instaladas.
   echo "jeep-diag 1"
   echo "version $version"
   for nota in "$@"; do echo "nota ${nota//$'\n'/ }"; done
@@ -43,7 +44,7 @@ lista="$carpeta/version.txt"
 } > "$lista"
 security find-generic-password -s "Jeep Diag firma" -w | cargo run -q --locked --example firmar -- firmar "$lista"
 cargo run -q --locked --example firmar -- revisar "$lista"
-python3 -I licencias.py > "$carpeta/LICENCIAS.txt"
+{ cat CREDITOS.md; echo; python3 -I licencias.py; } > "$carpeta/LICENCIAS.txt"
 printf -- '- %s\n' "$@" > "$carpeta/notas.md"
-gh release create "v$version" -R $repo --verify-tag --title "Jeep Diag $version" --notes-file "$carpeta/notas.md" \
+gh release create "v$version" -R $repo --verify-tag --title "openOBD $version" --notes-file "$carpeta/notas.md" \
   "$carpeta"/jeep-diag-* "$lista" "$lista.firma" "$carpeta/LICENCIAS.txt"

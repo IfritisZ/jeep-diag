@@ -1,4 +1,4 @@
-//! El plano con el Jeep: dibujo, giro con el mouse y elección de piezas.
+//! El plano con el auto: dibujo, giro con el mouse y elección de piezas.
 //!
 //! El cuerpo tiene volumen: una imagen sombreada con las líneas visibles encima.
 //! Solo se recalcula cuando la cámara se mueve.
@@ -14,9 +14,9 @@ use super::hover::{Zone, nearest};
 use super::look::{self, BODY, FAINT, HAIRLINE, ICE, INK, RAISED};
 use super::{Activity, JeepApp, Status, title_block};
 use crate::dtc;
-use crate::jeep::{Camera, Doors, HOME, Jeep, Point, Segment, TIRE_RADIUS, View};
+use crate::shape::{Body, Camera, HOME, Point, Segment, Shape, View};
 use crate::raster::{Canvas, Trace, outline};
-use crate::vehicle::MODULES;
+use crate::vehicle::Module;
 
 /// Fondo de papel de plano para toda la ventana.
 pub fn blueprint(ctx: &mut Context) {
@@ -42,7 +42,7 @@ pub fn blueprint(ctx: &mut Context) {
 /// El último dibujo del cuerpo, que sirve mientras no cambie el punto de vista.
 #[derive(Default)]
 pub struct Drawing {
-    key: Option<(Camera, Rect, Doors)>,
+    key: Option<(Camera, Rect, Body)>,
     crisp: bool,
     canvas: Option<Canvas>,
     image: Option<ImageId>,
@@ -55,21 +55,21 @@ impl Drawing {
         self.key.as_ref().is_some_and(|(drawn, ..)| drawn != camera)
     }
 
-    fn refresh(&mut self, ctx: &mut Context, jeep: &Jeep, doors: Doors, camera: &Camera, area: Rect) {
-        let key = Some((*camera, area, doors));
+    fn refresh(&mut self, ctx: &mut Context, shape: &Shape, body: Body, camera: &Camera, area: Rect) {
+        let key = Some((*camera, area, body));
         let moved = self.key != key;
         if !moved && self.crisp {
             return;
         }
         // En movimiento basta un punto de imagen por punto; quieto, toda la definición.
         let scale = if moved { 1.0 } else { ctx.pixels_per_point.max(2.0) };
-        let canvas = Canvas::render(camera, area, scale, &jeep.faces);
+        let canvas = Canvas::render(camera, area, scale, &shape.faces);
         let (width, height, pixels) = canvas.image();
         if let Some(old) = self.image.replace(ctx.add_image(width, height, pixels)) {
             ctx.remove_image(old);
         }
         self.body.clear();
-        for segment in jeep.body.iter().chain(&jeep.drums.iter().flat_map(|d| outline(camera, d)).collect::<Vec<_>>()) {
+        for segment in shape.body.iter().chain(&shape.drums.iter().flat_map(|d| outline(camera, d)).collect::<Vec<_>>()) {
             canvas.trace(camera, segment, &mut self.body);
         }
         self.floor.clear();
@@ -116,7 +116,7 @@ pub fn car(app: &mut JeepApp, ctx: &mut Context, area: Rect) {
         steer(app, ui, id, area, &response);
 
         let camera = animated_camera(app, ui.ctx, id, area);
-        let zones = zones(&app.jeep, &camera);
+        let zones = zones(&app.shape, &camera, app.modules());
         if response.held || app.drawing.is_moving(&camera) {
             // Mientras el auto gira, las piezas pasan bajo un mouse que no apunta a nada.
             app.hover.clear();
@@ -140,7 +140,7 @@ pub fn car(app: &mut JeepApp, ctx: &mut Context, area: Rect) {
             }
         }
 
-        app.drawing.refresh(ui.ctx, &app.jeep, app.doors, &camera, area);
+        app.drawing.refresh(ui.ctx, &app.shape, app.body, &camera, area);
         paint(app, ui, id, &camera, area);
         failed_lamps(app, ui, area, &camera);
         wheelbase_mark(app, ui, &camera);
@@ -174,17 +174,17 @@ fn animated_camera(app: &JeepApp, ctx: &mut Context, id: Id, area: Rect) -> Came
     let focus = [follow("x", focus[0]), follow("y", focus[1]), follow("z", focus[2])];
     // El auto queda un poco abajo, para dejar arriba el lugar de las etiquetas.
     let room = Rect { min: area.min + vec2(16.0, 80.0), max: area.max - vec2(16.0, 84.0) };
-    Camera::new(view, focus, room, app.jeep.wheelbase)
+    Camera::new(view, focus, room, app.shape.wheelbase)
 }
 
 /// Lo que ocupa cada pieza en pantalla, para saber cuál señala el mouse.
-pub fn zones(jeep: &Jeep, camera: &Camera) -> Vec<Zone> {
+pub fn zones(shape: &Shape, camera: &Camera, modules: &[Module]) -> Vec<Zone> {
     let on_screen = |p: Point| camera.project(p).0;
-    MODULES
+    modules
         .iter()
         .enumerate()
         .filter_map(|(i, module)| {
-            let part = jeep.part(module.short)?;
+            let part = shape.part(module)?;
             let points = part.segments.iter().flat_map(|s| [s.from, s.to]).map(on_screen);
             Some(Zone::new(i, on_screen(part.anchor), points))
         })
@@ -208,7 +208,7 @@ fn paint(app: &JeepApp, ui: &mut Ui, id: Id, camera: &Camera, area: Rect) {
     let spokes: Vec<Trace> = {
         let mut out = Vec::new();
         if let Some(canvas) = &app.drawing.canvas {
-            for spoke in app.jeep.spokes(app.wheel_angle) {
+            for spoke in app.shape.spokes(app.wheel_angle) {
                 canvas.trace(camera, &spoke, &mut out);
             }
         }
@@ -216,7 +216,7 @@ fn paint(app: &JeepApp, ui: &mut Ui, id: Id, camera: &Camera, area: Rect) {
     };
 
     // Las piezas se encienden y se apagan de a poco.
-    let glow: Vec<f32> = (0..MODULES.len()).map(|i| part_glow(app, ui.ctx, id, i)).collect();
+    let glow: Vec<f32> = (0..app.modules().len()).map(|i| part_glow(app, ui.ctx, id, i)).collect();
 
     // Un poco más corto, para que dos trazos translúcidos no sumen un punto al unirse.
     let trim = |from: Vec2, to: Vec2, width: f32| {
@@ -250,8 +250,8 @@ fn paint(app: &JeepApp, ui: &mut Ui, id: Id, camera: &Camera, area: Rect) {
     }
 
     // Las piezas van por dentro: se ven a través del cuerpo solo si importan.
-    for (i, module) in MODULES.iter().enumerate() {
-        let Some(part) = app.jeep.part(module.short) else { continue };
+    for (i, module) in app.modules().iter().enumerate() {
+        let Some(part) = app.shape.part(module) else { continue };
         let status = app.status(i);
         let faulty = matches!(status, Status::Faults(_));
         let color = if faulty { look::CRITICAL } else { Color::hex(0xD6ECFF) };
@@ -278,10 +278,10 @@ fn paint(app: &JeepApp, ui: &mut Ui, id: Id, camera: &Camera, area: Rect) {
 
 /// Una luz con falla se ve encendida en rojo, donde está en el auto.
 fn failed_lamps(app: &JeepApp, ui: &mut Ui, area: Rect, camera: &Camera) {
-    let tipm = MODULES.iter().position(|m| m.short == "TIPM");
+    let tipm = app.modules().iter().position(|m| m.short == "TIPM");
     let named = tipm.is_some() && (app.selected == tipm || app.hover.current() == tipm);
     for (code, lamp, left) in app.failed_lamps() {
-        let (segments, center) = app.jeep.lamp(lamp, left);
+        let (segments, center) = app.shape.lamp(lamp, left);
         let mut p = ui.painter();
         for (width, alpha) in [(6.0, 0.14), (1.8, 0.95)] {
             for s in &segments {
@@ -317,9 +317,15 @@ fn wheelbase_mark(app: &JeepApp, ui: &mut Ui, camera: &Camera) {
     if app.selected.is_some() {
         return;
     }
-    let half = app.jeep.wheelbase / 2.0;
+    if app.body == Body::Other {
+        let text = ui.layout_text("dibujo de referencia", &TextStyle::new(11.5).mono());
+        let at = camera.project([0.0, -1.30, 0.0]).0;
+        ui.painter().text(at - vec2(text.size.x / 2.0, 0.0), &text, ICE.alpha(0.5));
+        return;
+    }
+    let half = app.shape.wheelbase / 2.0;
     let y = -1.30;
-    let millimeters = (app.jeep.wheelbase * 1000.0).round() as u32;
+    let millimeters = (app.shape.wheelbase * 1000.0).round() as u32;
     let text = format!("{}.{:03} mm entre ejes", millimeters / 1000, millimeters % 1000);
     let label = ui.layout_text(&text, &TextStyle::new(11.5).mono());
     let (rear, front) = (camera.project([-half, y, 0.0]).0, camera.project([half, y, 0.0]).0);
@@ -344,7 +350,7 @@ fn drivetrain_marks(app: &JeepApp, ui: &mut Ui, area: Rect, camera: &Camera) {
     let Some(d) = app.drivetrain() else { return };
     let decimal = |v: f64, places: usize| format!("{v:.places$}").replace('.', ",");
     let style = TextStyle::new(11.5).mono();
-    let half = app.jeep.wheelbase / 2.0;
+    let half = app.shape.wheelbase / 2.0;
     let ink = ICE.alpha(0.6);
     let inside = |at: Vec2, size: Vec2| {
         let most = (area.max.x - 12.0 - size.x).max(area.min.x + 12.0);
@@ -353,7 +359,7 @@ fn drivetrain_marks(app: &JeepApp, ui: &mut Ui, area: Rect, camera: &Camera) {
 
     // Pegada a la cara de afuera de la rueda delantera, con una línea de referencia desde lo
     // más alto y otra desde donde toca el suelo.
-    let (x, y, top) = (half + TIRE_RADIUS + 0.25, -1.02, 2.0 * TIRE_RADIUS);
+    let (x, y, top) = (half + app.shape.tire + 0.25, -1.02, 2.0 * app.shape.tire);
     let (low, high) = (camera.project([x, y, 0.0]).0, camera.project([x, y, top]).0);
     let tall = ui.layout_text(&format!("{} cm de rueda", decimal(d.height(), 1)), &style);
     let source = ui.layout_text("según el auto", &style);
@@ -367,7 +373,7 @@ fn drivetrain_marks(app: &JeepApp, ui: &mut Ui, area: Rect, camera: &Camera) {
     p.text(at + vec2(0.0, tall.size.y + 1.0), &source, ICE.alpha(0.4));
 
     // El eje trasero: un punto en la maza y una línea hasta su texto.
-    let hub = camera.project([-half, -0.98, TIRE_RADIUS]).0;
+    let hub = camera.project([-half, -0.98, app.shape.tire]).0;
     let ground = camera.project([-half, -1.30, 0.0]).0;
     // En dos renglones, para no cruzar la cota entre ejes.
     let name = ui.layout_text("diferencial", &style);
@@ -400,12 +406,17 @@ fn callouts(app: &mut JeepApp, ui: &mut Ui, id: Id, area: Rect, camera: &Camera)
     let style = TextStyle::new(BODY).weight(Weight::Medium);
     let mut shown = Vec::new();
     let mut hints = Vec::new();
-    for (i, module) in MODULES.iter().enumerate() {
-        let Some(part) = app.jeep.part(module.short) else { continue };
+    for (i, module) in app.modules().iter().enumerate() {
+        let Some(part) = app.shape.part(module) else { continue };
         let anchor = camera.project(part.anchor).0;
         let faults = matches!(app.status(i), Status::Faults(_));
         // Con una pieza elegida, las demás etiquetas solo estorban.
         let wanted = if app.selected.is_some() { false } else { faults };
+        // De los que un modelo puede no traer, se marcan los que contestaron.
+        let absent = !app.is_wrangler() && app.status(i) == Status::Silent;
+        if absent && app.selected != Some(i) {
+            continue;
+        }
         if wanted || app.selected == Some(i) {
             let (text, width) = label(ui, &callout_text(app, i));
             shown.push(Callout { module: i, anchor, text, width, left: 0.0 });
@@ -426,7 +437,7 @@ fn callouts(app: &mut JeepApp, ui: &mut Ui, id: Id, area: Rect, camera: &Camera)
     if shown.iter().map(|c| c.width + 10.0).sum::<f32>() > area.width() - 22.0 {
         for c in &mut shown {
             let count = app.reports[c.module].as_ref().map_or(0, |r| r.codes.len());
-            (c.text, c.width) = label(ui, &format!("{}: {count}", MODULES[c.module].short));
+            (c.text, c.width) = label(ui, &format!("{}: {count}", app.modules()[c.module].short));
         }
     }
     for c in &mut shown {
@@ -491,7 +502,7 @@ fn callouts(app: &mut JeepApp, ui: &mut Ui, id: Id, area: Rect, camera: &Camera)
 }
 
 fn callout_text(app: &JeepApp, module: usize) -> String {
-    format!("{}: {}", MODULES[module].name, app.status(module).text())
+    format!("{}: {}", app.modules()[module].name, app.status(module).text())
 }
 
 /// Recuerda cómo se usa, solo mientras nadie ha movido nada.

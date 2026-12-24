@@ -63,7 +63,7 @@ pub fn show(app: &mut JeepApp, ctx: &mut Context) {
     let mut agreed = false;
     modal(ctx, Id::new("version nueva"), &mut open, WIDTH, |ui| {
         ui.spacing = 6.0;
-        look::heading(ui, &format!("Jeep Diag {}", release.version));
+        look::heading(ui, &format!("openOBD {}", release.version));
         look::small(ui, &format!("Tienes la {}.", update::Version::current()));
         ui.space(4.0);
         for note in &release.notes {

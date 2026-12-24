@@ -226,13 +226,25 @@ pub fn describe(code: &str) -> Option<&'static str> {
     DESCRIPTIONS.get(code).copied()
 }
 
+/// Como [`explain`], pero sabiendo la marca: el mismo código propio significa otra cosa en cada una.
+pub fn explain_in(code: &str, brand: Option<&str>) -> &'static str {
+    // El diccionario en español trae los propios de Chrysler, que valen para el Wrangler.
+    let own = is_own(code);
+    let spanish = if own && brand != Some("Jeep") { None } else { describe(code) };
+    spanish.or_else(|| crate::library::code(brand, code)).unwrap_or_else(|| explain_kind(code, own))
+}
+
+/// Según la norma, el segundo carácter dice quién define el código.
+fn is_own(code: &str) -> bool {
+    matches!(code.as_bytes(), [_, b'1', ..] | [b'P', b'3', b'0'..=b'3', ..] | [b'B' | b'C' | b'U', b'2', ..])
+}
+
 /// La descripción, o al menos de qué sistema viene y quién lo define.
 pub fn explain(code: &str) -> &'static str {
-    if let Some(text) = describe(code) {
-        return text;
-    }
-    // Según la norma, el segundo carácter dice quién define el código.
-    let own = matches!(code.as_bytes(), [_, b'1', ..] | [b'P', b'3', b'0'..=b'3', ..] | [b'B' | b'C' | b'U', b'2', ..]);
+    describe(code).unwrap_or_else(|| explain_kind(code, is_own(code)))
+}
+
+fn explain_kind(code: &str, own: bool) -> &'static str {
     match (code.as_bytes(), own) {
         ([b'P', _, b'7'..=b'9', ..], true) => "Propio del fabricante: caja",
         ([b'P', _, b'6', ..], true) => "Propio del fabricante: computador o sus salidas",

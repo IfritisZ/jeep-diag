@@ -98,6 +98,10 @@ fn values(app: &JeepApp, ui: &mut Ui) {
             let value = app.live_name(i).map_or("sin dato".into(), |v| format!("{} {}", number(v), named.unit));
             look::row(ui, &named.name, value.trim_end());
         }
+        if !app.is_wrangler() {
+            look::small(ui, "La marcha y los datos internos de la caja solo se conocen para el Wrangler JK.");
+            return;
+        }
         look::section(ui, "Caja");
         if app.gearbox_live {
             gearbox_values(app, ui);

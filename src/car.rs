@@ -3,7 +3,7 @@
 use crate::elm::AdapterInfo;
 use crate::knowledge::Knowledge;
 use crate::odometer;
-use crate::vehicle::{Generation, generation, model_year, version};
+use crate::vehicle::{Family, Generation, generation, model_year, version};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fact {
@@ -44,6 +44,7 @@ impl Fact {
 }
 
 pub struct Car<'a> {
+    pub family: Family,
     pub vin: Option<&'a str>,
     pub adapter: &'a AdapterInfo,
     pub odometer: Option<f64>,
@@ -55,13 +56,26 @@ impl Car<'_> {
     pub fn get(&self, fact: Fact) -> Option<String> {
         let year = self.vin.and_then(model_year);
         match fact {
-            Fact::Model => self.vin.and_then(version).map(|v| v.name.to_owned()),
+            Fact::Model => match (self.vin.and_then(version), self.family) {
+                (Some(version), _) => Some(version.name.to_owned()),
+                (None, Family::Other) => None,
+                (None, family) => Some(family.name()),
+            },
             Fact::Year => year.map(|y| y.to_string()),
+            Fact::Engine if self.family != Family::Wrangler => None,
             Fact::Engine => self.vin.and_then(engine).map(str::to_owned),
             Fact::Vin => self.vin.map(str::to_owned),
             Fact::Odometer => self.odometer.map(odometer::text),
             // «ELM327 v2.3 / vLinker FS»: el segundo es el nombre propio.
             Fact::Adapter => self.adapter.name.rsplit(" / ").next().map(str::to_owned),
+            // Es un filtro de Chrysler: los demás no lo tienen.
+            Fact::Gateway if self.family != Family::Wrangler => {
+                let chrysler = ["Jeep", "Dodge", "Ram", "Chrysler", "Fiat", "Alfa Romeo"];
+                match self.family.brand() {
+                    Some(brand) if !chrysler.contains(&brand) => Some("no aplica".to_owned()),
+                    _ => None,
+                }
+            }
             Fact::Gateway => match self.vin.and_then(generation) {
                 Some(Generation::Jl) => Some("tiene".to_owned()),
                 _ => year.map(gateway).map(str::to_owned),
@@ -113,11 +127,11 @@ mod tests {
     fn what_is_unknown_stays_unknown() {
         let adapter = AdapterInfo { name: "ELM327 v2.3 / vLinker FS".into(), voltage: None };
         let known = Knowledge::default();
-        let blank = Car { vin: None, adapter: &adapter, odometer: None, known: &known };
+        let blank = Car { family: Family::Other, vin: None, adapter: &adapter, odometer: None, known: &known };
         let told: Vec<_> = Fact::ALL.into_iter().filter(|f| blank.get(*f).is_some()).collect();
         assert_eq!(told, [Fact::Adapter, Fact::File]);
         assert_eq!(blank.get(Fact::Adapter).as_deref(), Some("vLinker FS"));
-        let known_car = Car { vin: Some("1C4BJWA50CL000000"), odometer: Some(148_213.4), ..blank };
+        let known_car = Car { family: Family::Wrangler, vin: Some("1C4BJWA50CL000000"), odometer: Some(148_213.4), ..blank };
         assert!(Fact::ALL.into_iter().all(|f| known_car.get(f).is_some()));
         assert_eq!(known_car.get(Fact::Model).as_deref(), Some("Wrangler Sport"));
         assert_eq!(known_car.get(Fact::Gateway).as_deref(), Some("no tiene"));

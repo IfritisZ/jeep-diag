@@ -9,7 +9,7 @@ use crate::dtc;
 use crate::live::{RPM, SPEED};
 use crate::odometer;
 use crate::pids::number;
-use crate::vehicle;
+use crate::vehicle::{self, Family, Outcome};
 use crate::worker::{self, Command, Event, Target};
 
 pub fn run(target: Target, seconds: u64, root: PathBuf) -> Result<(), String> {
@@ -23,6 +23,8 @@ pub fn run(target: Target, seconds: u64, root: PathBuf) -> Result<(), String> {
     let mut stop_at = None;
     let mut next_line = 0.0;
     let mut told = None;
+    let mut vin: Option<String> = None;
+    let mut family = Family::Other;
     loop {
         if stop_at.is_some_and(|at| Instant::now() >= at) {
             stop_at = None;
@@ -39,22 +41,29 @@ pub fn run(target: Target, seconds: u64, root: PathBuf) -> Result<(), String> {
                 println!("Registros: {}", folder.display());
                 send(Command::ReadAll)?;
             }
+            Event::Vin(found) => vin = found,
             // Llega al conectar y de nuevo al leer todo.
-            Event::Vin(vin) if told.as_ref() != Some(&vin) => {
-                told = Some(vin.clone());
+            Event::Family(found) if told.as_ref() != Some(&(vin.clone(), found)) => {
+                told = Some((vin.clone(), found));
+                family = found;
                 let vin = vin.as_deref();
-                let model = vin.and_then(vehicle::version).map_or("modelo sin reconocer", |v| v.name);
+                let model = vin.and_then(vehicle::version).map_or(family.name(), |v| v.name.to_owned());
                 let year = vin.and_then(vehicle::model_year).map(|y| y.to_string()).unwrap_or_default();
-                let engine = vin.and_then(car::engine).unwrap_or("motor sin reconocer");
-                println!("Auto: {model} {year}, {engine}");
+                println!("Auto: {}", format!("{model} {year}").trim_end());
+                if let Some(engine) = vin.filter(|_| family == Family::Wrangler).and_then(car::engine) {
+                    println!("Motor: {engine}");
+                }
                 println!("Chasis: {}", vin.unwrap_or("no se pudo leer"));
             }
             Event::Odometer(Some(km)) => println!("Odómetro: {}", odometer::text(km)),
-            Event::Module(report) => {
+            Event::Module(report) if family == Family::Wrangler || report.outcome != Outcome::Silent => {
                 println!("{:<6} {:<24} {}", report.module.short, report.module.name, report.summary());
                 for code in &report.codes {
-                    let text = dtc::explain(&code.code);
+                    let text = dtc::explain_in(&code.code, family.brand());
                     println!("       {:<9} {text} [{}]", code.display_code(), code.states_text());
+                }
+                for (name, value) in &report.readings {
+                    println!("       {name}: {value} (sin confirmar)");
                 }
             }
             Event::Engine(engine) => {

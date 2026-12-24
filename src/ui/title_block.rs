@@ -35,7 +35,7 @@ pub fn show(app: &mut JeepApp, ui: &mut Ui, area: Rect) {
     if !is_shown(app) {
         return;
     }
-    let car = Car { vin: app.vin.as_deref(), adapter, odometer: app.odometer, known: &app.known };
+    let car = Car { family: app.family, vin: app.vin.as_deref(), adapter, odometer: app.odometer, known: &app.known };
     let values = LAYOUT.map(|line| line.iter().map(|(fact, _)| car.get(*fact)).collect::<Vec<_>>());
     let block = rect(area.min.x + 16.0, area.min.y + top(app), area.width() - 32.0, HEIGHT);
     let ink = ICE.alpha(0.24);

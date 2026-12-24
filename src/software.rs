@@ -109,10 +109,10 @@ fn decode(question: &[u8], d: &[u8]) -> Facts {
             facts.version = version(&d[7..10]);
             facts.number = number(&d[10..]);
         }
-        [0x1A, 0x9A] if d.len() >= 10 && (d.len() - 2) % 8 == 0 => {
+        [0x1A, 0x9A] if d.len() >= 10 && (d.len() - 2).is_multiple_of(8) => {
             facts.loaded = d[2..].chunks(8).filter_map(|b| day(b[1], b[2], b[3])).max();
         }
-        [0x1A, 0x9C] if d.len() >= 19 && (d.len() - 2) % 17 == 0 => {
+        [0x1A, 0x9C] if d.len() >= 19 && (d.len() - 2).is_multiple_of(17) => {
             facts.version = version(&d[6..9]);
             facts.number = number(&d[9..19]);
         }

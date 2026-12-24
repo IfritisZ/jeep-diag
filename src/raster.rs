@@ -1,9 +1,9 @@
-//! Volumen del dibujo: pinta las caras del Jeep y recuerda qué tan cerca está cada
+//! Volumen del dibujo: pinta las caras del auto y recuerda qué tan cerca está cada
 //! punto, para saber qué líneas quedan tapadas.
 
 use rust_glass::{Rect, Vec2, vec2};
 
-use crate::jeep::{Camera, Drum, Face, Point, Segment, Tone};
+use crate::shape::{Camera, Drum, Face, Point, Segment, Tone};
 
 pub struct Canvas {
     area: Rect,
@@ -243,11 +243,11 @@ pub fn outline(camera: &Camera, drum: &Drum) -> [Segment; 2] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::jeep::{CENTER, Doors, HOME, Jeep};
+    use crate::shape::{Body, CENTER, Doors, HOME, Shape};
 
-    fn home() -> (Jeep, Camera, Canvas) {
+    fn home() -> (Shape, Camera, Canvas) {
         let area = Rect { min: vec2(0.0, 0.0), max: vec2(700.0, 600.0) };
-        let jeep = Jeep::new(Doors::Two);
+        let jeep = Shape::new(Body::Wrangler(Doors::Two));
         let camera = Camera::new(HOME, CENTER, area, jeep.wheelbase);
         let canvas = Canvas::render(&camera, area, 1.0, &jeep.faces);
         (jeep, camera, canvas)
@@ -283,7 +283,7 @@ mod tests {
     #[test]
     fn every_face_is_flat_enough_to_shade() {
         for doors in [Doors::Two, Doors::Four] {
-            for face in &Jeep::new(doors).faces {
+            for face in &Shape::new(Body::Wrangler(doors)).faces {
                 assert!(face.points.len() >= 3);
                 assert!(face.points.iter().flatten().all(|c| c.is_finite()));
             }

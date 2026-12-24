@@ -2,7 +2,7 @@
 
 use std::fs::File;
 
-use jeep_diag::jeep::{CENTER, Camera, Doors, Jeep, View};
+use jeep_diag::shape::{Body, CENTER, Camera, Doors, Shape, View};
 use rust_glass::headless::Headless;
 use jeep_diag::raster::{Canvas, outline};
 use rust_glass::{App, Color, Context, FrameInfo, Rect, rect, vec2};
@@ -15,7 +15,7 @@ impl App for Icon {
     fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
         // Los márgenes y la esquina son los de los íconos de macOS.
         let tile = rect(100.0, 100.0, 824.0, 824.0);
-        let jeep = Jeep::new(Doors::Two);
+        let jeep = Shape::new(Body::Wrangler(Doors::Two));
         let view = View { yaw: -0.98, pitch: 0.16, zoom: 1.0 };
         let camera = Camera::new(view, CENTER, tile, jeep.wheelbase);
         let canvas = Canvas::render(&camera, tile, 2.0, &jeep.faces);
@@ -28,7 +28,7 @@ impl App for Icon {
             p.line(vec2(at, 104.0), vec2(at, 920.0), 1.5, Color::white(0.05));
             p.line(vec2(104.0, at), vec2(920.0, at), 1.5, Color::white(0.05));
         }
-        let gearbox = jeep.part("TCM").map(|part| part.segments.as_slice()).unwrap_or_default();
+        let gearbox = jeep.part(jeep_diag::vehicle::TCM).map(|part| part.segments.as_slice()).unwrap_or_default();
         let whole = Rect { min: vec2(0.0, 0.0), max: vec2(1.0, 1.0) };
         p.image(tile, 0.0, shaded, whole, Color::WHITE);
         let mut lines = Vec::new();

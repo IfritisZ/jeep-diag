@@ -1,13 +1,45 @@
-# Jeep Diag
+# openOBD
 
-Diagnóstico para Jeep Wrangler JK (2007 a 2018) con un adaptador vLinker FS u otro
-compatible con ELM327. Funciona en Mac, Windows y Linux.
+App de código abierto para diagnosticar autos con un adaptador OBD compatible con ELM327. Funciona en
+Mac, Windows y Linux. **Probada solo con un vLinker FS y en dos Jeep Wrangler JK 2012 diésel.** Antes se
+llamaba Jeep Diag.
 
 **Lee, puede borrar códigos, guardar una copia del programa de la caja y cambiar algunas
-opciones del auto.** Eso es todo lo que hace. No carga programas ni activa piezas: `src/request.rs`
+opciones del auto.** Eso es todo lo que hace; las dos últimas, solo en el Wrangler JK. No carga programas ni activa piezas: `src/request.rs`
 solo deja pasar su lista de lecturas y tres órdenes fijas para borrar, el respaldo
 (`src/backup.rs`) solo abre sesión, desbloquea y lee memoria, y `src/settings.rs` es lo único
 que configura. Hay tests que revisan cada mensaje enviado.
+
+## Qué auto es
+
+Al conectar, la app lee el número de chasis. Si es un Wrangler o un Mazda CX-5, lo reconoce sola. En los
+demás el chasis dice la marca, pero casi nunca el modelo: se elige una vez de la lista y queda guardado
+para ese auto.
+
+| | Wrangler JK | CX-5 y los de la biblioteca | Sin reconocer |
+|---|---|---|---|
+| Motor y caja según la norma OBD | sí | sí | sí |
+| Códigos de los demás computadores | 12 | los que se conocen de la marca | «Buscar otros» |
+| Datos propios del modelo | sí, por confirmar | sí, por confirmar | no |
+| Borrar códigos | todos menos los airbags | solo motor y caja | solo motor y caja |
+| Guías, opciones, ruedas y diferencial, copia del programa de la caja, marcha en vivo | sí | no | no |
+
+- La lista junta los computadores de todos los modelos de la marca. Los que no contestan se esconden: lo
+  normal es que ese auto no los traiga.
+- Los datos propios salen de una biblioteca pública. Muchos nombres están en inglés. «Leer todo» pide los
+  principales; «Leer este» en cada computador, todos.
+- Al Wrangler JK la biblioteca le suma datos del motor y la temperatura del aceite de la caja. No reemplazan nada
+  de lo ya probado. La biblioteca tiene respuestas de un Wrangler 2012, pero no dice qué motor: el diésel puede negarse a algunas.
+- Si nadie contesta a 500 kbit/s con direcciones de 11 bits, prueba con las de 29 bits (Honda y otros) y a 250 kbit/s.
+- Ford y Mazda tienen una segunda red en otros pines. «Buscar otros» la revisa si el adaptador sabe cambiarse (vLinker, OBDLink).
+- Los autos sin red CAN (casi todos los de antes de 2008) no se pueden leer.
+
+## Adaptadores
+
+- **USB:** aparece solo al enchufarlo. **Bluetooth clásico:** se empareja en el sistema y aparece en la lista.
+- **Wi-Fi:** conecta el computador a la red del adaptador y usa «Mi adaptador es Wi-Fi». Casi todos vienen en `192.168.0.10:35000`.
+- **Bluetooth LE:** no se puede todavía.
+- Solo el vLinker FS está probado de verdad. Lo demás se revisó con un adaptador simulado que no conoce las órdenes nuevas.
 
 ## Borrar códigos
 
@@ -16,10 +48,10 @@ En la pestaña Códigos de cada computador. En el motor, además apaga el check 
 - Con la llave en ON y el motor apagado. Si el motor no lo confirma, no se borra.
 - Antes guarda `antes_de_borrar_*.txt` con los códigos, y en el motor también la foto de la falla. Si no puede guardarlo, no borra.
 - Borra un computador a la vez y después lo vuelve a leer. Si la falla sigue, el código vuelve y la app lo dice.
-- Los airbags y los computadores que la app no conoce no se pueden borrar.
+- Los airbags no se pueden borrar en ningún auto. Fuera del Wrangler, solo el motor y la caja.
 - Al borrar el motor, sus revisiones internas parten de cero y se completan andando.
 
-## Opciones del auto
+## Opciones del auto (solo Wrangler JK)
 
 En la pestaña Datos de cada computador (luces en «Fusibles y central», brújula en Tablero, volante en Radio): «Leer opciones» solo lee y guarda; después cada una
 tiene su botón para cambiarla, y con el mismo se vuelve atrás. En el JK, las opciones de casi todo el
@@ -51,7 +83,7 @@ desde ahí se cambia y se deshace en la app. Queda guardada en el archivo de ese
 - No se aprende nada de airbags, llave, motor, caja, palanca ni frenos.
 - **Sin probar en un auto real.** Escribir así funcionó en la central; el tablero y la radio podrían rechazarlo.
 
-## Copia del programa de la caja
+## Copia del programa de la caja (solo Wrangler JK)
 
 En la pestaña Ficha de la caja automática, "Guardar una copia del programa". Es el seguro de
 vida antes de que algún día se cargue otro programa: con esta copia se puede volver atrás.
@@ -69,6 +101,10 @@ vida antes de que algún día se cargue otro programa: con esta copia se puede v
   primero en una caja de repuesto, nunca en la única.
 
 ## Qué está confirmado y qué no
+
+**Mazda CX-5:** leído de verdad el 24-12-2026, un CX-5 2022 bencinero 4x4 con un vLinker FS. Contestaron 11 de los 14 computadores de la lista y otros 8 al buscar. No contestaron el radar delantero, la cámara ni el portalón: no se sabe si no los trae o si están en otra dirección. El odómetro coincidió entre el motor y el tablero. Borrar códigos no se ha probado. El contacto tiene que estar completo (botón dos veces sin pisar el freno, o motor andando); a medio encender el motor no contesta. La tabla que sigue es del Wrangler.
+
+**Hyundai Accent (2018 a 2022):** sin probar en un auto real. Hay que elegirlo en la lista, porque el chasis dice la marca pero no el modelo. Las direcciones y los datos salen de OBDb y de la tabla de CarCoding. Seis consultas están confirmadas ahí por otros dueños; las demás aparecen como «sin confirmar» y pueden no contestar o dar un valor equivocado. En algunos Accent reales solo contestaron el motor y la caja.
 
 | Dato | Estado |
 |---|---|
@@ -91,13 +127,13 @@ vida antes de que algún día se cargue otro programa: con esta copia se puede v
 | Datos en vivo de la caja (marcha, N2, N3, emergencia) | Orden de los bytes tomado de la caja Mercedes original. **Sin confirmar** |
 
 Las pruebas usan un auto simulado que parte de estas mismas suposiciones. Que pasen
-demuestra que el programa funciona, no que el Jeep conteste así.
+demuestra que el programa funciona, no que un auto real conteste así.
 
 ## Qué muestra y qué no
 
 - **El auto:** en el recuadro del plano, apenas se conecta: modelo, año, motor, chasis, odómetro, adaptador, si tiene Security Gateway y cuántos datos suyos conoce ya la app.
 - **Odómetro:** si el motor no lo entrega, «Buscarlo» pide lo que marca el tablero y revisa los datos de cada computador hasta dar con ese número. Se hace una vez por auto.
-- **Códigos** de los 12 computadores, activos, pendientes y permanentes, con la foto del momento de la falla. Los que apuntan a lo mismo van juntos, y los más comunes dicen qué significan y qué revisar primero.
+- **Códigos** de cada computador, activos, pendientes y permanentes, con la foto del momento de la falla. Los que apuntan a lo mismo van juntos, y los más comunes dicen qué significan y qué revisar primero.
 - **Luces:** sus fallas vienen de la caja de fusibles (TIPM). La que falla se ve en rojo en el dibujo, en su lugar.
 - **Motor:** cada sensor que informe, sus revisiones internas y sus mediciones contra el límite del fabricante.
 - **Ficha:** números de parte, programa y calibración de cada computador que los entregue.
@@ -115,7 +151,7 @@ Tampoco traduce los datos propios de cada computador, porque el fabricante no lo
 ## De dónde saca lo que sabe
 
 Del auto no baja ni sube nada a internet: solo se conecta para ver si hay una versión nueva de la app. Lo general está dentro del programa: la norma OBD, los códigos
-de `recursos/codigos.txt` y los propios del Wrangler JK de `recursos/codigos_jk.txt`. Lo propio de cada auto lo aprende leyéndolo y lo guarda en
+de `recursos/codigos.txt` los propios del Wrangler JK de `recursos/codigos_jk.txt`, y la biblioteca de autos y marcas de `recursos/autos.txt` y `recursos/codigos_marcas.txt` (de dónde vienen: `CREDITOS.md`). Lo propio de cada auto lo aprende leyéndolo y lo guarda en
 `JeepDiag/autos/CHASIS.txt`: qué datos entrega cada computador, los nombres que les
 pusiste y qué otros computadores tiene. Hay un archivo por chasis, así que dos autos no se
 mezclan, y se puede copiar a otro computador. Aunque alguien lo edite, el programa solo
@@ -135,10 +171,16 @@ Para publicar: subir el número en `Cargo.toml`, guardar en git, subir a `main` 
 «Jeep Diag firma» de su llavero. **Esa llave no está en GitHub: si se pierde, las apps ya
 instaladas no aceptarán versiones nuevas** y habrá que reinstalarlas a mano.
 
+Para rehacer la biblioteca: descargar los archivos de OBDb, opendbc y dtc-database y correr
+`python3 -I herramientas/biblioteca.py OBDB OPENDBC DTC`. Solo pasan preguntas de lectura.
+
 ## Uso
 
     cargo run --release                          abre la ventana
-    cargo run --release -- --simulador           con datos inventados
+    cargo run --release -- --simulador           con un Wrangler inventado
+    cargo run --release -- --simulador-cx5       con un Mazda CX-5 inventado
+    cargo run --release -- --simulador-accent    con un Hyundai Accent inventado
+    cargo run --release -- --puerto 192.168.0.10:35000    por Wi-Fi
     cargo run --release -- --consola             lee todo sin ventana
     cargo run --release -- --consola --segundos 30    y graba 30 segundos
 
@@ -158,9 +200,8 @@ Todo queda en la carpeta `JeepDiag` del usuario, una subcarpeta por conexión:
 `dtc` códigos · `guide` qué significan y qué revisar ·
 `pids` sensores del motor · `live` grabación · `checks` pruebas guiadas ·
 `explore` explorador · `car` qué auto es · `odometer` odómetro · `knowledge` lo aprendido de cada auto · `sim` auto simulado · `worker` hilo que habla con
-el auto · `jeep` forma del auto · `raster` su volumen · `update` versiones nuevas · `ui` ventana
+el auto · `library` biblioteca de autos · `mazda` direcciones del CX-5 · `shape` dibujo del auto, con `jeep` y `suv` · `raster` su volumen · `update` versiones nuevas · `ui` ventana
 
-## Créditos
+## Créditos y licencias
 
-- Interfaz: [rust-glass](https://github.com/MasterKPG/rust-glass) (MIT o Apache 2.0).
-- Orden de los datos de la caja: documentado por [Ultimate-NAG52](https://github.com/rnd-ash/ultimate-nag52-fw). No se copió su código.
+El código es MIT; la biblioteca de autos, CC BY-SA 4.0. Detalle en `CREDITOS.md`.

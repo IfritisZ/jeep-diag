@@ -1,17 +1,19 @@
-//! Qué módulos tiene el Jeep y cómo se les piden los códigos y la identificación.
+//! Qué auto es, qué módulos tiene y cómo se les piden los códigos y la identificación.
 
 use std::sync::LazyLock;
 
 use crate::dtc::{self, Dtc, Reading};
-use crate::elm::{Adapter, Address, RequestError};
-use crate::jeep::Doors;
+use crate::elm::{Adapter, Address, Bus, RequestError};
+use crate::library::{self, CarId};
+use crate::mazda;
 use crate::pids::{self, Measurement};
 use crate::request::{ReadRequest, hex};
 use crate::settings;
+use crate::shape::{Body, Doors};
 use crate::software;
 
 /// Un computador del auto.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Module {
     pub short: &'static str,
     pub name: &'static str,
@@ -25,28 +27,94 @@ pub struct Module {
 const LISTED: &str = "tabla pública de computadores Chrysler; por confirmar en este Jeep";
 const SEEN: &str = "tabla pública de computadores Chrysler · confirmada en un JK 2012 real";
 
-pub const MODULES: [Module; 12] = [
+/// Qué auto es, y de eso depende a qué computadores se les pregunta.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Family {
+    /// El que la app conoce por dentro.
+    Wrangler,
+    /// De la biblioteca pública: la marca y, si se sabe, el modelo.
+    Library(CarId),
+    /// Solo lo que manda la norma OBD.
+    Other,
+}
+
+impl Family {
+    /// Como se eligió en la lista. Del Wrangler JK la app sabe más que la biblioteca.
+    pub fn chosen(brand: &str, model: &str) -> Option<Self> {
+        if (brand, model) == ("Jeep", "Wrangler JK") {
+            return Some(Self::Wrangler);
+        }
+        library::find(brand, model).map(Self::Library)
+    }
+
+    /// Qué auto de la biblioteca es. Del Wrangler se usan sus datos, además de lo que sabe la app.
+    fn car(self, generation: Option<Generation>) -> Option<CarId> {
+        match self {
+            Self::Wrangler if generation == Some(Generation::Jl) => library::find("Jeep", "Wrangler"),
+            Self::Wrangler => library::find("Jeep", "Wrangler JK"),
+            Self::Library(car) => Some(car),
+            Self::Other => None,
+        }
+    }
+
+    pub fn brand(self) -> Option<&'static str> {
+        match self {
+            Self::Wrangler => Some("Jeep"),
+            Self::Library(car) => Some(car.brand()),
+            Self::Other => None,
+        }
+    }
+
+    pub fn name(self) -> String {
+        match self {
+            Self::Wrangler => "Jeep Wrangler".into(),
+            Self::Library(car) => format!("{} {}", car.brand(), library::display(car.model().unwrap_or_default())).trim_end().into(),
+            Self::Other => "Auto".into(),
+        }
+    }
+
+    /// Los computadores que se leen en cada auto.
+    pub fn modules(self) -> &'static [Module] {
+        match self {
+            Self::Wrangler => &MODULES,
+            Self::Library(car) => car.modules(),
+            Self::Other => &MODULES[..2],
+        }
+    }
+}
+
+/// Qué auto es, si su chasis lo dice.
+pub fn family(vin: &str) -> Option<Family> {
+    if generation(vin).is_some() {
+        return Some(Family::Wrangler);
+    }
+    library::from_vin(vin).map(Family::Library)
+}
+
+/// Los del Wrangler. Los dos primeros valen para cualquier auto. Las siglas no se repiten,
+/// porque con ellas se guarda lo aprendido.
+pub static MODULES: [Module; 12] = [
     Module {
         short: "TCM",
         name: "Caja automática",
         what: "Decide los cambios y vigila si la caja patina.",
-        address: Address { tx: 0x7E1, rx: 0x7E9 },
+        address: Address::new(0x7E1, 0x7E9),
         speaks_obd: true,
-        basis: "norma OBD y proyecto público Ultimate-NAG52 · confirmada en el JK 2012 real",
+        basis: "norma OBD y proyecto público Ultimate-NAG52 · confirmada en un JK 2012 real y vista en varios CX-5 2022",
     },
     Module {
         short: "PCM",
         name: "Motor",
-        what: "Controla el motor diésel y sus sensores.",
-        address: Address { tx: 0x7E0, rx: 0x7E8 },
+        what: "Controla el motor y sus sensores.",
+        address: Address::new(0x7E0, 0x7E8),
         speaks_obd: true,
-        basis: "norma OBD · confirmada en el JK 2012 real",
+        basis: "norma OBD · confirmada en un JK 2012 real y vista en varios CX-5 2022",
     },
     Module {
         short: "ABS",
         name: "Frenos ABS",
         what: "Mide la velocidad de cada rueda; la caja usa ese dato.",
-        address: Address { tx: 0x784, rx: 0x785 },
+        address: Address::new(0x784, 0x785),
         speaks_obd: false,
         basis: SEEN,
     },
@@ -54,7 +122,7 @@ pub const MODULES: [Module; 12] = [
         short: "ESM",
         name: "Palanca de cambios",
         what: "Informa en qué posición está la palanca.",
-        address: Address { tx: 0x788, rx: 0x789 },
+        address: Address::new(0x788, 0x789),
         speaks_obd: false,
         basis: SEEN,
     },
@@ -62,7 +130,7 @@ pub const MODULES: [Module; 12] = [
         short: "TIPM",
         name: "Fusibles y central",
         what: "Reparte la corriente y conecta las redes del auto.",
-        address: Address { tx: 0x620, rx: 0x504 },
+        address: Address::new(0x620, 0x504),
         speaks_obd: false,
         basis: "vista en un JK 2018 y en el JL · confirmada en el JK 2012 real",
     },
@@ -70,7 +138,7 @@ pub const MODULES: [Module; 12] = [
         short: "CCN",
         name: "Tablero",
         what: "Relojes, testigos y avisos.",
-        address: Address { tx: 0x6A0, rx: 0x514 },
+        address: Address::new(0x6A0, 0x514),
         speaks_obd: false,
         basis: SEEN,
     },
@@ -78,7 +146,7 @@ pub const MODULES: [Module; 12] = [
         short: "SAS",
         name: "Dirección",
         what: "Mide cuánto está girado el volante. Sus fallas las guarda el ABS.",
-        address: Address { tx: 0x622, rx: 0x484 },
+        address: Address::new(0x622, 0x484),
         speaks_obd: false,
         basis: SEEN,
     },
@@ -86,7 +154,7 @@ pub const MODULES: [Module; 12] = [
         short: "ORC",
         name: "Airbags",
         what: "Controla los airbags. La app solo lee sus códigos.",
-        address: Address { tx: 0x6E0, rx: 0x51C },
+        address: Address::new(0x6E0, 0x51C),
         speaks_obd: false,
         basis: SEEN,
     },
@@ -94,7 +162,7 @@ pub const MODULES: [Module; 12] = [
         short: "TPM",
         name: "Presión de ruedas",
         what: "Vigila la presión de las ruedas.",
-        address: Address { tx: 0x7DA, rx: 0x7DB },
+        address: Address::new(0x7DA, 0x7DB),
         speaks_obd: false,
         basis: LISTED,
     },
@@ -102,7 +170,7 @@ pub const MODULES: [Module; 12] = [
         short: "HVAC",
         name: "Climatización",
         what: "Aire acondicionado y calefacción.",
-        address: Address { tx: 0x688, rx: 0x511 },
+        address: Address::new(0x688, 0x511),
         speaks_obd: false,
         basis: SEEN,
     },
@@ -110,7 +178,7 @@ pub const MODULES: [Module; 12] = [
         short: "RADIO",
         name: "Radio",
         what: "Equipo de audio.",
-        address: Address { tx: 0x6B0, rx: 0x516 },
+        address: Address::new(0x6B0, 0x516),
         speaks_obd: false,
         basis: SEEN,
     },
@@ -118,11 +186,182 @@ pub const MODULES: [Module; 12] = [
         short: "WCM",
         name: "Inmovilizador",
         what: "Reconoce la llave al dar contacto.",
-        address: Address { tx: 0x600, rx: 0x500 },
+        address: Address::new(0x600, 0x500),
         speaks_obd: false,
         basis: SEEN,
     },
 ];
+
+/// Los del Mazda CX-5, además del motor y la caja. Valen para los demás Mazda recientes.
+pub static MAZDA: [Module; 12] = [
+    Module {
+        short: "IC",
+        name: "Tablero",
+        what: "Relojes, testigos, avisos y odómetro.",
+        address: Address::plus8(0x720),
+        speaks_obd: false,
+        basis: mazda::CONFIRMED,
+    },
+    Module {
+        short: "FBCM",
+        name: "Carrocería",
+        what: "Luces, seguros, limpiaparabrisas y sensor de la batería.",
+        address: Address::plus8(0x726),
+        speaks_obd: false,
+        basis: mazda::CONFIRMED,
+    },
+    Module {
+        short: "DSC",
+        name: "Frenos ABS",
+        what: "Frenos, control de estabilidad y velocidad de cada rueda.",
+        address: Address::plus8(0x760),
+        speaks_obd: false,
+        basis: mazda::CONFIRMED,
+    },
+    Module {
+        short: "EPS",
+        name: "Dirección",
+        what: "La dirección asistida eléctrica.",
+        address: Address::plus8(0x730),
+        speaks_obd: false,
+        basis: mazda::CONFIRMED,
+    },
+    Module {
+        short: "AWD",
+        name: "Tracción 4x4",
+        what: "Reparte la fuerza a las ruedas traseras. No está en los 4x2.",
+        address: Address::plus8(0x761),
+        speaks_obd: false,
+        basis: mazda::CONFIRMED,
+    },
+    Module {
+        short: "EPB",
+        name: "Freno de mano",
+        what: "El freno de estacionamiento eléctrico.",
+        address: Address::plus8(0x756),
+        speaks_obd: false,
+        basis: mazda::CONFIRMED,
+    },
+    Module {
+        short: "RCM",
+        name: "Airbags",
+        what: "Controla los airbags. La app solo lee sus códigos.",
+        address: Address::plus8(0x737),
+        speaks_obd: false,
+        basis: mazda::CONFIRMED,
+    },
+    Module {
+        short: "RADAR",
+        name: "Radar delantero",
+        what: "Mide la distancia al auto de adelante.",
+        address: Address::plus8(0x764),
+        speaks_obd: false,
+        basis: mazda::SEEN_2022,
+    },
+    Module {
+        short: "FSC",
+        name: "Cámara delantera",
+        what: "Mira las líneas del camino y los autos.",
+        address: Address::plus8(0x706),
+        speaks_obd: false,
+        basis: mazda::SEEN_2022,
+    },
+    Module {
+        short: "CMU",
+        name: "Pantalla central",
+        what: "Radio, navegación y ajustes del auto.",
+        address: Address::plus8(0x784),
+        speaks_obd: false,
+        basis: mazda::CONFIRMED,
+    },
+    Module {
+        short: "SSU",
+        name: "Llave y partida",
+        what: "Reconoce la llave y da el contacto.",
+        address: Address::plus8(0x731),
+        speaks_obd: false,
+        basis: mazda::CONFIRMED,
+    },
+    Module {
+        short: "PLG",
+        name: "Portalón eléctrico",
+        what: "Abre y cierra el portalón. Solo en algunas versiones.",
+        address: Address::plus8(0x775),
+        speaks_obd: false,
+        basis: mazda::LISTED,
+    },
+];
+
+/// Los del Hyundai Accent, además del motor y la caja.
+pub static ACCENT: [Module; 8] = [
+    Module {
+        short: "CLU",
+        name: "Tablero",
+        what: "Relojes, testigos, avisos y odómetro.",
+        address: Address::plus8(0x7C6),
+        speaks_obd: false,
+        basis: ACCENT_REAL,
+    },
+    Module {
+        short: "ESC",
+        name: "Frenos ABS",
+        what: "Frenos, control de estabilidad y velocidad de cada rueda.",
+        address: Address::plus8(0x7D1),
+        speaks_obd: false,
+        basis: ACCENT_REAL,
+    },
+    Module {
+        short: "MDPS",
+        name: "Dirección",
+        what: "La dirección asistida eléctrica.",
+        address: Address::plus8(0x7D4),
+        speaks_obd: false,
+        basis: ACCENT_REAL,
+    },
+    Module {
+        short: "SRS",
+        name: "Airbags",
+        what: "Controla los airbags. La app solo lee sus códigos.",
+        address: Address::plus8(0x7D2),
+        speaks_obd: false,
+        basis: ACCENT_LISTED,
+    },
+    Module {
+        short: "BCM",
+        name: "Carrocería",
+        what: "Luces, seguros y accesorios.",
+        address: Address::plus8(0x7A0),
+        speaks_obd: false,
+        basis: ACCENT_LISTED,
+    },
+    Module {
+        short: "FATC",
+        name: "Climatización",
+        what: "Aire acondicionado y calefacción.",
+        address: Address::plus8(0x7B3),
+        speaks_obd: false,
+        basis: ACCENT_REAL,
+    },
+    Module {
+        short: "SMK",
+        name: "Llave y partida",
+        what: "Reconoce la llave. Solo en los que parten con botón.",
+        address: Address::plus8(0x7A5),
+        speaks_obd: false,
+        basis: ACCENT_LISTED,
+    },
+    Module {
+        short: "TPMS",
+        name: "Presión de ruedas",
+        what: "Recibe lo que mandan los sensores de las ruedas. No todos lo traen.",
+        address: Address::plus8(0x7D6),
+        speaks_obd: false,
+        basis: ACCENT_LISTED,
+    },
+];
+
+const ACCENT_REAL: &str = "contestó en un Accent real según el proyecto OBDb; por confirmar en este auto";
+const ACCENT_LISTED: &str = "tabla pública de computadores Hyundai (CarCoding); por confirmar en este auto";
 
 /// Las dos generaciones del Wrangler que la app distingue. Tienen los mismos computadores,
 /// pero no en las mismas direcciones.
@@ -146,15 +385,15 @@ pub fn generation(vin: &str) -> Option<Generation> {
 /// Dónde están en el Wrangler JL los que cambiaron de dirección. Vistas en varios JL por
 /// quienes estudian ese auto; en el JK 2012 real no contestó ninguna.
 const ON_JL: [(&str, Address); 9] = [
-    ("ABS", Address { tx: 0x747, rx: 0x4C7 }),
-    ("ESM", Address { tx: 0x749, rx: 0x4C9 }),
-    ("CCN", Address { tx: 0x742, rx: 0x4C2 }),
-    ("SAS", Address { tx: 0x763, rx: 0x4E3 }),
-    ("ORC", Address { tx: 0x744, rx: 0x4C4 }),
-    ("TPM", Address { tx: 0x743, rx: 0x4C3 }),
-    ("HVAC", Address { tx: 0x783, rx: 0x503 }),
-    ("RADIO", Address { tx: 0x7BF, rx: 0x53F }),
-    ("WCM", Address { tx: 0x740, rx: 0x4C0 }),
+    ("ABS", Address::new(0x747, 0x4C7)),
+    ("ESM", Address::new(0x749, 0x4C9)),
+    ("CCN", Address::new(0x742, 0x4C2)),
+    ("SAS", Address::new(0x763, 0x4E3)),
+    ("ORC", Address::new(0x744, 0x4C4)),
+    ("TPM", Address::new(0x743, 0x4C3)),
+    ("HVAC", Address::new(0x783, 0x503)),
+    ("RADIO", Address::new(0x7BF, 0x53F)),
+    ("WCM", Address::new(0x740, 0x4C0)),
 ];
 
 /// Deja al adaptador apuntando a donde está este computador en este auto. En un JL se usa
@@ -186,7 +425,7 @@ pub const PCM: &Module = &MODULES[1];
 const TIPM: &Module = &MODULES[4];
 
 /// Otros computadores que Chrysler pone en autos de esta época, con su dirección conocida.
-const EXTRAS: [(u16, u16, &str); 8] = [
+const EXTRAS: [(u32, u32, &str); 8] = [
     (0x7B9, 0x7B8, "Barra estabilizadora"),
     (0x7B4, 0x7B5, "Tracción"),
     (0x670, 0x50E, "Alarma interior"),
@@ -198,57 +437,137 @@ const EXTRAS: [(u16, u16, &str); 8] = [
 ];
 
 /// Desde aquí contesta la barra estabilizadora: no es una dirección a la que preguntar.
-const ANSWERS_ONLY: u16 = 0x7B8;
+const ANSWERS_ONLY: u32 = 0x7B8;
 
 /// Direcciones donde podría haber computadores que la app no conoce: los de arriba, los de
 /// la norma OBD y los de los Chrysler más nuevos, que contestan en su dirección menos 280.
 /// En el tramo 6xx no se busca a ciegas, porque ahí también van mensajes normales del auto.
 static OTHERS: LazyLock<Vec<Module>> = LazyLock::new(|| {
-    let extras = EXTRAS.into_iter().map(|(tx, rx, name)| (Address { tx, rx }, Some(name)));
-    let obd = (0x7E2..=0x7E7).map(|tx| (Address { tx, rx: tx + 8 }, None));
-    let newer = (0x740..=0x7BF).map(|tx| (Address { tx, rx: tx - 0x280 }, None));
-    let mut taken: Vec<u16> = MODULES.iter().map(|m| m.address.tx).chain([ANSWERS_ONLY]).chain(ON_JL.iter().map(|(_, a)| a.tx)).collect();
+    let listed = MODULES.iter();
+    let extras = EXTRAS.into_iter().map(|(tx, rx, name)| (Address::new(tx, rx), Some(name)));
+    let obd = (0x7E2..=0x7E7).map(|tx| (Address::plus8(tx), None));
+    let newer = (0x740..=0x7BF).map(|tx| (Address::new(tx, tx - 0x280), None));
+    let mut taken: Vec<u32> = listed.map(|m| m.address.tx).chain([ANSWERS_ONLY]).chain(ON_JL.iter().map(|(_, a)| a.tx)).collect();
     let mut found = Vec::new();
     for (address, name) in extras.chain(obd).chain(newer) {
         if taken.contains(&address.tx) {
             continue;
         }
         taken.push(address.tx);
-        // Se arma una sola vez y dura lo que dura el programa.
-        let fixed = |text: String| -> &'static str { Box::leak(text.into_boxed_str()) };
-        found.push(Module {
-            short: fixed(format!("{:03X}", address.tx)),
-            name: name.unwrap_or_else(|| fixed(format!("Computador {:03X}", address.tx))),
-            what: if name.is_some() { "Contestó al buscar." } else { "Contestó al buscar. La app no sabe qué controla." },
-            address,
-            speaks_obd: false,
-            basis: "encontrada al buscar en este auto",
-        });
+        found.push(found_module(address, name));
     }
     found
 });
 
-pub fn others() -> &'static [Module] {
-    &OTHERS
+/// Las direcciones que usan casi todas las marcas: entre 700 y 7D7, y contestan ocho más arriba.
+/// Después, las mismas en la segunda red, y las de la norma en los autos de 29 bits.
+/// Con nombre solo en los Mazda: en otra marca, en esa dirección hay otra cosa.
+static STANDARD_OTHERS: LazyLock<[Vec<Module>; 2]> = LazyLock::new(|| [false, true].map(standard_others));
+
+fn standard_of(family: Family) -> &'static [Module] {
+    &STANDARD_OTHERS[usize::from(family.brand() == Some("Mazda"))]
 }
 
-pub fn other(tx: u16) -> Option<&'static Module> {
-    OTHERS.iter().find(|m| m.address.tx == tx)
+fn standard_others(mazda: bool) -> Vec<Module> {
+    let places = || (0x700..0x7D8u32).filter(|tx| tx & 8 == 0 || library::extra(*tx).is_some());
+    let second = places().map(|tx| Address { bus: Bus::Second, ..Address::plus8(tx) });
+    let wide = (0x00..=0xFEu8).filter(|unit| *unit != 0xF1).map(Address::wide);
+    let all = places().map(Address::plus8).chain(second).chain(wide);
+    all.map(|address| found_module(address, library::extra(address.tx).filter(|_| mazda))).collect()
 }
 
-/// Un módulo de la lista de la app, por su sigla.
+/// Se arma una sola vez y dura lo que dura el programa.
+fn found_module(address: Address, name: Option<&'static str>) -> Module {
+    let fixed = |text: String| -> &'static str { Box::leak(text.into_boxed_str()) };
+    let red = if address.bus == Bus::Second { " red 2" } else { "" };
+    let short = if address.tx > 0x7FF { library::short(address) } else { format!("{:03X}{red}", address.tx) };
+    let short = fixed(short);
+    Module {
+        short,
+        name: name.unwrap_or_else(|| fixed(format!("Computador {short}"))),
+        what: if name.is_some() { "Contestó al buscar." } else { "Contestó al buscar. La app no sabe qué controla." },
+        address,
+        speaks_obd: false,
+        basis: "encontrada al buscar en este auto",
+    }
+}
+
+/// Dónde buscar los que no están en la lista de este auto.
+pub fn others(adapter: &Adapter) -> Vec<&'static Module> {
+    let family = adapter.family.unwrap_or(Family::Other);
+    if family == Family::Wrangler {
+        return OTHERS.iter().collect();
+    }
+    let wide = adapter.is_wide();
+    let obd = OTHERS.iter().filter(|m| !wide && (0x7E2..=0x7E7).contains(&m.address.tx));
+    let rest = standard_of(family).iter().filter(|m| if m.address.bus == Bus::Second { !wide } else { (m.address.tx > 0x7FF) == wide });
+    let taken: Vec<Address> = family.modules().iter().map(|k| adapter.resolve(k.address)).collect();
+    obd.chain(rest).filter(|m| !taken.contains(&m.address)).collect()
+}
+
+impl Module {
+    /// Con este número se recuerda uno encontrado. Los que no son de Chrysler llevan una marca
+    /// delante, porque un Chrysler contesta en otra parte a la misma dirección.
+    pub fn key(&self) -> u16 {
+        let Address { tx, rx, bus, .. } = self.address;
+        let short = (tx & 0x7FF) as u16;
+        match bus {
+            Bus::Second => 0x2000 | short,
+            Bus::Main if tx > 0x7FF => 0x4000 | (tx >> 8 & 0xFF) as u16,
+            Bus::Main if rx == tx + 8 && tx < 0x7E0 => 0x1000 | short,
+            Bus::Main => short,
+        }
+    }
+
+    pub fn is_airbag(&self) -> bool {
+        ["ORC", "RCM"].contains(&self.short) || self.name.starts_with(library::AIRBAGS)
+    }
+}
+
+pub fn other(key: u16, family: Family) -> Option<&'static Module> {
+    OTHERS.iter().chain(standard_of(family)).find(|m| m.key() == key)
+}
+
+/// Un módulo que la app conoce, por su sigla.
 pub fn find(short: &str) -> Option<&'static Module> {
-    MODULES.iter().find(|m| m.short == short)
+    MODULES.iter().chain(&MAZDA).chain(&ACCENT).find(|m| m.short == short).or_else(|| library::by_short(short))
 }
 
 /// En un JL, entre 600 y 6FF pueden ir mensajes normales: ahí no se busca.
 pub fn may_ask(adapter: &Adapter, module: &Module) -> bool {
+    if module.address.bus == Bus::Second && !adapter.second_bus {
+        return false;
+    }
     adapter.generation != Some(Generation::Jl) || !(0x600..0x700).contains(&module.address.tx)
 }
 
+/// En algunos Mazda la segunda red contesta con los mismos computadores que ya se vieron en la primera.
+pub fn is_repeated(module: &Module, first: impl IntoIterator<Item = u32>) -> bool {
+    module.address.bus == Bus::Second && first.into_iter().any(|tx| tx == module.address.tx)
+}
+
+/// Contestan otros pero no el motor: el auto está a medio encender. Todos los autos tienen motor,
+/// así que no vale decir «puede que no lo traiga».
+pub fn half_on<'a>(reports: impl IntoIterator<Item = &'a ModuleReport>) -> bool {
+    let (mut engine_silent, mut someone) = (false, false);
+    for report in reports {
+        if report.module == PCM {
+            engine_silent = report.outcome == Outcome::Silent;
+        } else {
+            someone |= !matches!(report.outcome, Outcome::Silent | Outcome::NotFitted);
+        }
+    }
+    engine_silent && someone
+}
+
+pub const HALF_ON: &str = "El motor no contestó: parece que falta dar el contacto completo, y por eso faltan computadores. \
+    Si tiene botón de partida, apriétalo dos veces sin pisar el freno, o enciende el motor. Después lee de nuevo.";
+
 /// ¿Hay alguien en esta dirección? Le pide su identificación: aunque se niegue, contestó.
 pub fn is_present(adapter: &mut Adapter, module: &Module) -> Result<bool, RequestError> {
-    match adapter.request(module.address, &read(&[0x1A, 0x87])) {
+    // A los Chrysler, en el idioma más antiguo; los demás hablan UDS.
+    let question: &[u8] = if adapter.family == Some(Family::Wrangler) { &[0x1A, 0x87] } else { &[0x22, 0xF1, 0x88] };
+    match adapter.request(module.address, &read(question)) {
         Err(RequestError::NoAnswer) => Ok(false),
         Err(e) if e.is_fatal() || matches!(e, RequestError::Bus(_)) => Err(e),
         _ => Ok(true),
@@ -293,6 +612,8 @@ pub struct ModuleReport {
     pub codes: Vec<Dtc>,
     pub never_failed: usize,
     pub identification: Vec<Identification>,
+    /// Datos propios que la app sabe traducir: nombre y valor.
+    pub readings: Vec<(&'static str, String)>,
     /// Cada pregunta con lo que pasó, para el informe.
     pub details: Vec<String>,
 }
@@ -374,6 +695,7 @@ pub fn scan(adapter: &mut Adapter, module: &'static Module) -> Result<ModuleRepo
         codes: Vec::new(),
         never_failed: 0,
         identification: Vec::new(),
+        readings: Vec::new(),
         details: Vec::new(),
     };
     let mut answered = false;
@@ -385,21 +707,35 @@ pub fn scan(adapter: &mut Adapter, module: &'static Module) -> Result<ModuleRepo
             read_codes(adapter, module, reading, reading.request(), &mut report, &mut answered, &mut codes_read)?;
         }
     }
+    let is_wrangler = adapter.family == Some(Family::Wrangler);
+    let mut speaks_uds = false;
+    // Casi todos hablan UDS. Si contestó, no hace falta probar el idioma antiguo.
+    if !is_wrangler {
+        read_codes(adapter, module, Reading::Uds, Reading::Uds.request(), &mut report, &mut answered, &mut speaks_uds)?;
+        codes_read |= speaks_uds;
+        // De la biblioteca vienen muchos que este auto no trae: con una pregunta basta. Pero en los
+        // Hyundai y Kia varios hablan solo el idioma antiguo, y podrían callar ante el nuevo.
+        let old_too = matches!(adapter.family.and_then(Family::brand), Some("Hyundai" | "Kia"));
+        if !answered && !old_too {
+            return Ok(report);
+        }
+    }
     // KWP2000: la segunda variante va solo si el módulo contesta que no entiende el formato
     // de la primera. La caja y la palanca parten por la de Mercedes: la caja real contestó esa.
     let mut variants = dtc::KWP_DTC_VARIANTS;
     if ["TCM", "ESM"].contains(&module.short) {
         variants.reverse();
     }
-    for bytes in variants {
+    for bytes in variants.into_iter().filter(|_| !speaks_uds) {
         let nrc = read_codes(adapter, module, Reading::Kwp, bytes, &mut report, &mut answered, &mut codes_read)?;
         // 12 = no conoce esa variante, 13 = formato, 31 = fuera de rango. Con otra respuesta no se insiste.
         if !matches!(nrc, Some(0x12 | 0x13 | 0x31)) {
             break;
         }
     }
-    // UDS.
-    read_codes(adapter, module, Reading::Uds, Reading::Uds.request(), &mut report, &mut answered, &mut codes_read)?;
+    if is_wrangler {
+        read_codes(adapter, module, Reading::Uds, Reading::Uds.request(), &mut report, &mut answered, &mut codes_read)?;
+    }
 
     report.codes = dtc::merge(report.codes);
     report.outcome = match (codes_read, answered) {
@@ -411,19 +747,19 @@ pub fn scan(adapter: &mut Adapter, module: &'static Module) -> Result<ModuleRepo
         (false, false) => Outcome::Silent,
     };
     if answered || report.outcome == Outcome::CodesInAbs {
-        report.identification = identify(adapter, module)?;
+        report.identification = identify(adapter, module, speaks_uds)?;
     }
     Ok(report)
 }
 
 /// Números de parte y versión de programa. Interesa por los boletines de la TCM.
-fn identify(adapter: &mut Adapter, module: &Module) -> Result<Vec<Identification>, RequestError> {
-    const OBD: [(&str, &'static [u8]); 3] = [
+fn identify(adapter: &mut Adapter, module: &Module, only_uds: bool) -> Result<Vec<Identification>, RequestError> {
+    const OBD: [(&str, &[u8]); 3] = [
         ("Calibración (OBD 09 04)", &[0x09, 0x04]),
         ("Suma de control (OBD 09 06)", &[0x09, 0x06]),
         ("Nombre del computador (OBD 09 0A)", &[0x09, 0x0A]),
     ];
-    const OWN: [(&str, &'static [u8]); 12] = [
+    const OWN: [(&str, &[u8]); 12] = [
         ("Identificación (KWP 1A 86)", &[0x1A, 0x86]),
         ("Identificación (KWP 1A 87)", &[0x1A, 0x87]),
         ("Última carga de programa (KWP 1A 9A)", &[0x1A, 0x9A]),
@@ -439,6 +775,9 @@ fn identify(adapter: &mut Adapter, module: &Module) -> Result<Vec<Identification
     ];
     let mut found = Vec::new();
     for (label, bytes) in OBD.into_iter().filter(|_| module.speaks_obd).chain(OWN) {
+        if bytes[0] == 0x1A && only_uds {
+            continue;
+        }
         match adapter.request(module.address, &read(bytes)) {
             Ok(response) => {
                 // En OBD, el primer byte es cuántos vienen.
@@ -465,8 +804,122 @@ fn readable(bytes: &[u8]) -> Option<String> {
     is_text.then_some(text)
 }
 
+/// Lo que la biblioteca sabe pedirle a este computador, con su valor. `all` incluye los datos sin
+/// nombre en español, que en algunos autos son cientos.
+pub fn readings(
+    adapter: &mut Adapter,
+    module: &Module,
+    year: Option<u16>,
+    all: bool,
+    mut go_on: impl FnMut() -> bool,
+) -> Result<Vec<(&'static str, String)>, RequestError> {
+    let mut found: Vec<(&'static str, String)> = Vec::new();
+    let Some(car) = adapter.family.and_then(|f| f.car(adapter.generation)) else { return Ok(found) };
+    let mut silences = 0;
+    for question in car.questions(adapter.resolve(module.address), year) {
+        if !all && question.signals.iter().all(|s| s.metric.is_empty()) {
+            continue;
+        }
+        if silences >= 3 || !go_on() {
+            break;
+        }
+        match adapter.request(module.address, &read(&question.bytes)) {
+            Ok(response) => {
+                silences = 0;
+                let data = response.get(question.bytes.len()..).unwrap_or_default();
+                for signal in question.signals.iter().filter(|s| all || !s.metric.is_empty()) {
+                    if let Some(text) = signal.text(data).filter(|_| found.iter().all(|(name, _)| *name != signal.name())) {
+                        found.push((signal.name(), text));
+                    }
+                }
+            }
+            Err(e) if e.is_fatal() || matches!(e, RequestError::Bus(_)) => return Err(e),
+            Err(RequestError::NoAnswer) => silences += 1,
+            Err(_) => silences = 0,
+        }
+    }
+    Ok(found)
+}
+
+/// Los kilómetros, donde la biblioteca diga que este auto los guarda.
+pub fn library_odometer(adapter: &mut Adapter, year: Option<u16>) -> Result<Option<f64>, RequestError> {
+    let Some(Family::Library(car)) = adapter.family else { return Ok(None) };
+    // El tablero manda; los demás llevan su propia cuenta.
+    let mut modules: Vec<&Module> = car.modules().iter().collect();
+    modules.sort_by_key(|m| !m.name.starts_with("Tablero"));
+    for module in modules {
+        for question in car.questions(adapter.resolve(module.address), year) {
+            if question.signals.iter().all(|s| s.metric != "odometer") {
+                continue;
+            }
+            let response = pids::optional(adapter.request(module.address, &read(&question.bytes)))?;
+            let data = response.as_deref().and_then(|r| r.get(question.bytes.len()..)).unwrap_or_default();
+            if let Some(km) = question.signals.iter().find_map(|s| s.odometer(data)).filter(|km| *km >= 1.0) {
+                return Ok(Some(km));
+            }
+        }
+    }
+    Ok(None)
+}
+
 /// Busca el número de chasis en los lugares habituales.
 pub fn read_vin(adapter: &mut Adapter) -> Result<Option<String>, RequestError> {
+    find_network(adapter)?;
+    let vin = ask_vin(adapter)?;
+    adapter.generation = vin.as_deref().and_then(generation);
+    settle_family(adapter, vin.as_deref());
+    Ok(vin)
+}
+
+/// Qué auto se va a leer. Si el chasis dice que es un Wrangler, eso manda; si no, vale lo que eligió
+/// la persona, después la marca del chasis, y si nada se sabe, solo la norma.
+pub(crate) fn settle_family(adapter: &mut Adapter, vin: Option<&str>) {
+    let told = vin.and_then(family);
+    let chosen = adapter.assumed.filter(|_| told != Some(Family::Wrangler));
+    adapter.family = chosen.or(told).or(Some(Family::Other));
+    if adapter.family != Some(Family::Wrangler) {
+        // Lo que se corrió por ser un Wrangler no vale para otro auto.
+        adapter.moved.retain(|_, place| place.tx > 0x7FF);
+    }
+    if let (true, Some(Family::Library(car))) = (adapter.is_wide(), adapter.family) {
+        // Honda pone la caja en 1E; los demás, en 18.
+        let gearbox = if ["Honda", "Acura"].contains(&car.brand()) { 0x1E } else { 0x18 };
+        adapter.moved.insert(TCM.address.tx, Address::wide(gearbox));
+    }
+}
+
+/// Casi todos los autos hablan a 500 kbit/s con direcciones de 11 bits. Si ahí no contesta nadie,
+/// prueba con direcciones de 29 (Honda, Fiat, algunos GM) y a 250 kbit/s.
+fn find_network(adapter: &mut Adapter) -> Result<(), RequestError> {
+    let answers = |adapter: &mut Adapter| match adapter.request(PCM.address, &read(&[0x01, 0x00])) {
+        Err(e @ (RequestError::NoAnswer | RequestError::Bus(_))) => Ok(Err(e)),
+        Err(e) if e.is_fatal() => Err(e),
+        _ => Ok(Ok(())),
+    };
+    let Err(first) = answers(adapter)? else { return Ok(()) };
+    let usual = (adapter.slow, adapter.moved.clone());
+    // «Sin respuesta» es que alguien recibió la pregunta: la velocidad era la correcta.
+    let same_speed = first == RequestError::NoAnswer;
+    for (slow, wide) in [(false, true), (true, false), (true, true)] {
+        if slow && same_speed {
+            break;
+        }
+        adapter.slow = slow;
+        adapter.moved.clone_from(&usual.1);
+        if wide {
+            adapter.moved.insert(PCM.address.tx, Address::wide(0x10));
+            adapter.moved.insert(TCM.address.tx, Address::wide(0x18));
+        }
+        if answers(adapter)?.is_ok() {
+            return Ok(());
+        }
+    }
+    (adapter.slow, adapter.moved) = usual;
+    // Nadie contestó en ninguna: lo que vale contar es lo que pasó en la de siempre.
+    if matches!(first, RequestError::Bus(_)) { Err(first) } else { Ok(()) }
+}
+
+fn ask_vin(adapter: &mut Adapter) -> Result<Option<String>, RequestError> {
     let places: [(&Module, &[u8]); 5] = [
         (PCM, &[0x09, 0x02]),
         (PCM, &[0x22, 0xF1, 0x90]),
@@ -474,11 +927,12 @@ pub fn read_vin(adapter: &mut Adapter) -> Result<Option<String>, RequestError> {
         (TIPM, &[0x22, 0xF1, 0x90]),
         (TIPM, &[0x1A, 0x90]),
     ];
-    for (module, question) in places {
+    // La central es de los Chrysler: en otro auto, a esa dirección podría ir un mensaje normal.
+    let jeep = [adapter.assumed, adapter.family].contains(&Some(Family::Wrangler));
+    for (module, question) in places.into_iter().filter(|(m, _)| jeep || *m == PCM) {
         match adapter.request(module.address, &read(question)) {
             Ok(response) => {
                 if let Some(vin) = find_vin(&response) {
-                    adapter.generation = generation(&vin);
                     return Ok(Some(vin));
                 }
             }
@@ -498,10 +952,29 @@ fn find_vin(response: &[u8]) -> Option<String> {
         .map(|w| w.iter().map(|&b| char::from(b)).collect())
 }
 
-/// Año modelo según el décimo carácter, solo para los años en que existió el JK.
+/// Año modelo según el décimo carácter. Solo es obligatorio en Norteamérica: en los demás se
+/// acepta si el dígito de control del noveno calza, que es la otra regla de allá. Los Mazda JM7, que
+/// se venden en Chile, también lo llevan: se comprobó con un CX-5 2022.
 pub fn model_year(vin: &str) -> Option<u16> {
-    let position = "789ABCDEFGHJ".find(vin.chars().nth(9)?)?;
-    Some(2007 + position as u16)
+    let place = "ABCDEFGHJKLMNPRSTVWXY123456789".find(vin.chars().nth(9)?)? as u16;
+    let american = vin.starts_with(|c| ('1'..='5').contains(&c)) || ["JM3", "JM7"].iter().any(|m| vin.starts_with(m)) || has_check_digit(vin);
+    // La lista se repite cada treinta años; ninguno de estos autos es de 1980.
+    let year = if place < 18 { 2010 + place } else { 1980 + place };
+    (american && year >= 1996).then_some(year)
+}
+
+fn has_check_digit(vin: &str) -> bool {
+    const WEIGHTS: [u32; 17] = [8, 7, 6, 5, 4, 3, 2, 10, 0, 9, 8, 7, 6, 5, 4, 3, 2];
+    let value = |c: char| match c {
+        '0'..='9' => c.to_digit(10),
+        'A'..='H' => Some(c as u32 - 'A' as u32 + 1),
+        'J'..='R' => Some(c as u32 - 'J' as u32 + 1),
+        'S'..='Z' => Some(c as u32 - 'S' as u32 + 2),
+        _ => None,
+    };
+    let sum: Option<u32> = vin.chars().zip(WEIGHTS).map(|(c, w)| value(c).map(|v| v * w)).sum();
+    let expected = sum.and_then(|s| if s % 11 == 10 { Some('X') } else { char::from_digit(s % 11, 10) });
+    vin.len() == 17 && vin.chars().nth(8) == expected
 }
 
 /// Qué Wrangler es, según su número de chasis.
@@ -554,6 +1027,20 @@ pub fn version(vin: &str) -> Option<Version> {
         (_, Doors::Four) => "Wrangler Unlimited",
     };
     Some(Version { name, doors })
+}
+
+/// Qué forma tiene, para dibujarlo. `None` si es un Wrangler y no se sabe cuántas puertas tiene.
+pub fn body(family: Family, vin: Option<&str>) -> Option<Body> {
+    match family {
+        Family::Wrangler => vin.and_then(version).map(|v| Body::Wrangler(v.doors)),
+        Family::Library(car) if car.model() == Some("CX 5") => Some(Body::Cx5),
+        // El dibujo es el de 2018 a 2022: antes y después era otro auto.
+        Family::Library(car) if (car.brand(), car.model()) == ("Hyundai", Some("Accent")) => {
+            let same = vin.and_then(model_year).is_none_or(|year| (2018..=2022).contains(&year));
+            Some(if same { Body::Accent } else { Body::Other })
+        }
+        _ => Some(Body::Other),
+    }
 }
 
 /// La foto que guarda el motor al registrar una falla.
@@ -739,12 +1226,12 @@ mod tests {
         ] {
             assert_eq!(generation(vin), expected, "{vin}");
         }
-        assert!(ON_JL.iter().all(|(short, a)| find(short).is_some_and(|m| m.address != *a) && other(a.tx).is_none()));
+        assert!(ON_JL.iter().all(|(short, a)| find(short).is_some_and(|m| m.address != *a) && other(a.tx as u16, Family::Wrangler).is_none()));
     }
 
     #[test]
     fn every_address_is_asked_once_and_never_one_the_car_uses() {
-        let mut asked: Vec<u16> = MODULES.iter().chain(others()).map(|m| m.address.tx).collect();
+        let mut asked: Vec<u32> = MODULES.iter().chain(OTHERS.iter()).map(|m| m.address.tx).collect();
         let total = asked.len();
         asked.sort_unstable();
         asked.dedup();
@@ -757,7 +1244,7 @@ mod tests {
             let a = find(short).unwrap().address;
             assert_eq!(a.rx, 0x500 + (a.tx - 0x600) / 8, "{short}");
         }
-        assert_eq!(other(0x7B9).unwrap().address.rx, 0x7B8);
+        assert_eq!(other(0x7B9, Family::Wrangler).unwrap().address.rx, 0x7B8);
     }
 
     #[test]
@@ -770,10 +1257,14 @@ mod tests {
 
     #[test]
     fn model_year_uses_the_tenth_character() {
-        assert_eq!(model_year("XXXXXXXXXCXXXXXXX"), Some(2012));
-        assert_eq!(model_year("XXXXXXXXXAXXXXXXX"), Some(2010));
-        assert_eq!(model_year("XXXXXXXXXJXXXXXXX"), Some(2018));
+        assert_eq!(model_year("1XXXXXXXXCXXXXXXX"), Some(2012));
+        assert_eq!(model_year("1XXXXXXXXAXXXXXXX"), Some(2010));
+        assert_eq!(model_year("1XXXXXXXXJXXXXXXX"), Some(2018));
         assert_eq!(model_year("S1MULAD0R00000000"), None);
+        // Fuera de Norteamérica solo vale si el dígito de control calza.
+        assert_eq!(model_year("JMZKF0000N0000000"), None);
+        assert_eq!(model_year("JM3KF0000N0000000"), Some(2022));
+        assert_eq!(model_year("JM7KF0000N0000000"), Some(2022));
         assert_eq!(model_year(""), None);
     }
 
@@ -839,9 +1330,31 @@ mod tests {
                 codes: vec![],
                 never_failed: 0,
                 identification: vec![],
+                readings: vec![],
                 details: vec![],
             };
             assert!(report.summary().contains("No significa que esté sin fallas"));
+        }
+    }
+
+    #[test]
+    fn what_was_found_is_remembered_by_a_number_of_its_own() {
+        let mut keys: Vec<u16> = OTHERS.iter().chain(&STANDARD_OTHERS[1]).map(Module::key).collect();
+        let total = keys.len();
+        keys.sort_unstable();
+        keys.dedup();
+        assert_eq!(keys.len(), total);
+        // Los que ya están guardados en archivos de versiones anteriores siguen siendo los mismos.
+        assert_eq!(other(0x7A5, Family::Wrangler).unwrap().address, Address::new(0x7A5, 0x525));
+        assert_eq!(other(0x17A5 & !8, Family::Other).unwrap().address, Address::plus8(0x7A5 & !8));
+    }
+
+    #[test]
+    fn airbags_are_known_in_every_brand() {
+        for brand in library::brands() {
+            for module in library::find(brand, "").unwrap().modules() {
+                assert_eq!(module.is_airbag(), module.what.contains("airbags"), "{brand} {}", module.short);
+            }
         }
     }
 }

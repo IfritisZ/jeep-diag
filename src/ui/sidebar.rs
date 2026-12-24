@@ -1,10 +1,10 @@
-//! Columna izquierda: páginas, los doce computadores y el estado de la conexión.
+//! Columna izquierda: páginas, los computadores y el estado de la conexión.
 
 use rust_glass::prelude::*;
 
 use super::look::{self, FAINT, HAIRLINE, ICE, INK, Press, SMALL, SOFT};
-use super::{JeepApp, Link, Page, Status, Update, index_of_short};
-use crate::vehicle::{MODULES, model_year};
+use super::{JeepApp, Link, Page, Status, Update};
+use crate::vehicle::{Family, half_on, model_year};
 use crate::worker::Command;
 
 const GROUPS: [(&str, &[&str]); 3] = [
@@ -31,9 +31,11 @@ pub fn show(app: &mut JeepApp, ctx: &mut Context, area: Rect) {
         ui.painter().fill(rect(area.max.x - 1.0, area.min.y, 1.0, area.height()), 0.0, HAIRLINE);
         let inside = Rect { min: area.min + vec2(PAD, look::headroom(app.top)), max: area.max - vec2(PAD, FOOTER + notice) };
         ui.in_rect("arriba", inside, |ui| {
+            let name = app.family.name();
             ui.padded(vec2(8.0, 0.0), |ui| {
                 ui.spacing = 3.0;
-                look::heading(ui, "Jeep Wrangler JK");
+                let unknown = app.family == Family::Other;
+                look::heading(ui, if unknown { "openOBD" } else { &name });
                 look::small(ui, &subtitle(app));
             });
             ui.space(8.0);
@@ -44,14 +46,17 @@ pub fn show(app: &mut JeepApp, ctx: &mut Context, area: Rect) {
             ui.space(6.0);
             ScrollArea::new().id("modulos").fade(0.0, 14.0).show(ui, |ui| {
                 ui.spacing = 0.0;
-                for (name, modules) in GROUPS {
-                    ui.space(12.0);
-                    ui.padded(vec2(8.0, 3.0), |ui| look::text(ui, name, SMALL, Weight::Medium, FAINT));
-                    for short in modules {
-                        if let Some(i) = index_of_short(short) {
-                            module_row(app, ui, i);
+                if app.is_wrangler() {
+                    for (name, modules) in GROUPS {
+                        group_name(ui, name);
+                        for short in modules {
+                            if let Some(i) = app.modules().iter().position(|m| m.short == *short) {
+                                module_row(app, ui, i);
+                            }
                         }
                     }
+                } else {
+                    all_modules(app, ui);
                 }
             });
         });
@@ -72,6 +77,33 @@ pub fn show(app: &mut JeepApp, ctx: &mut Context, area: Rect) {
     });
 }
 
+fn group_name(ui: &mut Ui, name: &str) {
+    ui.space(12.0);
+    ui.padded(vec2(8.0, 3.0), |ui| look::text(ui, name, SMALL, Weight::Medium, FAINT));
+}
+
+/// La biblioteca junta los computadores de todos los modelos de la marca: los que no contestan
+/// no se muestran, porque lo normal es que ese auto no los traiga.
+fn all_modules(app: &mut JeepApp, ui: &mut Ui) {
+    group_name(ui, "Computadores");
+    let mut absent = 0;
+    // El motor primero.
+    let mut order: Vec<usize> = (0..app.modules().len()).collect();
+    order.sort_by_key(|&i| app.modules()[i].short != "PCM");
+    for i in order {
+        if app.status(i) == Status::Silent && app.selected != Some(i) {
+            absent += 1;
+        } else {
+            module_row(app, ui, i);
+        }
+    }
+    if absent > 0 {
+        ui.space(6.0);
+        let text = if absent == 1 { "1 más no contestó.".to_owned() } else { format!("{absent} más no contestaron.") };
+        ui.padded(vec2(8.0, 0.0), |ui| look::small(ui, &if half_on(app.reports.iter().flatten()) { format!("{text} Falta contacto.") } else { format!("{text} Puede que este auto no los traiga.") }));
+    }
+}
+
 fn subtitle(app: &JeepApp) -> String {
     if app.is_simulated() {
         return "Simulador, datos inventados".into();
@@ -79,6 +111,7 @@ fn subtitle(app: &JeepApp) -> String {
     match (app.version(), app.vin.as_deref().and_then(model_year)) {
         (Some(version), Some(year)) => format!("{} {year}", version.name),
         (None, Some(year)) => format!("Año modelo {year}"),
+        _ if app.family == Family::Other => "Diagnóstico de autos".into(),
         _ => "Diagnóstico completo".into(),
     }
 }
@@ -104,7 +137,7 @@ fn page_row(app: &mut JeepApp, ui: &mut Ui, page: Page, icon: Icon, name: &str) 
 fn module_row(app: &mut JeepApp, ui: &mut Ui, i: usize) {
     let status = app.status(i);
     let active = app.selected == Some(i) && app.page == Page::Car;
-    let module = &MODULES[i];
+    let module = &app.modules()[i];
     let label = format!("{}, {}, {}", module.short, module.name, status.text());
     let (r, hovered, clicked) = look::press_row(ui, 29.0, active, &label);
     let state = match status {
@@ -132,7 +165,9 @@ fn module_row(app: &mut JeepApp, ui: &mut Ui, i: usize) {
         p.fill(dot, Corner::Capsule, status.color());
     }
     p.text(vec2(r.min.x + 26.0, middle - short.size.y / 2.0), &short, if active || hovered { SOFT } else { FAINT });
-    p.text(vec2(r.min.x + 68.0, middle - name.size.y / 2.0), &name, ink);
+    // Las siglas de la biblioteca pueden ser más largas.
+    let indent = (r.min.x + 68.0).max(r.min.x + 34.0 + short.size.x);
+    p.text(vec2(indent, middle - name.size.y / 2.0), &name, ink);
     let at = vec2(r.max.x - 9.0 - state.size.x, middle - state.size.y / 2.0);
     p.text(at, &state, if faulty { look::CRITICAL } else { FAINT });
     if clicked {

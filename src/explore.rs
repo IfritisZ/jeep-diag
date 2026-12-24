@@ -24,7 +24,7 @@ impl Finding {
 
 /// Los airbags quedan fuera por prudencia, aunque estas preguntas solo leen.
 pub fn is_allowed(module: &Module) -> bool {
-    module.short != "ORC"
+    !module.is_airbag()
 }
 
 /// Las preguntas, agrupadas por servicio.

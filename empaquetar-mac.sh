@@ -1,5 +1,6 @@
 #!/bin/sh
-# Arma "Jeep Diag.app" en dist/. Firma local: sirve en este Mac, no para repartirla.
+# Arma la app en dist/. El archivo se sigue llamando "Jeep Diag.app" para que las ya instaladas se puedan actualizar.
+# Firma local: sirve en este Mac, no para repartirla.
 set -eu
 cd "$(dirname "$0")"
 # Con PROGRAMA se empaqueta uno ya compilado.
@@ -24,8 +25,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-  <key>CFBundleName</key><string>Jeep Diag</string>
-  <key>CFBundleDisplayName</key><string>Jeep Diag</string>
+  <key>CFBundleName</key><string>openOBD</string>
+  <key>CFBundleDisplayName</key><string>openOBD</string>
   <key>CFBundleIdentifier</key><string>local.jeep-diag</string>
   <key>CFBundleExecutable</key><string>jeep-diag</string>
   <key>CFBundleIconFile</key><string>jeep</string>

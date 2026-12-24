@@ -3,7 +3,7 @@ import json, pathlib, subprocess
 
 data = json.loads(subprocess.check_output(["cargo", "metadata", "--format-version", "1", "--locked"]))
 seen = {}
-print("Jeep Diag usa estas bibliotecas de código abierto.\n")
+print("openOBD usa estas bibliotecas de código abierto.\n")
 for p in sorted(data["packages"], key=lambda p: p["name"]):
     if p["name"] == "jeep-diag":
         continue

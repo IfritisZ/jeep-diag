@@ -4,7 +4,7 @@ use crate::elm::{Adapter, RequestError};
 use crate::knowledge::Named;
 use crate::pids;
 use crate::request::hex;
-use crate::vehicle::{self, Module, PCM, TCM, read};
+use crate::vehicle::{self, Family, Module, PCM, TCM, read};
 
 pub struct Channel {
     pub column: &'static str,
@@ -140,7 +140,9 @@ impl Poller {
             .filter(|&i| matches!(CHANNELS[i].source, Source::Engine(id) if supported.contains(&id)))
             .collect();
         let mut blocks = Vec::new();
-        for (index, block) in BLOCKS.into_iter().enumerate() {
+        // Son de la caja NAG1: en otra, esas preguntas no quieren decir nada.
+        let nag1 = adapter.family == Some(Family::Wrangler);
+        for (index, block) in BLOCKS.into_iter().enumerate().filter(|_| nag1) {
             if pids::optional(adapter.request(TCM.address, &read(&[0x21, block])))?.is_some() {
                 blocks.push(index);
             }

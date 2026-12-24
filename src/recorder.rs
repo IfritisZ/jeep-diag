@@ -15,7 +15,7 @@ use crate::pids::Group;
 use crate::request::hex;
 use crate::settings::{Config, Drivetrain};
 use crate::software::Program;
-use crate::vehicle::{EngineSnapshot, Module, ModuleReport, Outcome, TCM, model_year};
+use crate::vehicle::{EngineSnapshot, Family, HALF_ON, Module, ModuleReport, Outcome, PCM, TCM, half_on, model_year};
 
 pub fn default_root() -> PathBuf {
     std::env::home_dir().unwrap_or_else(|| PathBuf::from(".")).join("JeepDiag")
@@ -180,7 +180,7 @@ impl FullReport<'_> {
             line("*** SIMULADOR: estos datos son inventados ***\n");
         }
         line(&format!("Informe del {}", self.when.format("%d-%m-%Y %H:%M:%S")));
-        line(&format!("Programa: Jeep Diag {}", env!("CARGO_PKG_VERSION")));
+        line(&format!("Programa: openOBD {}", env!("CARGO_PKG_VERSION")));
         line("\n== El auto ==");
         for fact in Fact::ALL {
             line(&format!("{}: {}", fact.label(), self.car.get(fact).as_deref().unwrap_or("sin dato")));
@@ -197,7 +197,10 @@ impl FullReport<'_> {
             ));
         }
 
-        for m in self.modules {
+        // En los demás autos la lista trae computadores que ese modelo puede no tener.
+        let wrangler = self.car.family == Family::Wrangler;
+        let shown = |m: &&ModuleReport| wrangler || m.outcome != Outcome::Silent;
+        for m in self.modules.iter().filter(shown) {
             line(&format!("\n== {} · {} ==", m.module.short, m.module.name));
             line(&format!(
                 "Dirección {:03X}/{:03X} ({})",
@@ -207,7 +210,7 @@ impl FullReport<'_> {
             ));
             line(&m.summary());
             for code in &m.codes {
-                let text = dtc::explain(&code.code);
+                let text = dtc::explain_in(&code.code, self.car.family.brand());
                 let status = code.raw_status.map(|s| format!(", estado {s:02X}")).unwrap_or_default();
                 line(&format!("  {}  {text}  [{}{status}]", code.display_code(), code.states_text()));
             }
@@ -218,7 +221,13 @@ impl FullReport<'_> {
                 let text = id.text.as_deref().unwrap_or("(no es texto)");
                 line(&format!("  {}: {text}  [{}]", id.label, hex(&id.data)));
             }
-            if m.module == TCM && m.outcome != Outcome::Silent {
+            if !m.readings.is_empty() {
+                line("  Datos según la biblioteca pública, sin confirmar en este auto:");
+            }
+            for (name, value) in &m.readings {
+                line(&format!("    {name}: {value}"));
+            }
+            if wrangler && m.module == TCM && m.outcome != Outcome::Silent {
                 let year = self.car.vin.and_then(model_year);
                 let verdict = Program::of(m).verdict(year);
                 line(&format!("  Programa de la caja: {}. {}", verdict.title(), verdict.text(year)));
@@ -226,6 +235,13 @@ impl FullReport<'_> {
             for detail in &m.details {
                 line(&format!("    · {detail}"));
             }
+        }
+        if half_on(self.modules) {
+            line(&format!("\n{HALF_ON}"));
+        }
+        let silent: Vec<_> = self.modules.iter().filter(|m| !shown(m) && m.module != PCM).map(|m| m.module.short).collect();
+        if !silent.is_empty() {
+            line(&format!("\nNo contestaron, y puede que este auto no los traiga: {}.", silent.join(", ")));
         }
 
         if !self.engine.values.is_empty() {

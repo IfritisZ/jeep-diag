@@ -161,10 +161,11 @@ pub struct Group<'a> {
 }
 
 /// Junta los códigos que apuntan a lo mismo; primero lo que está fallando ahora.
-pub fn groups(codes: &[Dtc]) -> Vec<Group<'_>> {
+/// Las guías son del Wrangler JK: en otro auto, cada código va solo.
+pub fn groups(codes: &[Dtc], wrangler: bool) -> Vec<Group<'_>> {
     let mut all: Vec<Group> = Vec::new();
     for code in codes {
-        let guide = guide(&code.code);
+        let guide = guide(&code.code).filter(|_| wrangler);
         let same = |g: &&mut Group| guide.is_some_and(|new| new.title.is_some() && g.guide == Some(new));
         match all.iter_mut().find(same) {
             Some(group) => group.codes.push(code),
@@ -227,7 +228,7 @@ mod tests {
         // P0730 guardado, P0753 activo, P0732 activo, y dos luces guardadas.
         let kwp = [0x58, 5, 0x07, 0x30, 0x20, 0x07, 0x53, 0x20, 0x07, 0x32, 0x60, 0x96, 0x2C, 0x20, 0x96, 0x34, 0x20];
         let list = Reading::Kwp.decode(&kwp).unwrap();
-        let found: Vec<Vec<&str>> = groups(&list.codes).iter().map(|g| g.codes.iter().map(|c| c.code.as_str()).collect()).collect();
+        let found: Vec<Vec<&str>> = groups(&list.codes, true).iter().map(|g| g.codes.iter().map(|c| c.code.as_str()).collect()).collect();
         assert_eq!(found, [vec!["P0730", "P0732"], vec!["P0753"], vec!["B162C"], vec!["B1634"]]);
     }
 }

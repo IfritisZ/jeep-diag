@@ -9,7 +9,7 @@ use super::inspector::numbered;
 use super::look::{self, BODY, FAINT, HAIRLINE, HEAD, ICE, INK, SMALL, SOFT};
 use crate::dtc::{self, Dtc, Urgency};
 use crate::guide::{self, Group};
-use crate::vehicle::Module;
+use crate::vehicle::{Family, Module};
 
 fn color(urgency: Urgency) -> Color {
     match urgency {
@@ -29,8 +29,11 @@ fn mark(p: &mut Painter, center: Vec2, urgency: Urgency) {
     }
 }
 
-fn title<'a>(group: &Group) -> &'a str {
-    group.guide.and_then(|g| g.title).unwrap_or_else(|| dtc::explain(&group.codes[0].code))
+/// Las guías y los nombres propios valen solo para su auto.
+type Brand = Option<&'static str>;
+
+fn title(group: &Group, brand: Brand) -> &'static str {
+    group.guide.and_then(|g| g.title).unwrap_or_else(|| dtc::explain_in(&group.codes[0].code, brand))
 }
 
 /// "1 activo ahora, 2 guardados".
@@ -73,25 +76,25 @@ fn by_state(codes: &[&Dtc]) -> String {
 }
 
 /// Las fallas de un computador, una tarjeta por problema.
-pub fn cards(ui: &mut Ui, module: &Module, codes: &[Dtc]) {
-    for (i, group) in guide::groups(codes).iter().enumerate() {
+pub fn cards(ui: &mut Ui, module: &Module, codes: &[Dtc], family: Family) {
+    for (i, group) in guide::groups(codes, family == Family::Wrangler).iter().enumerate() {
         ui.space(4.0);
-        card(ui, module, group, i == 0);
+        card(ui, module, group, i == 0, family.brand());
     }
 }
 
-fn card(ui: &mut Ui, module: &Module, group: &Group, first: bool) {
+fn card(ui: &mut Ui, module: &Module, group: &Group, first: bool, brand: Brand) {
     let name = format!("falla {} {}", module.short, group.codes[0].display_code());
     let toggled = ui.make_id((name.as_str(), "abierta"));
     let open = ui.ctx.try_get(toggled).unwrap_or(first);
     look::raised(ui, &name, |ui| {
         ui.spacing = 6.0;
-        look::text(ui, title(group), HEAD, Weight::Semibold, INK);
+        look::text(ui, title(group, brand), HEAD, Weight::Semibold, INK);
         ui.space(2.0);
         for code in &group.codes {
-            code_row(ui, code);
+            code_row(ui, code, group.guide.is_some());
             if group.codes.len() > 1 && guide::detail(&code.code).is_none() {
-                look::small(ui, dtc::explain(&code.code));
+                look::small(ui, dtc::explain_in(&code.code, brand));
             }
         }
         let Some(guide) = group.guide else { return };
@@ -115,12 +118,12 @@ fn card(ui: &mut Ui, module: &Module, group: &Group, first: bool) {
     });
 }
 
-fn code_row(ui: &mut Ui, code: &Dtc) {
+fn code_row(ui: &mut Ui, code: &Dtc, guided: bool) {
     let (state, urgency) = code.state();
     let r = ui.allocate(vec2(ui.available_width(), 22.0));
     let middle = r.center().y;
     let number = ui.layout_text(&code.display_code(), &TextStyle::new(13.0).weight(Weight::Medium).mono());
-    let detail = guide::detail(&code.code).map(|d| ui.layout_text(d, &TextStyle::new(13.0)));
+    let detail = guide::detail(&code.code).filter(|_| guided).map(|d| ui.layout_text(d, &TextStyle::new(13.0)));
     let state = ui.layout_text(state, &TextStyle::new(SMALL).weight(Weight::Medium));
     let left = r.max.x - state.size.x;
     let mut p = ui.painter();
@@ -153,18 +156,18 @@ fn link(ui: &mut Ui, label: &str, icon: Icon) -> bool {
 }
 
 /// Un computador con fallas, en el resumen. Contesta si lo apretaron.
-pub fn summary(ui: &mut Ui, module: &Module, codes: &[Dtc]) -> bool {
+pub fn summary(ui: &mut Ui, module: &Module, codes: &[Dtc], family: Family) -> bool {
     const INSET: f32 = 14.0;
     const TEXT: f32 = INSET + 19.0;
     let width = ui.available_width();
     let head = ui.layout_text(module.name, &TextStyle::new(BODY).weight(Weight::Semibold));
     let short = ui.layout_text(module.short, &TextStyle::new(11.0).mono());
-    let lines: Vec<_> = guide::groups(codes)
+    let lines: Vec<_> = guide::groups(codes, family == Family::Wrangler)
         .iter()
         .map(|group| {
             let urgency = group.codes.iter().map(|c| c.state().1).min().unwrap_or(Urgency::Past);
             let style = TextStyle::new(13.0).wrap(width - TEXT - INSET);
-            let what = ui.layout_text(title(group), &style);
+            let what = ui.layout_text(title(group, family.brand()), &style);
             let below = ui.layout_text(&by_state(&group.codes), &TextStyle::new(SMALL).wrap(width - TEXT - INSET));
             (what, below, urgency)
         })

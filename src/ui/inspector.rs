@@ -10,9 +10,10 @@ use crate::knowledge::Named;
 use crate::live::CHANNELS;
 use crate::pids::{Group, number};
 use crate::learn;
+use crate::link::WIFI;
 use crate::settings::{SETTINGS, TIRE_TOLERANCE, Tire};
 use crate::software::{Program, Verdict};
-use crate::vehicle::{EngineSnapshot, MODULES, ModuleReport, Outcome, PCM, TCM, model_year};
+use crate::vehicle::{EngineSnapshot, Family, HALF_ON, ModuleReport, Outcome, PCM, TCM, half_on, model_year};
 use crate::worker::{Choice, Command, Target};
 
 const PAD: f32 = 22.0;
@@ -44,7 +45,7 @@ fn connect_form(app: &mut JeepApp, ui: &mut Ui) {
     look::title(ui, "Conecta el auto");
     ui.space(6.0);
     let steps = [
-        "Enchufa el vLinker al conector que está bajo el volante, y el USB a este computador.",
+        "Enchufa el adaptador OBD al conector del auto, casi siempre bajo el volante, y conéctalo a este computador.",
         "Pon la llave en ON. El motor puede estar apagado.",
         "Elige el adaptador y conecta.",
     ];
@@ -52,28 +53,51 @@ fn connect_form(app: &mut JeepApp, ui: &mut Ui) {
     ui.space(10.0);
     let connecting = matches!(app.link, Link::Connecting);
     let width = ui.available_width();
-    if app.ports.is_empty() {
-        look::status_line(ui, Icon::Info, look::WARNING, "No veo ningún adaptador", BODY);
-        look::note(ui, "Cuando lo enchufes aparece aquí solo.");
+    let label = if connecting { "Conectando…" } else { "Conectar" };
+    let mut target = None;
+    if let Some(address) = &mut app.wifi {
+        ui.add(TextEdit::new(address).width(width));
+        look::small(ui, "Conecta antes este computador a la red Wi-Fi del adaptador. Esa dirección es la que traen casi todos.");
+        let ready = !connecting && address.contains(':');
+        if Press::new(label).primary().width(width).enabled(ready).show(ui) {
+            target = Some(address.trim().to_owned());
+        }
     } else {
-        let labels: Vec<&str> = app.ports.iter().map(|p| p.label.as_str()).collect();
-        ComboBox::new(&mut app.port, &labels).width(width).show(ui);
-        let label = if connecting { "Conectando…" } else { "Conectar" };
-        if Press::new(label).primary().width(width).enabled(!connecting).show(ui)
-            && let Some(port) = app.ports.get(app.port)
-        {
-            let target = Target::Port(port.name.clone());
-            app.connect(target);
+        if !app.ports.iter().any(|p| p.is_usb) {
+            look::status_line(ui, Icon::Info, look::WARNING, "No veo ningún adaptador USB", BODY);
+            look::note(ui, "Cuando lo enchufes aparece aquí solo.");
+        }
+        if !app.ports.is_empty() {
+            let labels: Vec<&str> = app.ports.iter().map(|p| p.label.as_str()).collect();
+            ComboBox::new(&mut app.port, &labels).width(width).show(ui);
+            if Press::new(label).primary().width(width).enabled(!connecting).show(ui) {
+                target = app.ports.get(app.port).map(|p| p.name.clone());
+            }
         }
     }
-    look::section(ui, "¿Sin el auto a mano?");
-    look::note(ui, "El simulador muestra toda la app con un auto inventado que tiene la caja fallando.");
-    ui.space(4.0);
-    if Press::new("Abrir el simulador").width(width).enabled(!connecting).show(ui) {
-        app.connect(Target::Simulator);
+    if let Some(target) = target {
+        app.connect(Target::Port(target));
     }
+    ui.space(2.0);
+    let other = if app.wifi.is_some() { "Es USB o Bluetooth" } else { "Mi adaptador es Wi-Fi" };
+    if Press::new(other).small().enabled(!connecting).show(ui) {
+        app.wifi = if app.wifi.is_some() { None } else { Some(WIFI.to_owned()) };
+        ui.ctx.request_relayout();
+    }
+    look::section(ui, "¿Sin el auto a mano?");
+    look::note(ui, "El simulador muestra la app con un auto inventado: un Wrangler con la caja fallando, un Mazda CX-5 o un Hyundai Accent.");
+    ui.space(4.0);
+    let third = (width - 16.0) / 3.0;
+    ui.horizontal(|ui| {
+        ui.spacing = 8.0;
+        for (label, target) in [("Wrangler", Target::Simulator), ("CX-5", Target::SimulatedCx5), ("Accent", Target::SimulatedAccent)] {
+            if Press::new(label).small().width(third).enabled(!connecting).show(ui) {
+                app.connect(target);
+            }
+        }
+    });
     look::section(ui, "Qué puede cambiar en el auto");
-    look::note(ui, "Dos cosas, y solo si tú lo pides: borrar códigos y cambiar opciones de la central, como los focos LED. No mueve piezas ni carga programas.");
+    look::note(ui, "Solo si tú lo pides: borrar códigos y, en el Wrangler JK, cambiar opciones de la central como los focos LED. No mueve piezas ni carga programas.");
 }
 
 /// Pasos que van en orden.
@@ -87,6 +111,29 @@ pub fn numbered(ui: &mut Ui, steps: &[&str]) {
         p.text(r.min + vec2(2.0, 0.0), &number, ICE);
         p.text(r.min + vec2(26.0, 0.0), &layout, INK);
     }
+}
+
+/// Qué auto es, si no quedó claro por el chasis. De eso depende lo que se puede leer.
+fn which_car(app: &mut JeepApp, ui: &mut Ui) {
+    if app.version().is_some() || !app.vin_asked {
+        return;
+    }
+    let (text, known) = match app.family {
+        Family::Library(car) if car.model().is_some() => (app.family.name(), true),
+        Family::Library(_) => (format!("{}, sin saber qué modelo", app.family.name()), false),
+        Family::Wrangler => (app.family.name(), true),
+        Family::Other => ("Sin reconocer".to_owned(), false),
+    };
+    look::row(ui, "Auto", &text);
+    if !known {
+        look::note(ui, "Elige el modelo para pedirle también sus datos propios. Sin elegirlo se leen los códigos y los sensores que todos los autos tienen.");
+    }
+    let label = if known { "Cambiar el auto" } else { "Elegir el auto" };
+    let press = Press::new(label).small().enabled(app.is_idle());
+    if if known { press } else { press.primary() }.show(ui) {
+        app.ask_car();
+    }
+    ui.space(4.0);
 }
 
 fn overview(app: &mut JeepApp, ui: &mut Ui) {
@@ -103,6 +150,9 @@ fn overview(app: &mut JeepApp, ui: &mut Ui) {
         (_, _, n) => format!("{n} códigos"),
     };
     look::title(ui, &title);
+    if !reading {
+        which_car(app, ui);
+    }
     if read_modules == 0 && !reading {
         look::note(ui, "«Leer todo» recorre los computadores del auto, cada sensor que el motor informe y sus revisiones internas. Toma cerca de un minuto y no cambia nada.");
         return;
@@ -112,9 +162,17 @@ fn overview(app: &mut JeepApp, ui: &mut Ui) {
         let text = if reading { format!("Van {total} en {computers}.") } else { format!("En {computers}. Toca uno para ver todo lo suyo.") };
         look::note(ui, &text);
     }
-    let unread = app.reports.iter().flatten().filter(|r| matches!(r.outcome, Outcome::Silent | Outcome::AnswersButNoCodes)).count();
+    // En los demás autos, el que no contesta es lo normal: la lista junta los de toda la marca.
+    let wrangler = app.is_wrangler();
+    let unread = app.reports.iter().flatten().filter(|r| r.outcome == Outcome::AnswersButNoCodes || wrangler && r.outcome == Outcome::Silent).count();
+    if !reading && half_on(app.reports.iter().flatten()) {
+        look::status_line(ui, Icon::Info, look::WARNING, HALF_ON, BODY);
+    }
     if unread > 0 && !reading {
-        let text = format!("{unread} computadores no se pudieron leer. De esos no se sabe si tienen fallas.");
+        let text = match unread {
+            1 => "1 computador no se pudo leer. De ese no se sabe si tiene fallas.".to_owned(),
+            n => format!("{n} computadores no se pudieron leer. De esos no se sabe si tienen fallas."),
+        };
         look::status_line(ui, Icon::Info, look::WARNING, &text, BODY);
     }
     ui.space(6.0);
@@ -122,11 +180,11 @@ fn overview(app: &mut JeepApp, ui: &mut Ui) {
     scroll(ui, "resumen", |ui| {
         let mut chosen = None;
         // Primero los computadores con algo fallando en este momento.
-        let mut order: Vec<usize> = (0..MODULES.len()).collect();
+        let mut order: Vec<usize> = (0..app.modules().len()).collect();
         order.sort_by_key(|&i| app.reports[i].iter().flat_map(|r| &r.codes).map(|c| c.state().1).min());
         for i in order {
             let Some(report) = app.reports[i].as_ref().filter(|r| !r.codes.is_empty()) else { continue };
-            if faults::summary(ui, &MODULES[i], &report.codes) {
+            if faults::summary(ui, &app.modules()[i], &report.codes, app.family) {
                 chosen = Some(i);
             }
         }
@@ -137,13 +195,13 @@ fn overview(app: &mut JeepApp, ui: &mut Ui) {
 
         for report in app.others.iter().filter(|r| !r.codes.is_empty()) {
             look::section(ui, report.module.name);
-            faults::cards(ui, report.module, &report.codes);
+            faults::cards(ui, report.module, &report.codes, app.family);
         }
         if !reading {
             other_computers(app, ui);
         }
 
-        let gearbox = app.reports.iter().flatten().find(|r| r.module == TCM && r.outcome != Outcome::Silent);
+        let gearbox = app.reports.iter().flatten().find(|r| wrangler && r.module == TCM && r.outcome != Outcome::Silent);
         if gearbox.is_some() || app.engine.is_some() {
             look::section(ui, "Estado general");
         }
@@ -192,7 +250,8 @@ fn other_computers(app: &mut JeepApp, ui: &mut Ui) {
         look::row(ui, &format!("{}: {}", report.module.name, report.summary()), id);
     }
     if app.others.is_empty() {
-        look::note(ui, "La app conoce 12. Puede preguntar en las demás direcciones por si este auto tiene más, o si alguno está en otra parte. Toma un par de minutos, con el auto detenido.");
+        let text = format!("La app conoce {} de este auto. Puede preguntar en las demás direcciones por si tiene más, o si alguno está en otra parte. Toma un par de minutos, con el auto detenido.", app.modules().len());
+        look::note(ui, &text);
     }
     ui.space(2.0);
     if Press::new("Buscar otros").icon(Icon::Search).small().enabled(app.is_idle()).show(ui) {
@@ -204,7 +263,7 @@ pub const TAB_CODES: usize = 0;
 const TAB_DATA: usize = 1;
 
 fn module(app: &mut JeepApp, ui: &mut Ui, i: usize) {
-    let module = &MODULES[i];
+    let module = &app.modules()[i];
     let can_read = app.is_connected() && app.is_idle();
     let top = ui.next_pos();
     let width = ui.available_width();
@@ -218,7 +277,8 @@ fn module(app: &mut JeepApp, ui: &mut Ui, i: usize) {
         app.send(Command::ReadModule(module));
     }
     ui.space(8.0);
-    look::title(ui, &format!("{} ({})", module.name, module.short));
+    let title = if module.name.contains(module.short) { module.name.to_owned() } else { format!("{} ({})", module.name, module.short) };
+    look::title(ui, &title);
     look::note(ui, module.what);
     ui.space(6.0);
     look::tabs(ui, "secciones", &mut app.tab, &["Códigos", "Datos", "Ficha"]);
@@ -248,7 +308,7 @@ fn codes(app: &mut JeepApp, ui: &mut Ui, i: usize) {
     let summary = if report.codes.is_empty() { report.summary() } else { faults::tally(&report.codes) };
     let color = faults::worst(&report.codes).unwrap_or(status.color());
     look::status_line(ui, icon, color, &summary, BODY);
-    faults::cards(ui, report.module, &report.codes);
+    faults::cards(ui, report.module, &report.codes, app.family);
     if report.never_failed > 0 {
         ui.space(8.0);
         let text = match report.never_failed {
@@ -259,9 +319,9 @@ fn codes(app: &mut JeepApp, ui: &mut Ui, i: usize) {
     }
 
     // El check engine puede quedar encendido aunque ya no haya códigos.
-    let light_on = MODULES[i] == *PCM && app.engine.as_ref().is_some_and(|e| e.warning_light == Some(true));
+    let light_on = app.modules()[i] == *PCM && app.engine.as_ref().is_some_and(|e| e.warning_light == Some(true));
     let something = report.outcome == Outcome::Read && (!report.codes.is_empty() || light_on);
-    if something && clear::is_allowed(&MODULES[i]) {
+    if something && clear::is_allowed(&app.modules()[i]) {
         ui.space(12.0);
         let label = if light_on { "Borrar y apagar check engine" } else { "Borrar códigos" };
         let ready = app.is_connected() && app.is_idle();
@@ -272,20 +332,34 @@ fn codes(app: &mut JeepApp, ui: &mut Ui, i: usize) {
 }
 
 fn data(app: &mut JeepApp, ui: &mut Ui, i: usize) {
-    let short = MODULES[i].short;
+    let module = &app.modules()[i];
+    let short = module.short;
+    let wrangler = app.is_wrangler();
     if short == PCM.short {
         match &app.engine {
             Some(engine) => engine_data(ui, engine),
             None => look::note(ui, "Aquí aparecen los sensores del motor después de leerlo."),
         }
-    } else if short == TCM.short {
+    } else if wrangler && short == TCM.short {
         gearbox(app, ui);
         wheels(app, ui);
     }
-    if learn::is_allowed(&MODULES[i]) || SETTINGS.iter().any(|s| s.about == short) {
+    if wrangler && (learn::is_allowed(module) || SETTINGS.iter().any(|s| s.about == short)) {
         options(app, ui, i);
     }
+    library_data(app, ui, i);
     explorer(app, ui, i);
+}
+
+/// Lo que entregó según la biblioteca pública. Viene de otros autos iguales, no de este.
+fn library_data(app: &JeepApp, ui: &mut Ui, i: usize) {
+    let Some(report) = app.reports[i].as_ref().filter(|r| !r.readings.is_empty()) else { return };
+    look::section(ui, "Datos propios de este modelo");
+    look::status_line(ui, Icon::Info, look::WARNING, "Sin confirmar en este auto: qué es cada dato lo dice OBDb, una biblioteca pública.", SMALL);
+    for (name, value) in &report.readings {
+        look::row(ui, name, value);
+    }
+    look::small(ui, "«Volver a leer» pide todos los que conoce la biblioteca; «Leer todo», solo los principales.");
 }
 
 fn engine_data(ui: &mut Ui, engine: &EngineSnapshot) {
@@ -335,7 +409,7 @@ fn engine_data(ui: &mut Ui, engine: &EngineSnapshot) {
 
 /// Lo que se puede cambiar de un computador: lo que trae la app y lo aprendido en este auto.
 fn options(app: &mut JeepApp, ui: &mut Ui, i: usize) {
-    let short = MODULES[i].short;
+    let short = app.modules()[i].short;
     let ready = app.is_connected() && app.is_idle();
     let mut chosen = None;
     look::text(ui, "Opciones", BODY, Weight::Semibold, INK);
@@ -385,7 +459,7 @@ fn options(app: &mut JeepApp, ui: &mut Ui, i: usize) {
     if let Some((choice, on)) = chosen {
         app.ask_setting(choice, on);
     }
-    if learn::is_allowed(&MODULES[i]) {
+    if learn::is_allowed(&app.modules()[i]) {
         teach(app, ui, i, ready);
     }
     if short == "TIPM" {
@@ -401,7 +475,7 @@ fn teach(app: &mut JeepApp, ui: &mut Ui, i: usize, ready: bool) {
         "Cambia una sola cosa: en el menú del tablero, o con AppCar (primero desconecta aquí).",
         "Vuelve y aprieta «Comparar». La app muestra qué dato cambió y lo podrás cambiar desde aquí.",
     ]);
-    let has_photo = app.known.photos.contains_key(MODULES[i].short);
+    let has_photo = app.known.photos.contains_key(app.modules()[i].short);
     let mut asked = None;
     ui.space(2.0);
     ui.horizontal(|ui| {
@@ -533,7 +607,7 @@ pub fn gearbox_values(app: &JeepApp, ui: &mut Ui) {
 
 /// Los datos en bruto a los que la persona ya les puso nombre.
 fn named_data(app: &JeepApp, ui: &mut Ui, i: usize) {
-    let mut names = app.known.names_of(MODULES[i].short).peekable();
+    let mut names = app.known.names_of(app.modules()[i].short).peekable();
     if names.peek().is_none() {
         return;
     }
@@ -546,7 +620,7 @@ fn named_data(app: &JeepApp, ui: &mut Ui, i: usize) {
 }
 
 fn explorer(app: &mut JeepApp, ui: &mut Ui, i: usize) {
-    let module = &MODULES[i];
+    let module = &app.modules()[i];
     named_data(app, ui, i);
     look::section(ui, "Explorar datos en bruto");
     if !explore::is_allowed(module) {
@@ -766,10 +840,10 @@ fn gearbox_program(ui: &mut Ui, report: &ModuleReport, year: Option<u16>, can_ba
 }
 
 fn identity(app: &JeepApp, ui: &mut Ui, i: usize) -> bool {
-    let module = &MODULES[i];
+    let module = &app.modules()[i];
     let mut backup = false;
     if let Some(report) = &app.reports[i] {
-        if module == TCM && report.outcome != Outcome::Silent {
+        if app.is_wrangler() && module == TCM && report.outcome != Outcome::Silent {
             let can_backup = app.is_connected() && app.is_idle();
             backup = gearbox_program(ui, report, app.vin.as_deref().and_then(model_year), can_backup);
             look::section(ui, "Todo lo que entregó");
@@ -793,6 +867,9 @@ fn identity(app: &JeepApp, ui: &mut Ui, i: usize) -> bool {
     };
     look::row(ui, "Se le pregunta en", &format!("{:03X}", address.tx));
     look::row(ui, "Contesta en", &format!("{:03X}", address.rx));
+    if let Some(extended) = address.ext {
+        look::row(ui, "Byte de dirección", &format!("{extended:02X}"));
+    }
     look::small(ui, &format!("Dirección: {basis}"));
     if let Some(report) = &app.reports[i]
         && !report.details.is_empty()

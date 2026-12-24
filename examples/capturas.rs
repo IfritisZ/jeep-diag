@@ -88,6 +88,8 @@ fn main() -> Result<(), String> {
         "programa" => program_screens(&mut rig),
         "auto" => car_screens(&mut rig),
         "luces" => light_screens(&mut rig),
+        "cx5" => cx5_screens(&mut rig),
+        "accent" => accent_screens(&mut rig),
         "version" => update_screens(&mut rig),
         _ => still_screens(&mut rig),
     }
@@ -316,4 +318,47 @@ fn program_screens(rig: &mut Rig) {
     rig.save("16_TCM_ficha");
     rig.app.show_tab(0);
     rig.save("16_TCM_codigos");
+}
+
+fn accent_screens(rig: &mut Rig) {
+    rig.app.connect(Target::SimulatedAccent);
+    rig.wait_until(JeepApp::is_connected);
+    rig.wait(1.0);
+    rig.app.read_all();
+    rig.wait(0.7);
+    rig.wait_until(JeepApp::is_idle);
+    rig.wait(4.0);
+    rig.save("22_accent_resumen");
+    for short in ["CLU", "TCM", "ESC"] {
+        let place = rig.app.modules().iter().position(|m| m.short == short);
+        rig.app.select(place);
+        rig.save(&format!("22_accent_{short}"));
+    }
+}
+
+/// Un auto que no es el Wrangler: la misma app con otra lista y otro dibujo.
+fn cx5_screens(rig: &mut Rig) {
+    rig.app.connect(Target::SimulatedCx5);
+    rig.wait_until(JeepApp::is_connected);
+    rig.wait(1.0);
+    rig.save("20_cx5_conectado");
+    rig.app.ask_car();
+    rig.app.type_car("toyota");
+    rig.save("20_elegir_auto");
+    rig.app.choose_car("Toyota", "");
+    rig.wait(1.0);
+    rig.save("20_otra_marca");
+    rig.app.choose_car("Mazda", "CX 5");
+    rig.wait(1.0);
+    rig.app.read_all();
+    rig.wait(0.7);
+    rig.wait_until(JeepApp::is_idle);
+    rig.wait(4.0);
+    rig.save("21_cx5_resumen");
+    for short in ["IC", "PCM", "TCM", "DSC"] {
+        let place = rig.app.modules().iter().position(|m| m.short == short);
+        rig.app.select(place);
+        rig.app.show_tab(if short == "DSC" { 0 } else { 1 });
+        rig.save(&format!("21_cx5_{short}"));
+    }
 }
