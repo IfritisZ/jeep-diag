@@ -6,9 +6,11 @@ codes of every control unit it can reach, live sensors, and data specific to eac
 **[Download the latest version](https://github.com/IfritisZ/openOBD/releases/latest)** ·
 [User guide](docs/user-guide.md) · [Supported cars](docs/supported-cars.md) · [Contributing](CONTRIBUTING.md)
 
-![Summary of a simulated Jeep Wrangler with gearbox, engine and light faults](docs/images/wrangler.jpg)
+[![Demo: reading a car, what to check, recording live and clearing codes](docs/video/openobd-demo.gif)](docs/video/openobd-demo.mp4)
 
-The app is in English and Spanish.
+**[Watch it with sound](docs/video/openobd-demo.mp4)** (26 seconds, simulated cars) · [Video credits](docs/video/CREDITS.md)
+
+The app is in English and Spanish. English arrives with the version after 0.17.0; until then, build it from source.
 
 ## What it does
 
