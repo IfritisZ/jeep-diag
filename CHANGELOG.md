@@ -2,7 +2,7 @@
 
 Versions up to 0.15.0 were published as Jeep Diag.
 
-## [Unreleased]
+## [0.17.0] - 2026-12-24
 
 - The whole project is now called openOBD: program, files, packages and code. Installed copies can still update.
 - New installations save their records in `openOBD`. Whoever already has a `JeepDiag` folder keeps using it.

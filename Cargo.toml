@@ -1,6 +1,6 @@
 [package]
 name = "openobd"
-version = "0.16.0"
+version = "0.17.0"
 edition = "2024"
 description = "openOBD: car diagnostics with any ELM327-compatible OBD adapter"
 license = "MIT"
