@@ -1,0 +1,296 @@
+# Codes of the SAE J2012 standard, in English. One line per code, in the same order as codes_es.txt.
+P0001;Fuel volume regulator: open circuit
+P0002;Fuel volume regulator: range or performance
+P0003;Fuel volume regulator: signal low
+P0004;Fuel volume regulator: signal high
+P0016;Crankshaft and camshaft do not match
+P0045;Turbo control: open circuit
+P0046;Turbo control: range or performance
+P0047;Turbo control: signal low
+P0048;Turbo control: signal high
+P0070;Ambient temperature sensor: circuit
+P0071;Ambient temperature sensor: range or performance
+P0072;Ambient temperature sensor: signal low
+P0073;Ambient temperature sensor: signal high
+P0087;Fuel rail pressure too low
+P0088;Fuel rail pressure too high
+P0089;Fuel pressure regulator: performance
+P0090;Fuel pressure regulator: circuit
+P0091;Fuel pressure regulator: signal low
+P0092;Fuel pressure regulator: signal high
+P0093;Large leak in the fuel system
+P0094;Small leak in the fuel system
+P0095;Intake air temperature sensor 2: circuit
+P0096;Intake air temperature sensor 2: range or performance
+P0097;Intake air temperature sensor 2: signal low
+P0098;Intake air temperature sensor 2: signal high
+P0100;Mass air flow sensor: circuit
+P0101;Mass air flow sensor: range or performance
+P0102;Mass air flow sensor: signal low
+P0103;Mass air flow sensor: signal high
+P0104;Mass air flow sensor: intermittent
+P0105;Intake pressure sensor: circuit
+P0106;Intake pressure sensor: range or performance
+P0107;Intake pressure sensor: signal low
+P0108;Intake pressure sensor: signal high
+P0109;Intake pressure sensor: intermittent
+P0110;Intake air temperature sensor: circuit
+P0111;Intake air temperature sensor: range or performance
+P0112;Intake air temperature sensor: signal low
+P0113;Intake air temperature sensor: signal high
+P0115;Coolant temperature sensor: circuit
+P0116;Coolant temperature sensor: range or performance
+P0117;Coolant temperature sensor: signal low
+P0118;Coolant temperature sensor: signal high
+P0119;Coolant temperature sensor: intermittent
+P0120;Throttle position sensor A: circuit
+P0121;Throttle position sensor A: range or performance
+P0122;Throttle position sensor A: signal low
+P0123;Throttle position sensor A: signal high
+P0128;The engine does not reach its temperature (thermostat)
+P0168;Fuel too hot
+P0180;Fuel temperature sensor: circuit
+P0181;Fuel temperature sensor: range or performance
+P0182;Fuel temperature sensor: signal low
+P0183;Fuel temperature sensor: signal high
+P0190;Rail pressure sensor: circuit
+P0191;Rail pressure sensor: range or performance
+P0192;Rail pressure sensor: signal low
+P0193;Rail pressure sensor: signal high
+P0194;Rail pressure sensor: intermittent
+P0195;Engine oil temperature sensor: circuit
+P0196;Engine oil temperature sensor: range or performance
+P0197;Engine oil temperature sensor: signal low
+P0198;Engine oil temperature sensor: signal high
+P0200;Injectors: circuit
+P0201;Injector, cylinder 1: circuit
+P0202;Injector, cylinder 2: circuit
+P0203;Injector, cylinder 3: circuit
+P0204;Injector, cylinder 4: circuit
+P0217;Engine too hot
+P0218;Gearbox oil too hot
+P0219;The engine exceeded its maximum speed
+P0230;Fuel pump: primary circuit
+P0234;Turbo: too much pressure
+P0235;Boost pressure sensor: circuit
+P0236;Boost pressure sensor: range or performance
+P0237;Boost pressure sensor: signal low
+P0238;Boost pressure sensor: signal high
+P0243;Turbo wastegate solenoid: circuit
+P0299;Turbo: pressure too low
+P0300;Misfire in several cylinders
+P0301;Misfire in cylinder 1
+P0302;Misfire in cylinder 2
+P0303;Misfire in cylinder 3
+P0304;Misfire in cylinder 4
+P0335;Crankshaft sensor: circuit
+P0336;Crankshaft sensor: range or performance
+P0337;Crankshaft sensor: signal low
+P0338;Crankshaft sensor: signal high
+P0339;Crankshaft sensor: intermittent
+P0340;Camshaft sensor: circuit
+P0341;Camshaft sensor: range or performance
+P0342;Camshaft sensor: signal low
+P0343;Camshaft sensor: signal high
+P0344;Camshaft sensor: intermittent
+P0380;Glow plugs: circuit
+P0381;Glow plug indicator light: circuit
+P0400;Exhaust gas recirculation (EGR): flow
+P0401;Exhaust gas recirculation (EGR): insufficient flow
+P0402;Exhaust gas recirculation (EGR): excessive flow
+P0403;EGR valve: control circuit
+P0404;EGR valve: range or performance
+P0405;EGR valve sensor: signal low
+P0406;EGR valve sensor: signal high
+P0420;Catalyst: low efficiency
+P0460;Fuel level sensor: circuit
+P0461;Fuel level sensor: range or performance
+P0462;Fuel level sensor: signal low
+P0463;Fuel level sensor: signal high
+P0470;Exhaust pressure sensor: circuit
+P0471;Exhaust pressure sensor: range or performance
+P0472;Exhaust pressure sensor: signal low
+P0473;Exhaust pressure sensor: signal high
+P0480;Radiator fan 1: control circuit
+P0481;Radiator fan 2: control circuit
+P0489;EGR valve: control signal low
+P0490;EGR valve: control signal high
+P0500;Vehicle speed sensor
+P0501;Vehicle speed sensor: range or performance
+P0502;Vehicle speed sensor: signal low
+P0503;Vehicle speed sensor: signal intermittent or high
+P0504;Brake switch: its two signals do not match
+P0506;Idle speed lower than expected
+P0507;Idle speed higher than expected
+P0513;Wrong key for the immobiliser
+P0520;Engine oil pressure sensor: circuit
+P0521;Engine oil pressure sensor: range or performance
+P0522;Engine oil pressure sensor: signal low
+P0523;Engine oil pressure sensor: signal high
+P0524;Engine oil pressure too low
+P0530;Air conditioning pressure sensor: circuit
+P0532;Air conditioning pressure sensor: signal low
+P0533;Air conditioning pressure sensor: signal high
+P0544;Exhaust temperature sensor: circuit
+P0545;Exhaust temperature sensor: signal low
+P0546;Exhaust temperature sensor: signal high
+P0560;System voltage
+P0561;System voltage unstable
+P0562;System voltage low
+P0563;System voltage high
+P0571;Brake switch: circuit
+P0600;Internal communication between control units
+P0601;Control unit internal memory error
+P0602;Control unit not programmed
+P0603;Control unit permanent memory error
+P0604;Control unit working memory error
+P0605;Control unit program memory error
+P0606;Control unit processor fault
+P0607;Control unit: performance
+P0610;Control unit: car options set up wrong
+P0615;Starter relay: circuit
+P0620;Alternator control: circuit
+P0622;Alternator field: circuit
+P0627;Fuel pump: control circuit open
+P0633;Key not programmed in the engine control unit
+P0641;Sensor reference voltage A: open circuit
+P0642;Sensor reference voltage A: low
+P0643;Sensor reference voltage A: high
+P0645;Air conditioning relay: circuit
+P0651;Sensor reference voltage B: open circuit
+P0652;Sensor reference voltage B: low
+P0653;Sensor reference voltage B: high
+P0657;Actuator supply: open circuit
+P0658;Actuator supply: signal low
+P0659;Actuator supply: signal high
+P0670;Glow plug module: circuit
+P0671;Glow plug, cylinder 1
+P0672;Glow plug, cylinder 2
+P0673;Glow plug, cylinder 3
+P0674;Glow plug, cylinder 4
+P0683;Glow plug module: no communication with the engine
+P0685;Engine control unit main relay: circuit
+P0700;The gearbox asked for the engine light to be turned on; the details are in the gearbox
+P0701;Gearbox control: range or performance
+P0702;Gearbox control: electrical fault
+P0703;Brake switch to the gearbox: circuit
+P0705;Shifter position sensor: circuit
+P0706;Shifter position sensor: range or performance
+P0707;Shifter position sensor: signal low
+P0708;Shifter position sensor: signal high
+P0709;Shifter position sensor: intermittent
+P0710;Gearbox oil temperature sensor: circuit
+P0711;Gearbox oil temperature sensor: range or performance
+P0712;Gearbox oil temperature sensor: signal low
+P0713;Gearbox oil temperature sensor: signal high
+P0714;Gearbox oil temperature sensor: intermittent
+P0715;Gearbox input speed sensor: circuit
+P0716;Gearbox input speed sensor: range or performance
+P0717;Gearbox input speed sensor: no signal
+P0718;Gearbox input speed sensor: intermittent
+P0720;Gearbox output speed sensor: circuit
+P0721;Gearbox output speed sensor: range or performance
+P0722;Gearbox output speed sensor: no signal
+P0723;Gearbox output speed sensor: intermittent
+P0725;Engine speed signal to the gearbox: circuit
+P0726;Engine speed signal to the gearbox: range or performance
+P0727;Engine speed signal to the gearbox: no signal
+P0728;Engine speed signal to the gearbox: intermittent
+P0730;Incorrect gear ratio
+P0731;Incorrect ratio in 1st
+P0732;Incorrect ratio in 2nd
+P0733;Incorrect ratio in 3rd
+P0734;Incorrect ratio in 4th
+P0735;Incorrect ratio in 5th
+P0736;Incorrect ratio in reverse
+P0740;Torque converter clutch: circuit
+P0741;Torque converter clutch: does not engage
+P0742;Torque converter clutch: stuck
+P0743;Torque converter clutch: electrical fault
+P0744;Torque converter clutch: intermittent
+P0745;Pressure solenoid A
+P0746;Pressure solenoid A: does not engage or malfunctions
+P0747;Pressure solenoid A: stuck
+P0748;Pressure solenoid A: electrical fault
+P0749;Pressure solenoid A: intermittent
+P0750;Shift solenoid A
+P0751;Shift solenoid A: does not engage or malfunctions
+P0752;Shift solenoid A: stuck
+P0753;Shift solenoid A: electrical fault
+P0754;Shift solenoid A: intermittent
+P0755;Shift solenoid B
+P0756;Shift solenoid B: does not engage or malfunctions
+P0757;Shift solenoid B: stuck
+P0758;Shift solenoid B: electrical fault
+P0759;Shift solenoid B: intermittent
+P0760;Shift solenoid C
+P0761;Shift solenoid C: does not engage or malfunctions
+P0762;Shift solenoid C: stuck
+P0763;Shift solenoid C: electrical fault
+P0764;Shift solenoid C: intermittent
+P0775;Pressure solenoid B
+P0776;Pressure solenoid B: does not engage or malfunctions
+P0777;Pressure solenoid B: stuck
+P0778;Pressure solenoid B: electrical fault
+P0779;Pressure solenoid B: intermittent
+P0780;Shift fault
+P0781;Fault in the 1-2 shift
+P0782;Fault in the 2-3 shift
+P0783;Fault in the 3-4 shift
+P0784;Fault in the 4-5 shift
+P0840;Gearbox oil pressure sensor: circuit
+P0841;Gearbox oil pressure sensor: range or performance
+P0842;Gearbox oil pressure sensor: signal low
+P0843;Gearbox oil pressure sensor: signal high
+P0850;Park/Neutral switch: input circuit
+P0851;Park/Neutral switch: signal low
+P0852;Park/Neutral switch: signal high
+P0868;Gearbox oil pressure low
+P0869;Gearbox oil pressure high
+P0882;Gearbox control unit supply: low
+P0883;Gearbox control unit supply: high
+P0884;Gearbox control unit supply: intermittent
+P0894;An internal gearbox part is slipping
+P0897;Gearbox oil degraded
+P2002;Particulate filter: low efficiency
+P2100;Throttle body motor: open circuit
+P2101;Throttle body motor: range or performance
+P2111;Throttle body stuck open
+P2112;Throttle body stuck closed
+P2122;Pedal sensor D: signal low
+P2123;Pedal sensor D: signal high
+P2127;Pedal sensor E: signal low
+P2128;Pedal sensor E: signal high
+P2135;Throttle sensors A and B: do not match
+P2138;Pedal sensors D and E: do not match
+P2226;Barometric pressure sensor: circuit
+P2227;Barometric pressure sensor: range or performance
+P2228;Barometric pressure sensor: signal low
+P2229;Barometric pressure sensor: signal high
+P2263;Turbo: system performance
+P2269;Water in fuel
+P2452;Particulate filter pressure sensor: circuit
+P2453;Particulate filter pressure sensor: range or performance
+P2454;Particulate filter pressure sensor: signal low
+P2455;Particulate filter pressure sensor: signal high
+P2463;Particulate filter: too much soot
+P2638;The gearbox asked for less engine torque and the response does not match
+P2767;Gearbox input speed sensor 2: no signal
+P2784;Gearbox input speed sensors: do not match
+U0001;Main car network (high-speed CAN)
+U0073;Car network: a control unit went offline
+U0100;No communication with the engine control unit
+U0101;No communication with the gearbox control unit
+U0103;No communication with the shifter module
+U0121;No communication with the ABS module
+U0126;No communication with the steering angle sensor
+U0127;No communication with the tyre pressure module
+U0140;No communication with the body control unit
+U0151;No communication with the airbag module
+U0155;No communication with the dashboard
+U0164;No communication with the climate control module
+U0167;No communication with the immobiliser
+U0184;No communication with the radio
+U0401;Invalid data from the engine control unit
+U0402;Invalid data from the gearbox control unit
+U0415;Invalid data from the ABS module

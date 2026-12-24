@@ -93,8 +93,8 @@ fn the_cx5_is_recognized_and_read_with_its_own_list() {
     }
     let Some(Event::ReadFinished { report: Some(path) }) = seen.last() else { panic!("no report") };
     let report = std::fs::read_to_string(path).unwrap();
-    assert!(report.contains("Mazda CX-5") && report.contains("sin confirmar en este auto"), "{report}");
-    assert!(report.contains("No contestaron") && !report.contains("NAG1"));
+    assert!(report.contains("Mazda CX-5") && report.contains("unconfirmed on this car"), "{report}");
+    assert!(report.contains("Did not answer") && !report.contains("NAG1"));
 }
 
 /// It happened with a 2022 CX-5: with the button pressed once the gearbox answers, but the engine does not.
@@ -201,11 +201,11 @@ fn every_library_question_only_reads() {
 fn the_same_computer_on_both_networks_counts_once() {
     let on = |key| vehicle::other(key, cx5()).unwrap();
     let (first, second) = (on(0x1733), on(0x2733));
-    assert_eq!(first.name, "Climatización");
+    assert_eq!(first.name, "Climate");
     assert!(vehicle::is_repeated(second, [first.address.tx]) && !vehicle::is_repeated(second, [0x736]));
     assert!(!vehicle::is_repeated(first, [first.address.tx]));
     // The name is Mazda's: in another make there is no guessing.
-    assert_eq!(vehicle::other(0x1733, Family::chosen("Toyota", "RAV4").unwrap()).unwrap().name, "Computador 733");
+    assert_eq!(vehicle::other(0x1733, Family::chosen("Toyota", "RAV4").unwrap()).unwrap().name, "Control unit 733");
 }
 
 #[test]
@@ -227,7 +227,7 @@ fn the_accent_is_read_even_where_it_speaks_the_old_language() {
     for tx in [0x7D1, 0x7D4] {
         let address = accent.modules().iter().find(|m| m.address.tx == tx).unwrap().address;
         let Family::Library(car) = accent else { unreachable!() };
-        assert!(car.questions(address, None).iter().flat_map(|q| &q.signals).all(|s| !s.name().contains("sin confirmar")));
+        assert!(car.questions(address, None).iter().flat_map(|q| &q.signals).all(|s| !s.name().contains("unconfirmed")));
     }
     // Another year is a different car on the outside.
     use openobd::{shape::Body, vehicle::body};

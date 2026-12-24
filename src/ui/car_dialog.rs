@@ -40,20 +40,20 @@ fn matches(typed: &str) -> Vec<(&'static str, &'static str)> {
 pub fn show(app: &mut OpenObdApp, ctx: &mut Context) {
     let mut open = app.car_open;
     let mut chosen = None;
-    modal(ctx, Id::new("elegir auto"), &mut open, WIDTH, |ui| {
+    modal(ctx, Id::new("choose car"), &mut open, WIDTH, |ui| {
         ui.spacing = 6.0;
-        look::heading(ui, "¿Qué auto es?");
-        look::note(ui, "De esto dependen los computadores que se buscan y los datos que se piden. Todo lo que se pregunta es de lectura.");
+        look::heading(ui, t!("Which car is it?", "¿Qué auto es?"));
+        look::note(ui, t!("The control units looked for and the data requested depend on this. Everything that is asked is a read.", "De esto dependen los computadores que se buscan y los datos que se piden. Todo lo que se pregunta es de lectura."));
         ui.space(4.0);
         let width = ui.available_width();
-        let field = ui.add(TextEdit::new(&mut app.car_typed).hint("Marca y modelo, por ejemplo Mazda CX-5").width(width));
+        let field = ui.add(TextEdit::new(&mut app.car_typed).hint(t!("Make and model, for example Mazda CX-5", "Marca y modelo, por ejemplo Mazda CX-5")).width(width));
         if std::mem::take(&mut app.car_focus) {
             ui.ctx.set_focus(Some(field.id));
         }
         ui.space(4.0);
         let found = matches(&app.car_typed);
         let place = ui.allocate(vec2(width, 300.0));
-        ui.in_rect("lista", place, |ui| {
+        ui.in_rect("list", place, |ui| {
             ScrollArea::new().id("autos").fade(0.0, 18.0).show(ui, |ui| {
                 ui.spacing = 0.0;
                 for &(brand, model) in found.iter().take(MOST) {
@@ -62,14 +62,14 @@ pub fn show(app: &mut OpenObdApp, ctx: &mut Context) {
                     }
                 }
                 if found.is_empty() {
-                    look::note(ui, "No está en la biblioteca. Escribe solo la marca, o sigue sin elegir: el motor y la caja se leen igual.");
+                    look::note(ui, t!("Not in the library. Type just the make, or go on without choosing: the engine and gearbox are read anyway.", "No está en la biblioteca. Escribe solo la marca, o sigue sin elegir: el motor y la caja se leen igual."));
                 } else if found.len() > MOST {
-                    look::small(ui, "Escribe la marca o el modelo para ver los demás.");
+                    look::small(ui, t!("Type the make or model to see the rest.", "Escribe la marca o el modelo para ver los demás."));
                 }
             });
         });
         ui.space(6.0);
-        if Press::new("Cancelar").width(width).show(ui) {
+        if Press::new(t!("Cancel", "Cancelar")).width(width).show(ui) {
             app.car_open = false;
         }
     });
@@ -81,7 +81,7 @@ pub fn show(app: &mut OpenObdApp, ctx: &mut Context) {
 }
 
 fn car_row(ui: &mut Ui, brand: &str, model: &str) -> bool {
-    let model = if model.is_empty() { "otro modelo".to_owned() } else { library::display(model) };
+    let model = if model.is_empty() { t!("another model", "otro modelo").to_owned() } else { library::display(model) };
     let (r, hovered, clicked) = look::press_row(ui, 30.0, false, &format!("{brand} {model}"));
     let brand = ui.layout_text(brand, &TextStyle::new(BODY));
     let model = ui.layout_text(&model, &TextStyle::new(BODY).weight(Weight::Medium));

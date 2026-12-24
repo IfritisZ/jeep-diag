@@ -109,7 +109,7 @@ fn floor() -> Vec<(Segment, f32)> {
 }
 
 pub fn car(app: &mut OpenObdApp, ctx: &mut Context, area: Rect) {
-    region(ctx, "escenario", area, |ui| {
+    region(ctx, "stage", area, |ui| {
         ui.clip = area;
         let id = ui.make_id("auto");
         let response = ui.interact(id, area, Sense::Drag);
@@ -193,7 +193,7 @@ pub fn zones(shape: &Shape, camera: &Camera, modules: &[Module]) -> Vec<Zone> {
 
 fn paint(app: &OpenObdApp, ui: &mut Ui, id: Id, camera: &Camera, area: Rect) {
     // With a part selected, the body becomes almost transparent.
-    let opened = ui.ctx.animate_bool(id.with("abierto"), app.selected.is_some(), Tuning::SMOOTH).clamp(0.0, 1.0);
+    let opened = ui.ctx.animate_bool(id.with("open"), app.selected.is_some(), Tuning::SMOOTH).clamp(0.0, 1.0);
 
     // A sweep of light from front to back while the car is being read.
     let reading = matches!(app.activity, Activity::Reading { .. });
@@ -309,7 +309,7 @@ fn chip(ui: &mut Ui, area: Rect, top: Vec2, text: &Rc<TextLayout>, glow: f32) {
 
 fn part_glow(app: &OpenObdApp, ctx: &mut Context, id: Id, module: usize) -> f32 {
     let hot = app.selected == Some(module) || app.hover.current() == Some(module);
-    ctx.animate_bool(id.with(("pieza", module)), hot, Tuning::new(0.18, 1.0)).clamp(0.0, 1.0)
+    ctx.animate_bool(id.with(("part", module)), hot, Tuning::new(0.18, 1.0)).clamp(0.0, 1.0)
 }
 
 /// The wheelbase dimension, as in a real blueprint.
@@ -318,7 +318,7 @@ fn wheelbase_mark(app: &OpenObdApp, ui: &mut Ui, camera: &Camera) {
         return;
     }
     if app.body == Body::Other {
-        let text = ui.layout_text("dibujo de referencia", &TextStyle::new(11.5).mono());
+        let text = ui.layout_text(t!("reference drawing", "dibujo de referencia"), &TextStyle::new(11.5).mono());
         let at = camera.project([0.0, -1.30, 0.0]).0;
         ui.painter().text(at - vec2(text.size.x / 2.0, 0.0), &text, ICE.alpha(0.5));
         return;
@@ -326,7 +326,7 @@ fn wheelbase_mark(app: &OpenObdApp, ui: &mut Ui, camera: &Camera) {
     let half = app.shape.wheelbase / 2.0;
     let y = -1.30;
     let millimeters = (app.shape.wheelbase * 1000.0).round() as u32;
-    let text = format!("{}.{:03} mm entre ejes", millimeters / 1000, millimeters % 1000);
+    let text = tf!("{} mm wheelbase", "{} mm entre ejes", crate::lang::thousands(millimeters));
     let label = ui.layout_text(&text, &TextStyle::new(11.5).mono());
     let (rear, front) = (camera.project([-half, y, 0.0]).0, camera.project([half, y, 0.0]).0);
     let ink = ICE.alpha(0.6);
@@ -348,7 +348,7 @@ fn drivetrain_marks(app: &OpenObdApp, ui: &mut Ui, area: Rect, camera: &Camera) 
         return;
     }
     let Some(d) = app.drivetrain() else { return };
-    let decimal = |v: f64, places: usize| format!("{v:.places$}").replace('.', ",");
+    let decimal = |v: f64, places: usize| crate::lang::decimal(&format!("{v:.places$}"));
     let style = TextStyle::new(11.5).mono();
     let half = app.shape.wheelbase / 2.0;
     let ink = ICE.alpha(0.6);
@@ -361,8 +361,8 @@ fn drivetrain_marks(app: &OpenObdApp, ui: &mut Ui, area: Rect, camera: &Camera) 
     // another from where it touches the ground.
     let (x, y, top) = (half + app.shape.tire + 0.25, -1.02, 2.0 * app.shape.tire);
     let (low, high) = (camera.project([x, y, 0.0]).0, camera.project([x, y, top]).0);
-    let tall = ui.layout_text(&format!("{} cm de rueda", decimal(d.height(), 1)), &style);
-    let source = ui.layout_text("según el auto", &style);
+    let tall = ui.layout_text(&tf!("{} cm wheel", "{} cm de rueda", decimal(d.height(), 1)), &style);
+    let source = ui.layout_text(t!("according to the car", "según el auto"), &style);
     let mut p = ui.painter();
     p.line(low, high, 1.0, ink);
     for z in [0.0, top] {
@@ -376,7 +376,7 @@ fn drivetrain_marks(app: &OpenObdApp, ui: &mut Ui, area: Rect, camera: &Camera) 
     let hub = camera.project([-half, -0.98, app.shape.tire]).0;
     let ground = camera.project([-half, -1.30, 0.0]).0;
     // On two lines, so it does not cross the wheelbase dimension.
-    let name = ui.layout_text("diferencial", &style);
+    let name = ui.layout_text(t!("axle ratio", "diferencial"), &style);
     let ratio = ui.layout_text(&decimal(f64::from(d.axle) / 1000.0, 2), &style);
     let at = inside(vec2(ground.x - name.size.x - 12.0, ground.y + 2.0), name.size);
     let mut p = ui.painter();
@@ -464,7 +464,7 @@ fn callouts(app: &mut OpenObdApp, ui: &mut Ui, id: Id, area: Rect, camera: &Came
     let top = (roof - 84.0).max(area.min.y + highest).min(area.max.y - 160.0);
 
     for c in shown {
-        let id = ui.make_id(("etiqueta", c.module));
+        let id = ui.make_id(("label", c.module));
         // Relative to the edge, so it does not lag when the window size changes.
         let left = area.min.x + ui.ctx.animate(id.with("x"), c.left - area.min.x, Tuning::SMOOTH);
         let chip = rect(left, top, c.width, HEIGHT);
@@ -510,7 +510,7 @@ fn hint(app: &OpenObdApp, ui: &mut Ui, area: Rect) {
     if app.view != HOME || app.selected.is_some() || app.is_connected() {
         return;
     }
-    let text = ui.layout_text("Arrastra para girar. Toca un punto para ver esa pieza.", &TextStyle::new(BODY));
+    let text = ui.layout_text(t!("Drag to rotate. Touch a dot to see that part.", "Arrastra para girar. Toca un punto para ver esa pieza."), &TextStyle::new(BODY));
     let at = vec2(area.center().x - text.size.x / 2.0, area.max.y - 44.0);
     ui.painter().text(at, &text, FAINT.lerp(INK, 0.25));
 }

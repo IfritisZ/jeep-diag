@@ -1,5 +1,6 @@
 //! Which car it is, which modules it has and how their codes and identification are requested.
 
+use crate::lang::Text;
 use std::sync::LazyLock;
 
 use crate::dtc::{self, Dtc, Reading};
@@ -16,16 +17,16 @@ use crate::software;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Module {
     pub short: &'static str,
-    pub name: &'static str,
-    pub what: &'static str,
+    pub name: Text,
+    pub what: Text,
     pub address: Address,
     pub speaks_obd: bool,
     /// Where the address came from, and whether it has answered on a real car.
-    pub basis: &'static str,
+    pub basis: Text,
 }
 
-const LISTED: &str = "tabla pública de computadores Chrysler; por confirmar en este Jeep";
-const SEEN: &str = "tabla pública de computadores Chrysler · confirmada en un JK 2012 real";
+const LISTED: Text = Text::new("public table of Chrysler control units; to be confirmed on this Jeep", "tabla pública de computadores Chrysler; por confirmar en este Jeep");
+const SEEN: Text = Text::new("public table of Chrysler control units · confirmed on a real 2012 JK", "tabla pública de computadores Chrysler · confirmada en un JK 2012 real");
 
 /// Which car it is, which decides which control units are asked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,7 +70,7 @@ impl Family {
         match self {
             Self::Wrangler => "Jeep Wrangler".into(),
             Self::Library(car) => format!("{} {}", car.brand(), library::display(car.model().unwrap_or_default())).trim_end().into(),
-            Self::Other => "Auto".into(),
+            Self::Other => t!("Car", "Auto").into(),
         }
     }
 
@@ -96,96 +97,96 @@ pub fn family(vin: &str) -> Option<Family> {
 pub static MODULES: [Module; 12] = [
     Module {
         short: "TCM",
-        name: "Caja automática",
-        what: "Decide los cambios y vigila si la caja patina.",
+        name: Text::new("Automatic gearbox", "Caja automática"),
+        what: Text::new("Decides the shifts and watches for slipping.", "Decide los cambios y vigila si la caja patina."),
         address: Address::new(0x7E1, 0x7E9),
         speaks_obd: true,
-        basis: "norma OBD y proyecto público Ultimate-NAG52 · confirmada en un JK 2012 real y vista en varios CX-5 2022",
+        basis: Text::new("OBD standard and public Ultimate-NAG52 project · confirmed on a real 2012 JK and seen on several 2022 CX-5s", "norma OBD y proyecto público Ultimate-NAG52 · confirmada en un JK 2012 real y vista en varios CX-5 2022"),
     },
     Module {
         short: "PCM",
-        name: "Motor",
-        what: "Controla el motor y sus sensores.",
+        name: Text::new("Engine", "Motor"),
+        what: Text::new("Controls the engine and its sensors.", "Controla el motor y sus sensores."),
         address: Address::new(0x7E0, 0x7E8),
         speaks_obd: true,
-        basis: "norma OBD · confirmada en un JK 2012 real y vista en varios CX-5 2022",
+        basis: Text::new("OBD standard · confirmed on a real 2012 JK and seen on several 2022 CX-5s", "norma OBD · confirmada en un JK 2012 real y vista en varios CX-5 2022"),
     },
     Module {
         short: "ABS",
-        name: "Frenos ABS",
-        what: "Mide la velocidad de cada rueda; la caja usa ese dato.",
+        name: Text::new("ABS brakes", "Frenos ABS"),
+        what: Text::new("Measures each wheel's speed; the gearbox uses that data.", "Mide la velocidad de cada rueda; la caja usa ese dato."),
         address: Address::new(0x784, 0x785),
         speaks_obd: false,
         basis: SEEN,
     },
     Module {
         short: "ESM",
-        name: "Palanca de cambios",
-        what: "Informa en qué posición está la palanca.",
+        name: Text::new("Shifter", "Palanca de cambios"),
+        what: Text::new("Reports which position the shifter is in.", "Informa en qué posición está la palanca."),
         address: Address::new(0x788, 0x789),
         speaks_obd: false,
         basis: SEEN,
     },
     Module {
         short: "TIPM",
-        name: "Fusibles y central",
-        what: "Reparte la corriente y conecta las redes del auto.",
+        name: Text::new("Fuses and TIPM", "Fusibles y central"),
+        what: Text::new("Distributes power and connects the car's networks.", "Reparte la corriente y conecta las redes del auto."),
         address: Address::new(0x620, 0x504),
         speaks_obd: false,
-        basis: "vista en un JK 2018 y en el JL · confirmada en el JK 2012 real",
+        basis: Text::new("seen on a 2018 JK and on the JL · confirmed on the real 2012 JK", "vista en un JK 2018 y en el JL · confirmada en el JK 2012 real"),
     },
     Module {
         short: "CCN",
-        name: "Tablero",
-        what: "Relojes, testigos y avisos.",
+        name: Text::new("Dashboard", "Tablero"),
+        what: Text::new("Gauges, warning lights and messages.", "Relojes, testigos y avisos."),
         address: Address::new(0x6A0, 0x514),
         speaks_obd: false,
         basis: SEEN,
     },
     Module {
         short: "SAS",
-        name: "Dirección",
-        what: "Mide cuánto está girado el volante. Sus fallas las guarda el ABS.",
+        name: Text::new("Steering", "Dirección"),
+        what: Text::new("Measures how far the steering wheel is turned. The ABS stores its faults.", "Mide cuánto está girado el volante. Sus fallas las guarda el ABS."),
         address: Address::new(0x622, 0x484),
         speaks_obd: false,
         basis: SEEN,
     },
     Module {
         short: "ORC",
-        name: "Airbags",
-        what: "Controla los airbags. La app solo lee sus códigos.",
+        name: Text::same("Airbags"),
+        what: Text::new("Controls the airbags. The app only reads its codes.", "Controla los airbags. La app solo lee sus códigos."),
         address: Address::new(0x6E0, 0x51C),
         speaks_obd: false,
         basis: SEEN,
     },
     Module {
         short: "TPM",
-        name: "Presión de ruedas",
-        what: "Vigila la presión de las ruedas.",
+        name: Text::new("Tyre pressure", "Presión de ruedas"),
+        what: Text::new("Monitors the tyre pressures.", "Vigila la presión de las ruedas."),
         address: Address::new(0x7DA, 0x7DB),
         speaks_obd: false,
         basis: LISTED,
     },
     Module {
         short: "HVAC",
-        name: "Climatización",
-        what: "Aire acondicionado y calefacción.",
+        name: Text::new("Climate", "Climatización"),
+        what: Text::new("Air conditioning and heating.", "Aire acondicionado y calefacción."),
         address: Address::new(0x688, 0x511),
         speaks_obd: false,
         basis: SEEN,
     },
     Module {
         short: "RADIO",
-        name: "Radio",
-        what: "Equipo de audio.",
+        name: Text::same("Radio"),
+        what: Text::new("Audio system.", "Equipo de audio."),
         address: Address::new(0x6B0, 0x516),
         speaks_obd: false,
         basis: SEEN,
     },
     Module {
         short: "WCM",
-        name: "Inmovilizador",
-        what: "Reconoce la llave al dar contacto.",
+        name: Text::new("Immobiliser", "Inmovilizador"),
+        what: Text::new("Recognises the key when the ignition is turned on.", "Reconoce la llave al dar contacto."),
         address: Address::new(0x600, 0x500),
         speaks_obd: false,
         basis: SEEN,
@@ -196,96 +197,96 @@ pub static MODULES: [Module; 12] = [
 pub static MAZDA: [Module; 12] = [
     Module {
         short: "IC",
-        name: "Tablero",
-        what: "Relojes, testigos, avisos y odómetro.",
+        name: Text::new("Dashboard", "Tablero"),
+        what: Text::new("Gauges, warning lights, messages and odometer.", "Relojes, testigos, avisos y odómetro."),
         address: Address::plus8(0x720),
         speaks_obd: false,
         basis: mazda::CONFIRMED,
     },
     Module {
         short: "FBCM",
-        name: "Carrocería",
-        what: "Luces, seguros, limpiaparabrisas y sensor de la batería.",
+        name: Text::new("Body", "Carrocería"),
+        what: Text::new("Lights, locks, wipers and battery sensor.", "Luces, seguros, limpiaparabrisas y sensor de la batería."),
         address: Address::plus8(0x726),
         speaks_obd: false,
         basis: mazda::CONFIRMED,
     },
     Module {
         short: "DSC",
-        name: "Frenos ABS",
-        what: "Frenos, control de estabilidad y velocidad de cada rueda.",
+        name: Text::new("ABS brakes", "Frenos ABS"),
+        what: Text::new("Brakes, stability control and each wheel's speed.", "Frenos, control de estabilidad y velocidad de cada rueda."),
         address: Address::plus8(0x760),
         speaks_obd: false,
         basis: mazda::CONFIRMED,
     },
     Module {
         short: "EPS",
-        name: "Dirección",
-        what: "La dirección asistida eléctrica.",
+        name: Text::new("Steering", "Dirección"),
+        what: Text::new("Electric power steering.", "La dirección asistida eléctrica."),
         address: Address::plus8(0x730),
         speaks_obd: false,
         basis: mazda::CONFIRMED,
     },
     Module {
         short: "AWD",
-        name: "Tracción 4x4",
-        what: "Reparte la fuerza a las ruedas traseras. No está en los 4x2.",
+        name: Text::new("4x4 drive", "Tracción 4x4"),
+        what: Text::new("Sends power to the rear wheels. Not present in 4x2 versions.", "Reparte la fuerza a las ruedas traseras. No está en los 4x2."),
         address: Address::plus8(0x761),
         speaks_obd: false,
         basis: mazda::CONFIRMED,
     },
     Module {
         short: "EPB",
-        name: "Freno de mano",
-        what: "El freno de estacionamiento eléctrico.",
+        name: Text::new("Parking brake", "Freno de mano"),
+        what: Text::new("The electric parking brake.", "El freno de estacionamiento eléctrico."),
         address: Address::plus8(0x756),
         speaks_obd: false,
         basis: mazda::CONFIRMED,
     },
     Module {
         short: "RCM",
-        name: "Airbags",
-        what: "Controla los airbags. La app solo lee sus códigos.",
+        name: Text::same("Airbags"),
+        what: Text::new("Controls the airbags. The app only reads its codes.", "Controla los airbags. La app solo lee sus códigos."),
         address: Address::plus8(0x737),
         speaks_obd: false,
         basis: mazda::CONFIRMED,
     },
     Module {
         short: "RADAR",
-        name: "Radar delantero",
-        what: "Mide la distancia al auto de adelante.",
+        name: Text::new("Front radar", "Radar delantero"),
+        what: Text::new("Measures the distance to the car ahead.", "Mide la distancia al auto de adelante."),
         address: Address::plus8(0x764),
         speaks_obd: false,
         basis: mazda::SEEN_2022,
     },
     Module {
         short: "FSC",
-        name: "Cámara delantera",
-        what: "Mira las líneas del camino y los autos.",
+        name: Text::new("Front camera", "Cámara delantera"),
+        what: Text::new("Watches the road lines and the cars.", "Mira las líneas del camino y los autos."),
         address: Address::plus8(0x706),
         speaks_obd: false,
         basis: mazda::SEEN_2022,
     },
     Module {
         short: "CMU",
-        name: "Pantalla central",
-        what: "Radio, navegación y ajustes del auto.",
+        name: Text::new("Centre screen", "Pantalla central"),
+        what: Text::new("Radio, navigation and car settings.", "Radio, navegación y ajustes del auto."),
         address: Address::plus8(0x784),
         speaks_obd: false,
         basis: mazda::CONFIRMED,
     },
     Module {
         short: "SSU",
-        name: "Llave y partida",
-        what: "Reconoce la llave y da el contacto.",
+        name: Text::new("Key and start", "Llave y partida"),
+        what: Text::new("Recognises the key and turns on the ignition.", "Reconoce la llave y da el contacto."),
         address: Address::plus8(0x731),
         speaks_obd: false,
         basis: mazda::CONFIRMED,
     },
     Module {
         short: "PLG",
-        name: "Portalón eléctrico",
-        what: "Abre y cierra el portalón. Solo en algunas versiones.",
+        name: Text::new("Power tailgate", "Portalón eléctrico"),
+        what: Text::new("Opens and closes the tailgate. Only in some versions.", "Abre y cierra el portalón. Solo en algunas versiones."),
         address: Address::plus8(0x775),
         speaks_obd: false,
         basis: mazda::LISTED,
@@ -296,72 +297,72 @@ pub static MAZDA: [Module; 12] = [
 pub static ACCENT: [Module; 8] = [
     Module {
         short: "CLU",
-        name: "Tablero",
-        what: "Relojes, testigos, avisos y odómetro.",
+        name: Text::new("Dashboard", "Tablero"),
+        what: Text::new("Gauges, warning lights, messages and odometer.", "Relojes, testigos, avisos y odómetro."),
         address: Address::plus8(0x7C6),
         speaks_obd: false,
         basis: ACCENT_REAL,
     },
     Module {
         short: "ESC",
-        name: "Frenos ABS",
-        what: "Frenos, control de estabilidad y velocidad de cada rueda.",
+        name: Text::new("ABS brakes", "Frenos ABS"),
+        what: Text::new("Brakes, stability control and each wheel's speed.", "Frenos, control de estabilidad y velocidad de cada rueda."),
         address: Address::plus8(0x7D1),
         speaks_obd: false,
         basis: ACCENT_REAL,
     },
     Module {
         short: "MDPS",
-        name: "Dirección",
-        what: "La dirección asistida eléctrica.",
+        name: Text::new("Steering", "Dirección"),
+        what: Text::new("Electric power steering.", "La dirección asistida eléctrica."),
         address: Address::plus8(0x7D4),
         speaks_obd: false,
         basis: ACCENT_REAL,
     },
     Module {
         short: "SRS",
-        name: "Airbags",
-        what: "Controla los airbags. La app solo lee sus códigos.",
+        name: Text::same("Airbags"),
+        what: Text::new("Controls the airbags. The app only reads its codes.", "Controla los airbags. La app solo lee sus códigos."),
         address: Address::plus8(0x7D2),
         speaks_obd: false,
         basis: ACCENT_LISTED,
     },
     Module {
         short: "BCM",
-        name: "Carrocería",
-        what: "Luces, seguros y accesorios.",
+        name: Text::new("Body", "Carrocería"),
+        what: Text::new("Lights, locks and accessories.", "Luces, seguros y accesorios."),
         address: Address::plus8(0x7A0),
         speaks_obd: false,
         basis: ACCENT_LISTED,
     },
     Module {
         short: "FATC",
-        name: "Climatización",
-        what: "Aire acondicionado y calefacción.",
+        name: Text::new("Climate", "Climatización"),
+        what: Text::new("Air conditioning and heating.", "Aire acondicionado y calefacción."),
         address: Address::plus8(0x7B3),
         speaks_obd: false,
         basis: ACCENT_REAL,
     },
     Module {
         short: "SMK",
-        name: "Llave y partida",
-        what: "Reconoce la llave. Solo en los que parten con botón.",
+        name: Text::new("Key and start", "Llave y partida"),
+        what: Text::new("Recognises the key. Only in cars with a start button.", "Reconoce la llave. Solo en los que parten con botón."),
         address: Address::plus8(0x7A5),
         speaks_obd: false,
         basis: ACCENT_LISTED,
     },
     Module {
         short: "TPMS",
-        name: "Presión de ruedas",
-        what: "Recibe lo que mandan los sensores de las ruedas. No todos lo traen.",
+        name: Text::new("Tyre pressure", "Presión de ruedas"),
+        what: Text::new("Receives what the wheel sensors send. Not every car has it.", "Recibe lo que mandan los sensores de las ruedas. No todos lo traen."),
         address: Address::plus8(0x7D6),
         speaks_obd: false,
         basis: ACCENT_LISTED,
     },
 ];
 
-const ACCENT_REAL: &str = "contestó en un Accent real según el proyecto OBDb; por confirmar en este auto";
-const ACCENT_LISTED: &str = "tabla pública de computadores Hyundai (CarCoding); por confirmar en este auto";
+const ACCENT_REAL: Text = Text::new("answered on a real Accent per the OBDb project; to be confirmed on this car", "contestó en un Accent real según el proyecto OBDb; por confirmar en este auto");
+const ACCENT_LISTED: Text = Text::new("public table of Hyundai control units (CarCoding); to be confirmed on this car", "tabla pública de computadores Hyundai (CarCoding); por confirmar en este auto");
 
 /// The two Wrangler generations the app tells apart. They have the same control units, but not at the same
 /// addresses.
@@ -424,15 +425,15 @@ pub const PCM: &Module = &MODULES[1];
 const TIPM: &Module = &MODULES[4];
 
 /// Other control units Chrysler fits in cars of this era, with a known address.
-const EXTRAS: [(u32, u32, &str); 8] = [
-    (0x7B9, 0x7B8, "Barra estabilizadora"),
-    (0x7B4, 0x7B5, "Tracción"),
-    (0x670, 0x50E, "Alarma interior"),
-    (0x6E8, 0x51D, "Sensor del asiento"),
-    (0x6D8, 0x51B, "Asientos calefaccionados"),
-    (0x7F0, 0x53E, "Amplificador"),
-    (0x7F8, 0x53F, "Manos libres"),
-    (0x738, 0x527, "Radio satelital"),
+const EXTRAS: [(u32, u32, Text); 8] = [
+    (0x7B9, 0x7B8, Text::new("Stabiliser bar", "Barra estabilizadora")),
+    (0x7B4, 0x7B5, Text::new("Traction", "Tracción")),
+    (0x670, 0x50E, Text::new("Interior alarm", "Alarma interior")),
+    (0x6E8, 0x51D, Text::new("Seat sensor", "Sensor del asiento")),
+    (0x6D8, 0x51B, Text::new("Heated seats", "Asientos calefaccionados")),
+    (0x7F0, 0x53E, Text::new("Amplifier", "Amplificador")),
+    (0x7F8, 0x53F, Text::new("Hands-free", "Manos libres")),
+    (0x738, 0x527, Text::new("Satellite radio", "Radio satelital")),
 ];
 
 /// This is where the stabiliser bar answers from: it is not an address to ask.
@@ -476,18 +477,17 @@ fn standard_others(mazda: bool) -> Vec<Module> {
 }
 
 /// It is built only once and lasts as long as the program.
-fn found_module(address: Address, name: Option<&'static str>) -> Module {
-    let fixed = |text: String| -> &'static str { Box::leak(text.into_boxed_str()) };
+fn found_module(address: Address, name: Option<Text>) -> Module {
     let red = if address.bus == Bus::Second { " red 2" } else { "" };
     let short = if address.tx > 0x7FF { library::short(address) } else { format!("{:03X}{red}", address.tx) };
-    let short = fixed(short);
+    let short = library::fixed(short);
     Module {
         short,
-        name: name.unwrap_or_else(|| fixed(format!("Computador {short}"))),
-        what: if name.is_some() { "Contestó al buscar." } else { "Contestó al buscar. La app no sabe qué controla." },
+        name: name.unwrap_or_else(|| library::unnamed(short)),
+        what: if name.is_some() { Text::new("Answered when searching.", "Contestó al buscar.") } else { Text::new("Answered when searching. The app does not know what it controls.", "Contestó al buscar. La app no sabe qué controla.") },
         address,
         speaks_obd: false,
-        basis: "encontrada al buscar en este auto",
+        basis: Text::new("found by searching this car", "encontrada al buscar en este auto"),
     }
 }
 
@@ -519,7 +519,7 @@ impl Module {
     }
 
     pub fn is_airbag(&self) -> bool {
-        ["ORC", "RCM"].contains(&self.short) || self.name.starts_with(library::AIRBAGS)
+        ["ORC", "RCM"].contains(&self.short) || self.name.es.starts_with(library::AIRBAGS)
     }
 }
 
@@ -559,8 +559,8 @@ pub fn half_on<'a>(reports: impl IntoIterator<Item = &'a ModuleReport>) -> bool 
     engine_silent && someone
 }
 
-pub const HALF_ON: &str = "El motor no contestó: parece que falta dar el contacto completo, y por eso faltan computadores. \
-    Si tiene botón de partida, apriétalo dos veces sin pisar el freno, o enciende el motor. Después lee de nuevo.";
+pub const HALF_ON: Text = Text::new("The engine did not answer: the ignition does not seem to be fully on, and that is why control units are missing. If it has a start button, press it twice without touching the brake, or start the engine. Then read again.", "El motor no contestó: parece que falta dar el contacto completo, y por eso faltan computadores. \
+    Si tiene botón de partida, apriétalo dos veces sin pisar el freno, o enciende el motor. Después lee de nuevo.");
 
 /// Is there anybody at this address? It is asked for its identification: even if it refuses, it answered.
 pub fn is_present(adapter: &mut Adapter, module: &Module) -> Result<bool, RequestError> {
@@ -589,7 +589,7 @@ pub enum Outcome {
 /// A part or version number, exactly as the module returns it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Identification {
-    pub label: &'static str,
+    pub label: Text,
     pub question: &'static [u8],
     pub data: Vec<u8>,
     /// What those bytes say, if understood.
@@ -612,28 +612,28 @@ pub struct ModuleReport {
     pub never_failed: usize,
     pub identification: Vec<Identification>,
     /// Model-specific data the app can convert: name and value.
-    pub readings: Vec<(&'static str, String)>,
+    pub readings: Vec<(Text, String)>,
     /// Each question and what happened, for the report.
     pub details: Vec<String>,
 }
 
 impl ModuleReport {
     /// Where the address that was used came from.
-    pub fn basis(&self) -> &'static str {
-        if self.address == self.module.address { self.module.basis } else { "la del Wrangler JL (2018 en adelante)" }
+    pub fn basis(&self) -> Text {
+        if self.address == self.module.address { self.module.basis } else { Text::new("the Wrangler JL one (2018 onwards)", "la del Wrangler JL (2018 en adelante)") }
     }
 
     pub fn summary(&self) -> String {
         match (self.outcome, self.codes.len()) {
-            (Outcome::Silent, _) => "No contestó. No significa que esté sin fallas.".into(),
+            (Outcome::Silent, _) => t!("No answer. It does not mean it has no faults.", "No contestó. No significa que esté sin fallas.").into(),
             (Outcome::AnswersButNoCodes, _) => {
-                "Contestó, pero no pude leer sus códigos. No significa que esté sin fallas.".into()
+                t!("It answered, but its codes could not be read. It does not mean it has no faults.", "Contestó, pero no pude leer sus códigos. No significa que esté sin fallas.").into()
             }
-            (Outcome::CodesInAbs, _) => "Contesta. No guarda códigos propios: sus fallas aparecen en Frenos ABS.".into(),
-            (Outcome::NotFitted, _) => "Este auto no lo trae, según su propia configuración.".into(),
-            (Outcome::Read, 0) => "Sin códigos".into(),
-            (Outcome::Read, 1) => "1 código".into(),
-            (Outcome::Read, n) => format!("{n} códigos"),
+            (Outcome::CodesInAbs, _) => t!("It answers. It stores no codes of its own: its faults appear in ABS brakes.", "Contesta. No guarda códigos propios: sus fallas aparecen en Frenos ABS.").into(),
+            (Outcome::NotFitted, _) => t!("This car does not have it, according to its own configuration.", "Este auto no lo trae, según su propia configuración.").into(),
+            (Outcome::Read, 0) => t!("No codes", "Sin códigos").into(),
+            (Outcome::Read, 1) => t!("1 code", "1 código").into(),
+            (Outcome::Read, n) => tf!("{n} codes", "{n} códigos"),
         }
     }
 }
@@ -663,9 +663,9 @@ fn read_codes(
                     let count = list.codes.len();
                     report.never_failed += list.never_failed;
                     report.codes.extend(list.codes);
-                    report.details.push(format!("{label}: {count} códigos [{}]", hex(&response)));
+                    report.details.push(tf!("{label}: {count} code(s) [{}]", "{label}: {count} códigos [{}]", hex(&response)));
                 }
-                Err(why) => report.details.push(format!("{label}: no la entendí, {why} [{}]", hex(&response))),
+                Err(why) => report.details.push(tf!("{label}: not understood, {why} [{}]", "{label}: no la entendí, {why} [{}]", hex(&response))),
             }
             Ok(None)
         }
@@ -754,24 +754,24 @@ pub fn scan(adapter: &mut Adapter, module: &'static Module) -> Result<ModuleRepo
 
 /// Part numbers and software version. Useful for the TCM bulletins.
 fn identify(adapter: &mut Adapter, module: &Module, only_uds: bool) -> Result<Vec<Identification>, RequestError> {
-    const OBD: [(&str, &[u8]); 3] = [
-        ("Calibración (OBD 09 04)", &[0x09, 0x04]),
-        ("Suma de control (OBD 09 06)", &[0x09, 0x06]),
-        ("Nombre del computador (OBD 09 0A)", &[0x09, 0x0A]),
+    const OBD: [(Text, &[u8]); 3] = [
+        (Text::new("Calibration (OBD 09 04)", "Calibración (OBD 09 04)"), &[0x09, 0x04]),
+        (Text::new("Checksum (OBD 09 06)", "Suma de control (OBD 09 06)"), &[0x09, 0x06]),
+        (Text::new("Control unit name (OBD 09 0A)", "Nombre del computador (OBD 09 0A)"), &[0x09, 0x0A]),
     ];
-    const OWN: [(&str, &[u8]); 12] = [
-        ("Identificación (KWP 1A 86)", &[0x1A, 0x86]),
-        ("Identificación (KWP 1A 87)", &[0x1A, 0x87]),
-        ("Última carga de programa (KWP 1A 9A)", &[0x1A, 0x9A]),
-        ("Programa cargado (KWP 1A 9C)", &[0x1A, 0x9C]),
-        ("Número de parte (UDS F187)", &[0x22, 0xF1, 0x87]),
-        ("Número de programa (UDS F188)", &[0x22, 0xF1, 0x88]),
-        ("Versión de programa (UDS F189)", &[0x22, 0xF1, 0x89]),
-        ("Fecha de fabricación (UDS F18B)", &[0x22, 0xF1, 0x8B]),
-        ("Última carga de programa (UDS F199)", &[0x22, 0xF1, 0x99]),
-        ("Número de la pieza (UDS F191)", &[0x22, 0xF1, 0x91]),
-        ("Programa del proveedor (UDS F194)", &[0x22, 0xF1, 0x94]),
-        ("Versión del proveedor (UDS F195)", &[0x22, 0xF1, 0x95]),
+    const OWN: [(Text, &[u8]); 12] = [
+        (Text::new("Identification (KWP 1A 86)", "Identificación (KWP 1A 86)"), &[0x1A, 0x86]),
+        (Text::new("Identification (KWP 1A 87)", "Identificación (KWP 1A 87)"), &[0x1A, 0x87]),
+        (Text::new("Last software load (KWP 1A 9A)", "Última carga de programa (KWP 1A 9A)"), &[0x1A, 0x9A]),
+        (Text::new("Software loaded (KWP 1A 9C)", "Programa cargado (KWP 1A 9C)"), &[0x1A, 0x9C]),
+        (Text::new("Part number (UDS F187)", "Número de parte (UDS F187)"), &[0x22, 0xF1, 0x87]),
+        (Text::new("Software number (UDS F188)", "Número de programa (UDS F188)"), &[0x22, 0xF1, 0x88]),
+        (Text::new("Software version (UDS F189)", "Versión de programa (UDS F189)"), &[0x22, 0xF1, 0x89]),
+        (Text::new("Manufacturing date (UDS F18B)", "Fecha de fabricación (UDS F18B)"), &[0x22, 0xF1, 0x8B]),
+        (Text::new("Last software load (UDS F199)", "Última carga de programa (UDS F199)"), &[0x22, 0xF1, 0x99]),
+        (Text::new("Hardware number (UDS F191)", "Número de la pieza (UDS F191)"), &[0x22, 0xF1, 0x91]),
+        (Text::new("Supplier software (UDS F194)", "Programa del proveedor (UDS F194)"), &[0x22, 0xF1, 0x94]),
+        (Text::new("Supplier version (UDS F195)", "Versión del proveedor (UDS F195)"), &[0x22, 0xF1, 0x95]),
     ];
     let mut found = Vec::new();
     for (label, bytes) in OBD.into_iter().filter(|_| module.speaks_obd).chain(OWN) {
@@ -805,15 +805,15 @@ fn readable(bytes: &[u8]) -> Option<String> {
 }
 
 /// What the library knows how to ask this control unit, with its value. `all` includes the values without a
-/// Spanish name, which in some cars are hundreds.
+/// name in both languages, which in some cars are hundreds.
 pub fn readings(
     adapter: &mut Adapter,
     module: &Module,
     year: Option<u16>,
     all: bool,
     mut go_on: impl FnMut() -> bool,
-) -> Result<Vec<(&'static str, String)>, RequestError> {
-    let mut found: Vec<(&'static str, String)> = Vec::new();
+) -> Result<Vec<(Text, String)>, RequestError> {
+    let mut found: Vec<(Text, String)> = Vec::new();
     let Some(car) = adapter.family.and_then(|f| f.car(adapter.generation)) else { return Ok(found) };
     let mut silences = 0;
     for question in car.questions(adapter.resolve(module.address), year) {
@@ -846,7 +846,7 @@ pub fn library_odometer(adapter: &mut Adapter, year: Option<u16>) -> Result<Opti
     let Some(Family::Library(car)) = adapter.family else { return Ok(None) };
     // The dashboard wins; the others keep their own count.
     let mut modules: Vec<&Module> = car.modules().iter().collect();
-    modules.sort_by_key(|m| !m.name.starts_with("Tablero"));
+    modules.sort_by_key(|m| !m.name.es.starts_with("Tablero"));
     for module in modules {
         for question in car.questions(adapter.resolve(module.address), year) {
             if question.signals.iter().all(|s| s.metric != "odometer") {
@@ -1066,7 +1066,7 @@ pub struct EngineSnapshot {
 /// An internal engine check: whether it has completed or not yet.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SelfCheck {
-    pub name: &'static str,
+    pub name: Text,
     pub complete: bool,
 }
 
@@ -1089,17 +1089,17 @@ impl TestResult {
     /// Names from the SAE J1979 standard; the manufacturer defines the rest.
     pub fn name(&self) -> String {
         let name = match self.monitor {
-            0x01..=0x10 => "Sensor de oxígeno",
-            0x21..=0x24 => "Catalizador",
-            0x31..=0x34 => "Recirculación de gases (EGR)",
-            0x41..=0x50 => "Calefactor de sensor de oxígeno",
-            0x81..=0x84 => "Sistema de combustible",
-            0x85..=0x86 => "Presión del turbo",
-            0x90..=0x91 | 0x98..=0x99 => "Catalizador de NOx",
-            0xA1 => "Fallas de encendido",
-            0xA2..=0xAD => return format!("Fallas de encendido, cilindro {}", self.monitor - 0xA1),
-            0xB2..=0xB3 => "Filtro de partículas",
-            _ => return format!("Revisión {:02X} del fabricante", self.monitor),
+            0x01..=0x10 => t!("Oxygen sensor", "Sensor de oxígeno"),
+            0x21..=0x24 => t!("Catalyst", "Catalizador"),
+            0x31..=0x34 => t!("Exhaust gas recirculation (EGR)", "Recirculación de gases (EGR)"),
+            0x41..=0x50 => t!("Oxygen sensor heater", "Calefactor de sensor de oxígeno"),
+            0x81..=0x84 => t!("Fuel system", "Sistema de combustible"),
+            0x85..=0x86 => t!("Boost pressure", "Presión del turbo"),
+            0x90..=0x91 | 0x98..=0x99 => t!("NOx catalyst", "Catalizador de NOx"),
+            0xA1 => t!("Misfires", "Fallas de encendido"),
+            0xA2..=0xAD => return tf!("Misfires, cylinder {}", "Fallas de encendido, cilindro {}", self.monitor - 0xA1),
+            0xB2..=0xB3 => t!("Particulate filter", "Filtro de partículas"),
+            _ => return tf!("Manufacturer check {:02X}", "Revisión {:02X} del fabricante", self.monitor),
         };
         name.into()
     }
@@ -1107,26 +1107,26 @@ impl TestResult {
 
 /// Bytes A to D of sensor 01: the warning light, and which checks exist and which are missing.
 fn self_checks(status: [u8; 4]) -> Vec<SelfCheck> {
-    const COMMON: [&str; 3] = ["Fallas de encendido", "Sistema de combustible", "Componentes"];
-    const DIESEL: [(u8, &str); 6] = [
-        (0, "Catalizador"),
-        (1, "NOx"),
-        (3, "Presión del turbo"),
-        (5, "Sensor de gases de escape"),
-        (6, "Filtro de partículas"),
-        (7, "Recirculación de gases (EGR)"),
+    const COMMON: [Text; 3] = [Text::new("Misfires", "Fallas de encendido"), Text::new("Fuel system", "Sistema de combustible"), Text::new("Components", "Componentes")];
+    const DIESEL: [(u8, Text); 6] = [
+        (0, Text::new("Catalyst", "Catalizador")),
+        (1, Text::same("NOx")),
+        (3, Text::new("Boost pressure", "Presión del turbo")),
+        (5, Text::new("Exhaust gas sensor", "Sensor de gases de escape")),
+        (6, Text::new("Particulate filter", "Filtro de partículas")),
+        (7, Text::new("Exhaust gas recirculation (EGR)", "Recirculación de gases (EGR)")),
     ];
-    const PETROL: [(u8, &str); 7] = [
-        (0, "Catalizador"),
-        (1, "Calefactor del catalizador"),
-        (2, "Vapores de combustible"),
-        (3, "Aire secundario"),
-        (5, "Sensor de oxígeno"),
-        (6, "Calefactor del sensor de oxígeno"),
-        (7, "Recirculación de gases (EGR)"),
+    const PETROL: [(u8, Text); 7] = [
+        (0, Text::new("Catalyst", "Catalizador")),
+        (1, Text::new("Catalyst heater", "Calefactor del catalizador")),
+        (2, Text::new("Fuel vapours", "Vapores de combustible")),
+        (3, Text::new("Secondary air", "Aire secundario")),
+        (5, Text::new("Oxygen sensor", "Sensor de oxígeno")),
+        (6, Text::new("Oxygen sensor heater", "Calefactor del sensor de oxígeno")),
+        (7, Text::new("Exhaust gas recirculation (EGR)", "Recirculación de gases (EGR)")),
     ];
     let [_, b, exists, pending] = status;
-    let own: &[(u8, &str)] = if b & 0x08 != 0 { &DIESEL } else { &PETROL };
+    let own: &[(u8, Text)] = if b & 0x08 != 0 { &DIESEL } else { &PETROL };
     let common = (0..3u8)
         .filter(|i| b >> i & 1 == 1)
         .map(|i| SelfCheck { name: COMMON[usize::from(i)], complete: b >> (i + 4) & 1 == 0 });
@@ -1290,7 +1290,7 @@ mod tests {
     fn diesel_self_checks_follow_the_standard() {
         // Diesel; fuel and components exist, and turbo and EGR among the specific ones. EGR is missing.
         let checks = self_checks([0x81, 0b0000_1110, 0b1000_1000, 0b1000_0000]);
-        let seen: Vec<_> = checks.iter().map(|c| (c.name, c.complete)).collect();
+        let seen: Vec<_> = checks.iter().map(|c| (c.name.get(), c.complete)).collect();
         assert_eq!(
             seen,
             [

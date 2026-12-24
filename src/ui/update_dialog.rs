@@ -49,7 +49,7 @@ impl OpenObdApp {
                     if matches!(self.link, Link::Off) && update::launch(&path).is_ok() {
                         ctx.host_commands.push(HostCommand::Close);
                     } else {
-                        ctx.toast(Some(Icon::Check), "Versión nueva instalada. Se usará cuando vuelvas a abrir la app.");
+                        ctx.toast(Some(Icon::Check), t!("New version installed. It will be used the next time you open the app.", "Versión nueva instalada. Se usará cuando vuelvas a abrir la app."));
                     }
                 }
             }
@@ -61,24 +61,24 @@ pub fn show(app: &mut OpenObdApp, ctx: &mut Context) {
     let Update::Ready(release) = app.update.clone() else { return };
     let mut open = app.update_open;
     let mut agreed = false;
-    modal(ctx, Id::new("version nueva"), &mut open, WIDTH, |ui| {
+    modal(ctx, Id::new("new version"), &mut open, WIDTH, |ui| {
         ui.spacing = 6.0;
         look::heading(ui, &format!("openOBD {}", release.version));
-        look::small(ui, &format!("Tienes la {}.", update::Version::current()));
+        look::small(ui, &tf!("You have {}.", "Tienes la {}.", update::Version::current()));
         ui.space(4.0);
-        for note in &release.notes {
+        for note in release.notes() {
             look::status_line(ui, Icon::Check, look::GOOD, note, BODY);
             ui.space(2.0);
         }
-        look::note(ui, "La app se cierra y se abre sola con la versión nueva. La de ahora queda guardada al lado, como «(anterior)».");
+        look::note(ui, t!("The app closes and reopens by itself with the new version. The current one is kept next to it, as \"(previous)\".", "La app se cierra y se abre sola con la versión nueva. La de ahora queda guardada al lado, como «(anterior)»."));
         ui.space(10.0);
         let half = (ui.available_width() - 10.0) / 2.0;
         ui.spacing = 10.0;
         ui.horizontal(|ui| {
-            if Press::new("Ahora no").width(half).show(ui) {
+            if Press::new(t!("Not now", "Ahora no")).width(half).show(ui) {
                 app.update_open = false;
             }
-            if Press::new("Actualizar").primary().width(half).show(ui) {
+            if Press::new(t!("Update", "Actualizar")).primary().width(half).show(ui) {
                 app.update_open = false;
                 agreed = true;
             }

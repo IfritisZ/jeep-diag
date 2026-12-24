@@ -9,58 +9,58 @@ use crate::pids::number;
 use crate::worker::Command;
 
 pub fn show(app: &mut OpenObdApp, ctx: &mut Context, area: Rect) {
-    let explored = app.exploring.map_or("", |i| app.modules()[i].name);
-    let exploring = if app.seeking_odometer { format!("Buscando el odómetro en {explored}") } else { format!("Explorando {explored}") };
-    let watching = format!("Mirando qué cambia en {explored}");
+    let explored = app.exploring.map_or("", |i| app.modules()[i].name.get());
+    let exploring = if app.seeking_odometer { tf!("Looking for the odometer in {explored}", "Buscando el odómetro en {explored}") } else { tf!("Exploring {explored}", "Explorando {explored}") };
+    let watching = tf!("Watching what changes in {explored}", "Mirando qué cambia en {explored}");
     let (mode, width) = match app.activity {
-        Activity::Idle => ("quieto", 316.0),
-        Activity::Reading { .. } => ("leyendo", 380.0),
-        Activity::StartingLive => ("preparando", 280.0),
-        Activity::Clearing { .. } => ("borrando", 340.0),
-        Activity::BackingUp { .. } => ("copiando", 360.0),
-        Activity::Configuring => ("opciones", 340.0),
-        Activity::Live => ("en vivo", 496.0),
-        Activity::Exploring { .. } => ("explorando", 408.0),
-        Activity::Discovering { .. } => ("buscando", 408.0),
-        Activity::Watching => ("mirando", ctx.measure(&watching, look::BODY, Weight::Medium).x + 138.0),
+        Activity::Idle => ("idle", 316.0),
+        Activity::Reading { .. } => ("reading", 380.0),
+        Activity::StartingLive => ("starting", 280.0),
+        Activity::Clearing { .. } => ("clearing", 340.0),
+        Activity::BackingUp { .. } => ("copying", 360.0),
+        Activity::Configuring => ("options", 340.0),
+        Activity::Live => ("live", 496.0),
+        Activity::Exploring { .. } => ("exploring", 408.0),
+        Activity::Discovering { .. } => ("discovering", 408.0),
+        Activity::Watching => ("watching", ctx.measure(&watching, look::BODY, Weight::Medium).x + 138.0),
     };
-    let width = ctx.animate(Id::new("ancho de la barra"), width, Tuning::new(0.28, 0.95)).min(area.width() - 24.0);
+    let width = ctx.animate(Id::new("bar width"), width, Tuning::new(0.28, 0.95)).min(area.width() - 24.0);
     let bar = Rect::from_center_size(vec2(area.center().x, area.max.y - 44.0), vec2(width, 56.0));
-    Panel::new("acciones", bar).corner(17.0).padding(10.0).show(ctx, |ui| {
+    Panel::new("actions", bar).corner(17.0).padding(10.0).show(ctx, |ui| {
         let inside = ui.available();
-        ui.row_in_rect(("modo", mode), inside, |ui| {
+        ui.row_in_rect(("mode", mode), inside, |ui| {
             ui.spacing = 10.0;
             match app.activity {
                 Activity::Idle => {
-                    if Press::new("Leer todo").icon(Icon::Search).primary().width(143.0).show(ui) {
+                    if Press::new(t!("Read all", "Leer todo")).icon(Icon::Search).primary().width(143.0).show(ui) {
                         app.read_all();
                     }
-                    if Press::new("Grabar en vivo").icon(Icon::Flash).width(143.0).show(ui) {
+                    if Press::new(t!("Record live", "Grabar en vivo")).icon(Icon::Flash).width(143.0).show(ui) {
                         app.page = Page::Live;
                         app.start_live();
                         ui.ctx.request_relayout();
                     }
                 }
                 Activity::Reading { name, step, total } => {
-                    let text = if total > 1 { format!("Leyendo {name}, {} de {total}", step + 1) } else { format!("Leyendo {name}") };
+                    let text = if total > 1 { tf!("Reading {name}, {} of {total}", "Leyendo {name}, {} de {total}", step + 1) } else { tf!("Reading {name}", "Leyendo {name}") };
                     advance(ui, &text, (step as f32 + 0.5) / total as f32, 356.0);
                 }
                 Activity::StartingLive => {
                     ui.spinner();
-                    line(ui, "Viendo qué datos entrega…", 220.0);
+                    line(ui, t!("Seeing which data it returns…", "Viendo qué datos entrega…"), 220.0);
                 }
                 Activity::Clearing { name } => {
                     ui.spinner();
-                    line(ui, &format!("Borrando y volviendo a leer {name}"), 280.0);
+                    line(ui, &tf!("Clearing and re-reading {name}", "Borrando y volviendo a leer {name}"), 280.0);
                 }
                 Activity::BackingUp { bytes } => {
                     ui.spinner();
-                    line(ui, &format!("Copiando el programa de la caja… {} KB", bytes / 1024), 232.0);
+                    line(ui, &tf!("Copying the gearbox software… {} KB", "Copiando el programa de la caja… {} KB", bytes / 1024), 232.0);
                     stop(app, ui);
                 }
                 Activity::Configuring => {
                     ui.spinner();
-                    line(ui, "Opciones del auto…", 280.0);
+                    line(ui, t!("Car options…", "Opciones del auto…"), 280.0);
                 }
                 Activity::Live => live_controls(app, ui),
                 Activity::Exploring { done, total, .. } => {
@@ -68,7 +68,7 @@ pub fn show(app: &mut OpenObdApp, ctx: &mut Context, area: Rect) {
                     stop(app, ui);
                 }
                 Activity::Discovering { done, total, found } => {
-                    let text = format!("Buscando computadores. Encontrados: {found}");
+                    let text = tf!("Looking for control units. Found: {found}", "Buscando computadores. Encontrados: {found}");
                     advance(ui, &text, done as f32 / total.max(1) as f32, 280.0);
                     stop(app, ui);
                 }
@@ -83,7 +83,7 @@ pub fn show(app: &mut OpenObdApp, ctx: &mut Context, area: Rect) {
 }
 
 fn stop(app: &mut OpenObdApp, ui: &mut Ui) {
-    if Press::new("Detener").width(92.0).show(ui) {
+    if Press::new(t!("Stop", "Detener")).width(92.0).show(ui) {
         app.send(Command::Stop);
     }
 }
@@ -112,7 +112,7 @@ fn live_controls(app: &mut OpenObdApp, ui: &mut Ui) {
     let mut p = ui.painter();
     p.fill(Rect::from_center_size(vec2(r.min.x + 10.0, r.center().y), vec2(9.0, 9.0)), Corner::Capsule, look::CRITICAL);
     p.text(vec2(r.min.x + 24.0, r.center().y - clock.size.y / 2.0), &clock, INK);
-    if Press::new("Marcar falla").icon(Icon::Warning).danger().width(142.0).show(ui) {
+    if Press::new(t!("Mark fault", "Marcar falla")).icon(Icon::Warning).danger().width(142.0).show(ui) {
         app.mark_fault(ui.ctx);
     }
     stop(app, ui);

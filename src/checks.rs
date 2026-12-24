@@ -40,52 +40,52 @@ impl Check {
 
     pub fn name(self) -> &'static str {
         match self {
-            Self::Slip => "Patinaje de la caja",
-            Self::Battery => "Batería y alternador",
-            Self::Idle => "Motor en ralentí",
-            Self::Pedal => "Pedal del acelerador",
+            Self::Slip => t!("Gearbox slip", "Patinaje de la caja"),
+            Self::Battery => t!("Battery and alternator", "Batería y alternador"),
+            Self::Idle => t!("Engine idle", "Motor en ralentí"),
+            Self::Pedal => t!("Accelerator pedal", "Pedal del acelerador"),
         }
     }
 
     pub fn purpose(self) -> &'static str {
         match self {
-            Self::Slip => "Busca momentos en que las revoluciones suben sin que suba la velocidad.",
-            Self::Battery => "Compara el voltaje con el motor apagado y encendido.",
-            Self::Idle => "Mira si el motor gira parejo y a buena temperatura.",
-            Self::Pedal => "Revisa que el sensor del pedal suba y baje sin saltos.",
+            Self::Slip => t!("Looks for moments when the revs rise but the speed does not.", "Busca momentos en que las revoluciones suben sin que suba la velocidad."),
+            Self::Battery => t!("Compares the voltage with the engine off and running.", "Compara el voltaje con el motor apagado y encendido."),
+            Self::Idle => t!("Checks that the engine runs smoothly and at the right temperature.", "Mira si el motor gira parejo y a buena temperatura."),
+            Self::Pedal => t!("Checks that the pedal sensor rises and falls without jumps.", "Revisa que el sensor del pedal suba y baje sin saltos."),
         }
     }
 
     pub fn place(self) -> &'static str {
         match self {
-            Self::Slip => "Manejando",
-            Self::Battery => "Detenido",
-            Self::Idle => "Detenido, motor encendido",
-            Self::Pedal => "Detenido, motor apagado",
+            Self::Slip => t!("Driving", "Manejando"),
+            Self::Battery => t!("Stopped", "Detenido"),
+            Self::Idle => t!("Stopped, engine running", "Detenido, motor encendido"),
+            Self::Pedal => t!("Stopped, engine off", "Detenido, motor apagado"),
         }
     }
 
-    pub fn steps(self) -> &'static [&'static str] {
+    pub fn steps(self) -> Vec<&'static str> {
         match self {
-            Self::Slip => &[
-                "Una persona maneja y otra mira la pantalla.",
-                "Acelera suave y parejo hasta pasar por todas las marchas.",
-                "Repite varias veces, también bajando la velocidad.",
+            Self::Slip => vec![
+                t!("One person drives and another watches the screen.", "Una persona maneja y otra mira la pantalla."),
+                t!("Accelerate gently and evenly until you have gone through every gear.", "Acelera suave y parejo hasta pasar por todas las marchas."),
+                t!("Repeat it several times, slowing down too.", "Repite varias veces, también bajando la velocidad."),
             ],
-            Self::Battery => &[
-                "Apaga el motor y las luces, y deja la llave en ON.",
-                "Espera a que la app lo pida y enciende el motor.",
-                "Déjalo andando sin acelerar.",
+            Self::Battery => vec![
+                t!("Turn off the engine and the lights, and leave the key ON.", "Apaga el motor y las luces, y deja la llave en ON."),
+                t!("Wait until the app asks for it, then start the engine.", "Espera a que la app lo pida y enciende el motor."),
+                t!("Let it run without touching the accelerator.", "Déjalo andando sin acelerar."),
             ],
-            Self::Idle => &[
-                "Motor encendido y ya caliente, palanca en P.",
-                "Aire acondicionado apagado.",
-                "No toques el acelerador durante 20 segundos.",
+            Self::Idle => vec![
+                t!("Engine running and already warm, shifter in P.", "Motor encendido y ya caliente, palanca en P."),
+                t!("Air conditioning off.", "Aire acondicionado apagado."),
+                t!("Do not touch the accelerator for 20 seconds.", "No toques el acelerador durante 20 segundos."),
             ],
-            Self::Pedal => &[
-                "Llave en ON con el motor apagado, palanca en P.",
-                "Pisa el acelerador lento hasta el fondo y suéltalo.",
-                "Hazlo dos veces.",
+            Self::Pedal => vec![
+                t!("Key ON with the engine off, shifter in P.", "Llave en ON con el motor apagado, palanca en P."),
+                t!("Press the accelerator slowly to the floor and release it.", "Pisa el acelerador lento hasta el fondo y suéltalo."),
+                t!("Do it twice.", "Hazlo dos veces."),
             ],
         }
     }
@@ -122,7 +122,7 @@ fn waiting(now: &str, fraction: f32) -> Progress {
 }
 
 fn done(level: Level, title: &str, findings: Vec<String>) -> Progress {
-    Progress { now: "Listo".into(), fraction: 1.0, verdict: Some(Verdict { level, title: title.into(), findings }) }
+    Progress { now: t!("Done", "Listo").into(), fraction: 1.0, verdict: Some(Verdict { level, title: title.into(), findings }) }
 }
 
 fn mean(values: &[f64]) -> f64 {
@@ -143,7 +143,7 @@ fn battery(samples: &[Sample]) -> Progress {
     let is_on = |s: &Sample| s.get(RPM).is_some_and(|r| r > RUNNING);
     // The last time it was off, not counting what came before that.
     let Some(last_off) = samples.iter().rposition(is_off) else {
-        return waiting("Apaga el motor y deja la llave en ON.", 0.0);
+        return waiting(t!("Turn off the engine and leave the key ON.", "Apaga el motor y deja la llave en ON."), 0.0);
     };
     let first_off = samples[..last_off].iter().rposition(is_on).map_or(0, |i| i + 1);
     let off = &samples[first_off..=last_off];
@@ -151,47 +151,47 @@ fn battery(samples: &[Sample]) -> Progress {
     let rest_seconds = samples[last_off].seconds - off[0].seconds;
     let started = samples[last_off..].iter().any(is_on);
     if rest_seconds < REST_SECONDS || rest.len() < 3 {
-        let now = if started { "Apaga el motor y deja la llave en ON." } else { "Deja el motor apagado, con la llave en ON." };
+        let now = if started { t!("Turn off the engine and leave the key ON.", "Apaga el motor y deja la llave en ON.") } else { t!("Leave the engine off, with the key ON.", "Deja el motor apagado, con la llave en ON.") };
         return waiting(now, (rest_seconds / REST_SECONDS * 0.4).min(0.4) as f32);
     }
     if !started {
-        return waiting("Ahora enciende el motor.", 0.4);
+        return waiting(t!("Now start the engine.", "Ahora enciende el motor."), 0.4);
     }
     let run_seconds = steady_seconds(samples, is_on);
     if run_seconds < RUN_SECONDS {
-        return waiting("Déjalo andando, sin acelerar.", 0.4 + (run_seconds / RUN_SECONDS * 0.6) as f32);
+        return waiting(t!("Let it run, without accelerating.", "Déjalo andando, sin acelerar."), 0.4 + (run_seconds / RUN_SECONDS * 0.6) as f32);
     }
     // For the first seconds after starting, the alternator is still settling.
     let from = samples.last().map_or(0.0, |s| s.seconds) - RUN_SECONDS / 2.0;
     let run: Vec<f64> = samples.iter().filter(|s| s.seconds >= from).filter_map(|s| s.get(VOLTAGE)).collect();
     if run.is_empty() {
-        return done(Level::Watch, "No se pudo medir", vec!["El motor no informa su voltaje.".into()]);
+        return done(Level::Watch, t!("Could not be measured", "No se pudo medir"), vec![t!("The engine does not report its voltage.", "El motor no informa su voltaje.").into()]);
     }
 
     // The median ignores the momentary drop while cranking.
     rest.sort_by(f64::total_cmp);
     let volts = rest[rest.len() / 2];
     let (state, mut level) = match volts {
-        v if v >= 12.2 => ("batería cargada", Level::Good),
-        v if v >= 11.8 => ("batería con poca carga", Level::Watch),
-        _ => ("batería descargada o gastada", Level::Bad),
+        v if v >= 12.2 => (t!("battery charged", "batería cargada"), Level::Good),
+        v if v >= 11.8 => (t!("battery low", "batería con poca carga"), Level::Watch),
+        _ => (t!("battery flat or worn out", "batería descargada o gastada"), Level::Bad),
     };
-    let mut findings = vec![format!("Motor apagado: {} V, {state}.", number(volts))];
+    let mut findings = vec![tf!("Engine off: {} V, {state}.", "Motor apagado: {} V, {state}.", number(volts))];
     let volts = mean(&run);
     let (state, seen) = match volts {
-        v if v > 15.0 => ("el alternador carga de más", Level::Bad),
-        v if v >= 13.2 => ("el alternador carga bien", Level::Good),
-        v if v >= 12.8 => ("el alternador carga poco", Level::Watch),
-        _ => ("el alternador no está cargando", Level::Bad),
+        v if v > 15.0 => (t!("the alternator overcharges", "el alternador carga de más"), Level::Bad),
+        v if v >= 13.2 => (t!("the alternator charges well", "el alternador carga bien"), Level::Good),
+        v if v >= 12.8 => (t!("the alternator charges too little", "el alternador carga poco"), Level::Watch),
+        _ => (t!("the alternator is not charging", "el alternador no está cargando"), Level::Bad),
     };
-    findings.push(format!("Motor encendido: {} V, {state}.", number(volts)));
+    findings.push(tf!("Engine running: {} V, {state}.", "Motor encendido: {} V, {state}.", number(volts)));
     level = worst(level, seen);
-    findings.push("Si el auto acaba de andar, el valor en reposo sale más alto de lo real.".into());
-    findings.push("Límites generales para baterías de 12 V, no valores de fábrica de Jeep.".into());
+    findings.push(t!("If the car has just been driven, the resting value reads higher than it really is.", "Si el auto acaba de andar, el valor en reposo sale más alto de lo real.").into());
+    findings.push(t!("General limits for 12 V batteries, not Jeep factory values.", "Límites generales para baterías de 12 V, no valores de fábrica de Jeep.").into());
     let title = match level {
-        Level::Good => "Batería y alternador bien",
-        Level::Watch => "Conviene revisar",
-        Level::Bad => "Hay un problema eléctrico",
+        Level::Good => t!("Battery and alternator are fine", "Batería y alternador bien"),
+        Level::Watch => t!("Worth checking", "Conviene revisar"),
+        Level::Bad => t!("There is an electrical problem", "Hay un problema eléctrico"),
     };
     done(level, title, findings)
 }
@@ -208,9 +208,9 @@ fn idle(samples: &[Sample]) -> Progress {
     let seconds = steady_seconds(samples, resting);
     if seconds < SECONDS {
         let now = match samples.last().and_then(|s| s.get(RPM)) {
-            Some(r) if r < RUNNING => "Enciende el motor y no aceleres.",
-            _ if seconds < 1.0 => "Detente, y suelta el acelerador.",
-            _ => "Quieto así. Estoy midiendo.",
+            Some(r) if r < RUNNING => t!("Start the engine and do not accelerate.", "Enciende el motor y no aceleres."),
+            _ if seconds < 1.0 => t!("Stop, and release the accelerator.", "Detente, y suelta el acelerador."),
+            _ => t!("Hold it there. Measuring.", "Quieto así. Estoy midiendo."),
         };
         return waiting(now, (seconds / SECONDS) as f32);
     }
@@ -220,29 +220,28 @@ fn idle(samples: &[Sample]) -> Progress {
     let (low, high) = rpm.iter().fold((f64::MAX, f64::MIN), |(a, b), &v| (a.min(v), b.max(v)));
     let spread = high - low;
     let (mut level, state) = match spread {
-        s if s <= 60.0 => (Level::Good, "gira parejo"),
-        s if s <= 120.0 => (Level::Watch, "gira algo disparejo"),
-        _ => (Level::Bad, "gira disparejo"),
+        s if s <= 60.0 => (Level::Good, t!("runs smoothly", "gira parejo")),
+        s if s <= 120.0 => (Level::Watch, t!("runs slightly rough", "gira algo disparejo")),
+        _ => (Level::Bad, t!("runs rough", "gira disparejo")),
     };
-    let mut findings = vec![format!(
-        "Promedio {} RPM, entre {} y {}: {state}.",
+    let mut findings = vec![tf!("Average {} RPM, between {} and {}: {state}.", "Promedio {} RPM, entre {} y {}: {state}.",
         number(mean(&rpm).round()),
         number(low.round()),
         number(high.round())
     )];
     if let Some(t) = window.iter().rev().find_map(|s| s.get(COOLANT)) {
         let (state, seen) = match t {
-            t if t > 108.0 => ("demasiado caliente, apaga el motor", Level::Bad),
-            t if t >= 75.0 => ("temperatura normal", Level::Good),
-            _ => ("motor todavía frío, repite en caliente", Level::Watch),
+            t if t > 108.0 => (t!("too hot, turn off the engine", "demasiado caliente, apaga el motor"), Level::Bad),
+            t if t >= 75.0 => (t!("normal temperature", "temperatura normal"), Level::Good),
+            _ => (t!("engine still cold, repeat when warm", "motor todavía frío, repite en caliente"), Level::Watch),
         };
-        findings.push(format!("Refrigerante a {} °C: {state}.", number(t)));
+        findings.push(tf!("Coolant at {} °C: {state}.", "Refrigerante a {} °C: {state}.", number(t)));
         level = worst(level, seen);
     }
     let title = match level {
-        Level::Good => "Ralentí normal",
-        Level::Watch => "Conviene revisar",
-        Level::Bad => "El motor no está bien",
+        Level::Good => t!("Normal idle", "Ralentí normal"),
+        Level::Watch => t!("Worth checking", "Conviene revisar"),
+        Level::Bad => t!("The engine is not right", "El motor no está bien"),
     };
     done(level, title, findings)
 }
@@ -250,10 +249,10 @@ fn idle(samples: &[Sample]) -> Progress {
 fn pedal(samples: &[Sample]) -> Progress {
     let track: Vec<f64> = samples.iter().filter_map(|s| s.get(PEDAL)).collect();
     let Some(&rest) = track.first() else {
-        return waiting("Esperando el dato del pedal.", 0.0);
+        return waiting(t!("Waiting for the pedal reading.", "Esperando el dato del pedal."), 0.0);
     };
     if samples.last().and_then(|s| s.get(RPM)).is_some_and(|r| r > RUNNING) {
-        return waiting("Apaga el motor y deja la llave en ON.", 0.0);
+        return waiting(t!("Turn off the engine and leave the key ON.", "Apaga el motor y deja la llave en ON."), 0.0);
     }
     // Each press counts when it comes back down to rest.
     let mut presses = 0;
@@ -268,9 +267,9 @@ fn pedal(samples: &[Sample]) -> Progress {
     }
     if presses < 2 {
         let now = match (presses, down) {
-            (_, true) => "Suéltalo despacio.",
-            (0, _) => "Pisa lento hasta el fondo.",
-            _ => "Una vez más.",
+            (_, true) => t!("Release it slowly.", "Suéltalo despacio."),
+            (0, _) => t!("Press slowly to the floor.", "Pisa lento hasta el fondo."),
+            _ => t!("Once more.", "Una vez más."),
         };
         return waiting(now, (presses as f32 + if down { 0.5 } else { 0.0 }) / 2.0);
     }
@@ -285,13 +284,13 @@ fn pedal(samples: &[Sample]) -> Progress {
         // The tip of a quick press is also a maximum; a dropout falls downwards.
         .filter(|w| w[1] < w[0])
         .count();
-    let mut findings = vec![format!("Reposo en {} %, fondo en {} %.", number(rest), number(top))];
+    let mut findings = vec![tf!("Rest at {} %, floor at {} %.", "Reposo en {} %, fondo en {} %.", number(rest), number(top))];
     let (level, title) = if jumps > 0 {
-        findings.push(format!("{jumps} cortes en la señal: sensor o cable del pedal."));
-        (Level::Bad, "La señal del pedal salta")
+        findings.push(tf!("{jumps} dropouts in the signal: pedal sensor or wiring.", "{jumps} cortes en la señal: sensor o cable del pedal."));
+        (Level::Bad, t!("The pedal signal jumps", "La señal del pedal salta"))
     } else {
-        findings.push("Subió y bajó sin cortes, y volvió al reposo.".into());
-        (Level::Good, "Pedal bien")
+        findings.push(t!("It rose and fell without dropouts, and came back to rest.", "Subió y bajó sin cortes, y volvió al reposo.").into());
+        (Level::Good, t!("Pedal is fine", "Pedal bien"))
     };
     done(level, title, findings)
 }
@@ -361,35 +360,35 @@ fn slip(samples: &[Sample]) -> Progress {
         .iter()
         .take(6)
         .map(|f| {
-            format!("{}: a {} km/h, {} RPM de más.", clock(f.seconds), number(f.kmh), number(f.excess.round()))
+            tf!("{}: at {} km/h, {} RPM too many.", "{}: a {} km/h, {} RPM de más.", clock(f.seconds), number(f.kmh), number(f.excess.round()))
         })
         .collect();
     if flares.len() > 6 {
-        findings.push(format!("Y {} más; están todos en los gráficos de En vivo.", flares.len() - 6));
+        findings.push(tf!("And {} more; they are all in the Live charts.", "Y {} más; están todos en los gráficos de En vivo.", flares.len() - 6));
     }
     if let Some(t) = limp {
-        findings.push(format!("{}: la caja entró en modo de emergencia (dato sin confirmar).", clock(t)));
+        findings.push(tf!("{}: the gearbox went into limp mode (unconfirmed reading).", "{}: la caja entró en modo de emergencia (dato sin confirmar).", clock(t)));
     }
     if marks > 0 {
-        let moments = if marks == 1 { "1 momento".to_owned() } else { format!("{marks} momentos") };
-        findings.push(format!("Marcaste {moments} a mano."));
+        let moments = if marks == 1 { t!("1 moment", "1 momento").to_owned() } else { tf!("{marks} moments", "{marks} momentos") };
+        findings.push(tf!("You marked {moments} by hand.", "Marcaste {moments} a mano."));
     }
     let verdict = if !flares.is_empty() {
-        findings.push("Un patinaje se ve así, pero también un doble cambio muy rápido: compáralo con lo que sentiste.".into());
+        findings.push(t!("This is what a slip looks like, but so does a very quick double shift: compare it with what you felt.", "Un patinaje se ve así, pero también un doble cambio muy rápido: compáralo con lo que sentiste.").into());
         let title = match flares.len() {
-            1 => "1 posible patinaje".to_owned(),
-            n => format!("{n} posibles patinajes"),
+            1 => t!("1 possible slip", "1 posible patinaje").to_owned(),
+            n => tf!("{n} possible slips", "{n} posibles patinajes"),
         };
         Some(Verdict { level: Level::Bad, title, findings })
     } else if limp.is_some() {
-        Some(Verdict { level: Level::Bad, title: "Entró en modo de emergencia".into(), findings })
+        Some(Verdict { level: Level::Bad, title: t!("It went into limp mode", "Entró en modo de emergencia").into(), findings })
     } else if moving >= ENOUGH {
-        findings.push("No descarta el problema: si la falla no apareció en este recorrido, no se puede ver.".into());
-        Some(Verdict { level: Level::Good, title: "Sin patinajes en este recorrido".into(), findings })
+        findings.push(t!("This does not rule out the problem: if the fault did not show up on this drive, it cannot be seen.", "No descarta el problema: si la falla no apareció en este recorrido, no se puede ver.").into());
+        Some(Verdict { level: Level::Good, title: t!("No slips on this drive", "Sin patinajes en este recorrido").into(), findings })
     } else {
         None
     };
-    let now = if moving < 1.0 { "Empieza a manejar." } else { "Sigue manejando y cambia de velocidad." };
+    let now = if moving < 1.0 { t!("Start driving.", "Empieza a manejar.") } else { t!("Keep driving and vary your speed.", "Sigue manejando y cambia de velocidad.") };
     Progress { now: now.into(), fraction: (moving / ENOUGH).min(1.0) as f32, verdict }
 }
 

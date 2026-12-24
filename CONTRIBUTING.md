@@ -14,7 +14,8 @@ the records folder. Copy only the lines that matter.
     cargo test
     cargo clippy --all-targets
 
-- Code, comments, documentation and commits are in English. Text shown in the app is in Spanish, plain and short.
+- Code, comments, documentation and commits are in English. Text shown in the app is plain and short,
+  and goes in both languages, side by side: `t!("English", "Español")`. See `src/lang.rs`.
 - New behaviour comes with a test against the simulator.
 - Anything sent to a car goes through the closed lists described in [docs/safety.md](docs/safety.md). A change that
   extends what can be written needs evidence from a real car.

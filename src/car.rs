@@ -31,14 +31,14 @@ impl Fact {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Model => "Modelo",
-            Self::Year => "Año",
-            Self::Engine => "Motor",
-            Self::Vin => "Chasis",
-            Self::Odometer => "Odómetro",
-            Self::Adapter => "Adaptador",
+            Self::Model => t!("Model", "Modelo"),
+            Self::Year => t!("Year", "Año"),
+            Self::Engine => t!("Engine", "Motor"),
+            Self::Vin => t!("VIN", "Chasis"),
+            Self::Odometer => t!("Odometer", "Odómetro"),
+            Self::Adapter => t!("Adapter", "Adaptador"),
             Self::Gateway => "Security Gateway",
-            Self::File => "Archivo del auto",
+            Self::File => t!("Car file", "Archivo del auto"),
         }
     }
 }
@@ -72,18 +72,18 @@ impl Car<'_> {
             Fact::Gateway if self.family != Family::Wrangler => {
                 let chrysler = ["Jeep", "Dodge", "Ram", "Chrysler", "Fiat", "Alfa Romeo"];
                 match self.family.brand() {
-                    Some(brand) if !chrysler.contains(&brand) => Some("no aplica".to_owned()),
+                    Some(brand) if !chrysler.contains(&brand) => Some(t!("not applicable", "no aplica").to_owned()),
                     _ => None,
                 }
             }
             Fact::Gateway => match self.vin.and_then(generation) {
-                Some(Generation::Jl) => Some("tiene".to_owned()),
+                Some(Generation::Jl) => Some(t!("yes", "tiene").to_owned()),
                 _ => year.map(gateway).map(str::to_owned),
             },
             Fact::File => Some(match self.known.questions.values().map(Vec::len).sum() {
-                0 => "nuevo".to_owned(),
-                1 => "1 dato".to_owned(),
-                n => format!("{n} datos"),
+                0 => t!("new", "nuevo").to_owned(),
+                1 => t!("1 value", "1 dato").to_owned(),
+                n => tf!("{n} values", "{n} datos"),
             }),
         }
     }
@@ -94,9 +94,9 @@ impl Car<'_> {
 /// matches is accepted.
 pub fn engine(vin: &str) -> Option<&'static str> {
     match (vin.chars().nth(7)?, model_year(vin)?) {
-        ('1', ..=2011) => Some("3.8 bencinero"),
-        ('G', 2012..) => Some("3.6 bencinero"),
-        ('5', 2007 | 2010..) | ('9', 2007..=2008) => Some("2.8 diésel"),
+        ('1', ..=2011) => Some(t!("3.8 petrol", "3.8 bencinero")),
+        ('G', 2012..) => Some(t!("3.6 petrol", "3.6 bencinero")),
+        ('5', 2007 | 2010..) | ('9', 2007..=2008) => Some(t!("2.8 diesel", "2.8 diésel")),
         _ => None,
     }
 }
@@ -104,7 +104,7 @@ pub fn engine(vin: &str) -> Option<&'static str> {
 /// The filter Chrysler put between the connector and the control units, which stops third-party tools from
 /// clearing codes. It arrived in 2018 with the next Wrangler, the JL.
 fn gateway(year: u16) -> &'static str {
-    if year < 2018 { "no tiene" } else { "no debería tener" }
+    if year < 2018 { t!("none", "no tiene") } else { t!("should not have one", "no debería tener") }
 }
 
 #[cfg(test)]

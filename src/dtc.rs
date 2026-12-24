@@ -1,5 +1,6 @@
 //! Trouble codes: turning them from bytes into text and explaining them.
 
+use crate::lang::Text;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
@@ -16,9 +17,9 @@ pub enum Reading {
 impl Reading {
     pub fn label(self) -> &'static str {
         match self {
-            Self::ObdStored => "OBD guardados",
-            Self::ObdPending => "OBD pendientes",
-            Self::ObdPermanent => "OBD permanentes",
+            Self::ObdStored => t!("OBD stored", "OBD guardados"),
+            Self::ObdPending => t!("OBD pending", "OBD pendientes"),
+            Self::ObdPermanent => t!("OBD permanent", "OBD permanentes"),
             Self::Kwp => "KWP2000",
             Self::Uds => "UDS",
         }
@@ -64,7 +65,7 @@ pub struct Dtc {
     pub code: String,
     /// Failure subtype of three-byte codes ("-00").
     pub subtype: Option<u8>,
-    pub states: BTreeSet<&'static str>,
+    pub states: BTreeSet<Text>,
     pub readings: BTreeSet<Reading>,
     pub raw_status: Option<u8>,
 }
@@ -78,22 +79,22 @@ impl Dtc {
     }
 
     /// The most urgent of its states, and how urgent it is.
-    pub fn state(&self) -> (&'static str, Urgency) {
-        const ORDER: [(&str, &str, Urgency); 7] = [
-            ("activo", "Activo ahora", Urgency::Now),
-            ("intermitente", "Intermitente", Urgency::Watch),
-            ("pendiente", "Pendiente", Urgency::Watch),
-            ("guardado", "Guardado", Urgency::Past),
-            ("permanente", "Guardado", Urgency::Past),
-            ("falló antes", "Falló antes", Urgency::Past),
-            ("sin falla ahora", "Sin falla ahora", Urgency::Past),
+    pub fn state(&self) -> (Text, Urgency) {
+        const ORDER: [(Text, Text, Urgency); 7] = [
+            (Text::new("active", "activo"), Text::new("Active now", "Activo ahora"), Urgency::Now),
+            (Text::new("intermittent", "intermitente"), Text::new("Intermittent", "Intermitente"), Urgency::Watch),
+            (Text::new("pending", "pendiente"), Text::new("Pending", "Pendiente"), Urgency::Watch),
+            (Text::new("stored", "guardado"), Text::new("Stored", "Guardado"), Urgency::Past),
+            (Text::new("permanent", "permanente"), Text::new("Stored", "Guardado"), Urgency::Past),
+            (Text::new("failed before", "falló antes"), Text::new("Failed before", "Falló antes"), Urgency::Past),
+            (Text::new("not failing now", "sin falla ahora"), Text::new("Not failing now", "Sin falla ahora"), Urgency::Past),
         ];
         let found = ORDER.iter().find(|(state, ..)| self.states.contains(state));
-        found.map_or(("Sin estado", Urgency::Watch), |&(_, text, urgency)| (text, urgency))
+        found.map_or((Text::new("No status", "Sin estado"), Urgency::Watch), |&(_, text, urgency)| (text, urgency))
     }
 
     pub fn states_text(&self) -> String {
-        self.states.iter().copied().collect::<Vec<_>>().join(", ")
+        self.states.iter().map(|s| s.get()).collect::<Vec<_>>().join(", ")
     }
 }
 
@@ -111,14 +112,14 @@ pub fn code_text(high: u8, low: u8) -> String {
 }
 
 fn decode_obd(reading: Reading, response: &[u8]) -> Result<DtcList, String> {
-    let (&count, pairs) = response.get(1..).and_then(<[u8]>::split_first).ok_or("respuesta vacía")?;
+    let (&count, pairs) = response.get(1..).and_then(<[u8]>::split_first).ok_or(t!("empty answer", "respuesta vacía"))?;
     if pairs.len() != usize::from(count) * 2 {
-        return Err(format!("anuncia {count} códigos pero trae {} bytes", pairs.len()));
+        return Err(tf!("announces {count} codes but carries {} bytes", "anuncia {count} códigos pero trae {} bytes", pairs.len()));
     }
     let state = match reading {
-        Reading::ObdPending => "pendiente",
-        Reading::ObdPermanent => "permanente",
-        _ => "guardado",
+        Reading::ObdPending => Text::new("pending", "pendiente"),
+        Reading::ObdPermanent => Text::new("permanent", "permanente"),
+        _ => Text::new("stored", "guardado"),
     };
     let codes = pairs
         .chunks_exact(2)
@@ -135,9 +136,9 @@ fn decode_obd(reading: Reading, response: &[u8]) -> Result<DtcList, String> {
 }
 
 fn decode_kwp(response: &[u8]) -> Result<DtcList, String> {
-    let (&count, body) = response.get(1..).and_then(<[u8]>::split_first).ok_or("respuesta vacía")?;
+    let (&count, body) = response.get(1..).and_then(<[u8]>::split_first).ok_or(t!("empty answer", "respuesta vacía"))?;
     if body.len() != usize::from(count) * 3 {
-        return Err(format!("anuncia {count} códigos pero trae {} bytes", body.len()));
+        return Err(tf!("announces {count} codes but carries {} bytes", "anuncia {count} códigos pero trae {} bytes", body.len()));
     }
     let codes = body
         .chunks_exact(3)
@@ -147,10 +148,10 @@ fn decode_kwp(response: &[u8]) -> Result<DtcList, String> {
             // Bits 5 and 6 per KWP2000. It is still unconfirmed that this car uses them that way, so no code
             // is dropped because of its status.
             states: BTreeSet::from([match (c[2] >> 5) & 0x3 {
-                0 => "sin falla ahora",
-                1 => "guardado",
-                2 => "intermitente",
-                _ => "activo",
+                0 => Text::new("not failing now", "sin falla ahora"),
+                1 => Text::new("stored", "guardado"),
+                2 => Text::new("intermittent", "intermitente"),
+                _ => Text::new("active", "activo"),
             }]),
             readings: BTreeSet::from([Reading::Kwp]),
             raw_status: Some(c[2]),
@@ -163,16 +164,16 @@ fn decode_uds(response: &[u8]) -> Result<DtcList, String> {
     // A module with no codes may answer just "59 02", without the mask.
     let body = response.get(3..).unwrap_or_default();
     if body.len() % 4 != 0 {
-        return Err(format!("{} bytes no calzan con códigos de 4", body.len()));
+        return Err(tf!("{} bytes do not match 4-byte codes", "{} bytes no calzan con códigos de 4", body.len()));
     }
     let mut list = DtcList::default();
     for c in body.chunks_exact(4) {
         let status = c[3];
         let states: BTreeSet<_> = [
-            (0x01, "activo"),
-            (0x04, "pendiente"),
-            (0x08, "guardado"),
-            (0x22, "falló antes"),
+            (0x01, Text::new("active", "activo")),
+            (0x04, Text::new("pending", "pendiente")),
+            (0x08, Text::new("stored", "guardado")),
+            (0x22, Text::new("failed before", "falló antes")),
         ]
         .into_iter()
         .filter(|(bit, _)| status & bit != 0)
@@ -215,23 +216,28 @@ pub fn merge(found: Vec<Dtc>) -> Vec<Dtc> {
     merged
 }
 
-static DESCRIPTIONS: LazyLock<BTreeMap<&str, &str>> = LazyLock::new(|| {
+/// Each code in both languages.
+static DESCRIPTIONS: LazyLock<BTreeMap<&str, Text>> = LazyLock::new(|| {
+    fn lines(text: &'static str) -> impl Iterator<Item = (&'static str, &'static str)> {
+        text.lines().filter(|l| !l.starts_with('#')).filter_map(|l| l.split_once(';'))
+    }
+    let english: BTreeMap<_, _> = ENGLISH.into_iter().flat_map(lines).collect();
     // The Jeep's own go last, so they override the general ones.
-    GENERAL.lines().chain(JEEP.lines()).filter(|l| !l.starts_with('#')).filter_map(|l| l.split_once(';')).collect()
+    SPANISH.into_iter().flat_map(lines).map(|(code, es)| (code, Text::new(english.get(code).unwrap_or(&es), es))).collect()
 });
-const GENERAL: &str = include_str!("../assets/codes_es.txt");
-const JEEP: &str = include_str!("../assets/codes_jk_es.txt");
+const ENGLISH: [&str; 2] = [include_str!("../assets/codes_en.txt"), include_str!("../assets/codes_jk_en.txt")];
+const SPANISH: [&str; 2] = [include_str!("../assets/codes_es.txt"), include_str!("../assets/codes_jk_es.txt")];
 
 pub fn describe(code: &str) -> Option<&'static str> {
-    DESCRIPTIONS.get(code).copied()
+    DESCRIPTIONS.get(code).map(|text| text.get())
 }
 
 /// Like [`explain`], but knowing the make: the same manufacturer code means something different in each one.
 pub fn explain_in(code: &str, brand: Option<&str>) -> &'static str {
-    // The Spanish dictionary includes Chrysler's own codes, which are valid for the Wrangler.
+    // The app's dictionary includes Chrysler's own codes, which are valid for the Wrangler.
     let own = is_own(code);
-    let spanish = if own && brand != Some("Jeep") { None } else { describe(code) };
-    spanish.or_else(|| crate::library::code(brand, code)).unwrap_or_else(|| explain_kind(code, own))
+    let ours = if own && brand != Some("Jeep") { None } else { describe(code) };
+    ours.or_else(|| crate::library::code(brand, code)).unwrap_or_else(|| explain_kind(code, own))
 }
 
 /// Per the standard, the second character says who defines the code.
@@ -246,17 +252,17 @@ pub fn explain(code: &str) -> &'static str {
 
 fn explain_kind(code: &str, own: bool) -> &'static str {
     match (code.as_bytes(), own) {
-        ([b'P', _, b'7'..=b'9', ..], true) => "Propio del fabricante: caja",
-        ([b'P', _, b'6', ..], true) => "Propio del fabricante: computador o sus salidas",
-        ([b'P', ..], true) => "Propio del fabricante: motor o caja",
-        ([b'C', ..], true) => "Propio del fabricante: frenos, dirección o suspensión",
-        ([b'B', ..], true) => "Propio del fabricante: carrocería o cabina",
-        ([b'U', ..], true) => "Propio del fabricante: comunicación entre computadores",
-        ([b'P', _, b'7'..=b'9', ..], _) => "Caja. Código de la norma, sin detalle en la app",
-        ([b'P', ..], _) => "Motor. Código de la norma, sin detalle en la app",
-        ([b'C', ..], _) => "Frenos, dirección o suspensión. Sin detalle en la app",
-        ([b'B', ..], _) => "Carrocería o cabina. Sin detalle en la app",
-        _ => "Comunicación entre computadores. Sin detalle en la app",
+        ([b'P', _, b'7'..=b'9', ..], true) => t!("Manufacturer code: gearbox", "Propio del fabricante: caja"),
+        ([b'P', _, b'6', ..], true) => t!("Manufacturer code: control unit or its outputs", "Propio del fabricante: computador o sus salidas"),
+        ([b'P', ..], true) => t!("Manufacturer code: engine or gearbox", "Propio del fabricante: motor o caja"),
+        ([b'C', ..], true) => t!("Manufacturer code: brakes, steering or suspension", "Propio del fabricante: frenos, dirección o suspensión"),
+        ([b'B', ..], true) => t!("Manufacturer code: body or cabin", "Propio del fabricante: carrocería o cabina"),
+        ([b'U', ..], true) => t!("Manufacturer code: communication between control units", "Propio del fabricante: comunicación entre computadores"),
+        ([b'P', _, b'7'..=b'9', ..], _) => t!("Gearbox. Standard code, no details in the app", "Caja. Código de la norma, sin detalle en la app"),
+        ([b'P', ..], _) => t!("Engine. Standard code, no details in the app", "Motor. Código de la norma, sin detalle en la app"),
+        ([b'C', ..], _) => t!("Brakes, steering or suspension. No details in the app", "Frenos, dirección o suspensión. Sin detalle en la app"),
+        ([b'B', ..], _) => t!("Body or cabin. No details in the app", "Carrocería o cabina. Sin detalle en la app"),
+        _ => t!("Communication between control units. No details in the app", "Comunicación entre computadores. Sin detalle en la app"),
     }
 }
 
@@ -298,7 +304,7 @@ mod tests {
 
     #[test]
     fn every_line_of_the_dictionary_is_used() {
-        for file in [GENERAL, JEEP] {
+        for file in SPANISH.into_iter().chain(ENGLISH) {
             let lines: Vec<&str> = file.lines().filter(|l| !l.starts_with('#')).collect();
             let codes: BTreeSet<&str> = lines.iter().filter_map(|l| l.split_once(';')).map(|(code, _)| code).collect();
             assert_eq!(codes.len(), lines.len(), "a code is repeated or a line is malformed");
@@ -315,6 +321,15 @@ mod tests {
     }
 
     #[test]
+    fn both_languages_explain_the_same_codes() {
+        let codes = |files: [&'static str; 2]| -> Vec<&str> {
+            files.into_iter().flat_map(str::lines).filter(|l| !l.starts_with('#')).filter_map(|l| l.split_once(';')).map(|l| l.0).collect()
+        };
+        assert_eq!(codes(ENGLISH), codes(SPANISH));
+        assert_eq!(DESCRIPTIONS["B162C"].en, "Left low beam: open circuit or burnt-out bulb");
+    }
+
+    #[test]
     fn merging_keeps_one_row_per_code() {
         let mut all = Reading::ObdPending.decode(&[0x47, 1, 0x08, 0x50]).unwrap().codes;
         all.extend(Reading::Uds.decode(&[0x59, 2, 0xFF, 0x08, 0x50, 0x00, 0x08]).unwrap().codes);
@@ -322,6 +337,6 @@ mod tests {
         assert_eq!(merged.len(), 1);
         assert_eq!(merged[0].display_code(), "P0850-00");
         assert_eq!(merged[0].states_text(), "guardado, pendiente");
-        assert_eq!(merged[0].state(), ("Pendiente", Urgency::Watch));
+        assert_eq!(merged[0].state(), (Text::new("Pending", "Pendiente"), Urgency::Watch));
     }
 }

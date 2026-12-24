@@ -101,9 +101,9 @@ pub fn compare(module: &Module, km: f64, photo: &[Finding], now: &[Finding]) -> 
         match candidate.filter(Learned::is_valid) {
             Some(learned) => found.push(learned),
             None => other.push(format!("{}: {}", new.label(), match (odometer, places.len()) {
-                (true, _) => "tiene el odómetro, no se toca".to_owned(),
-                (_, 1) => "es de la llave, no se toca".to_owned(),
-                (_, n) => format!("cambiaron {n} datos a la vez"),
+                (true, _) => t!("contains the odometer, not touched", "tiene el odómetro, no se toca").to_owned(),
+                (_, 1) => t!("belongs to the key, not touched", "es de la llave, no se toca").to_owned(),
+                (_, n) => tf!("{n} values changed at once", "cambiaron {n} datos a la vez"),
             })),
         }
     }

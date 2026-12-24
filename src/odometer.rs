@@ -2,13 +2,14 @@
 //! where it is stored. It is found backwards: the person says what the dashboard shows, and that number is
 //! searched for in the data the control units return.
 
+use crate::lang;
 use crate::elm::{Adapter, RequestError};
 use crate::explore::Finding;
 use crate::knowledge::{Knowledge, Named};
 use crate::pids;
 use crate::vehicle::{self, Family, Module, PCM, read};
 
-/// This is the name it is saved under among the car's data.
+/// This is the name it is saved under among the car's data, in any language: it is part of the file.
 pub const NAME: &str = "Odómetro";
 /// With fewer digits it would turn up anywhere by chance.
 pub const LEAST: u32 = 1_000;
@@ -23,15 +24,20 @@ const SCALES: [f64; 5] = [1.0, 0.1, 0.125, 1.609_344, 0.160_934_4];
 /// The control units in the order they are worth checking.
 pub fn places(family: Family) -> Vec<&'static Module> {
     let mut modules: Vec<_> = family.modules().iter().filter(|m| crate::explore::is_allowed(m)).collect();
-    modules.sort_by_key(|m| FIRST.iter().position(|f| *f == m.short).unwrap_or(if m.name.starts_with("Tablero") { 0 } else { FIRST.len() }));
+    modules.sort_by_key(|m| FIRST.iter().position(|f| *f == m.short).unwrap_or(if m.name.es.starts_with("Tablero") { 0 } else { FIRST.len() }));
     modules
 }
 
-/// What the person typed: accepts dots, spaces and "km".
+/// What the person typed: accepts dots, commas, spaces and "km".
 pub fn typed(text: &str) -> Option<u32> {
-    // One decimal, as in 148.213,4, does not count.
-    let whole = text.split(',').next()?.trim().trim_end_matches("km").trim_end();
-    let plain = whole.chars().all(|c| c.is_ascii_digit() || c == '.' || c == ' ');
+    let whole = text.trim().trim_end_matches("km").trim_end();
+    // A mark before the last three digits separates thousands. Before one or two, it is the decimals of the
+    // dashboard, which do not count.
+    let whole = match whole.rfind(['.', ',']) {
+        Some(mark) if (1..=2).contains(&(whole.len() - mark - 1)) => &whole[..mark],
+        _ => whole,
+    };
+    let plain = whole.chars().all(|c| c.is_ascii_digit() || ".,  ".contains(c));
     let digits: String = whole.chars().filter(char::is_ascii_digit).collect();
     digits.parse().ok().filter(|km| plain && (LEAST..=MOST).contains(km))
 }
@@ -84,17 +90,14 @@ pub fn read_from(adapter: &mut Adapter, known: &Knowledge, year: Option<u16>) ->
     vehicle::library_odometer(adapter, year)
 }
 
-/// 148213.4 → "148.213 km"
+/// 148213.4 → "148,213 km", or "148.213 km" in Spanish.
 pub fn text(km: f64) -> String {
-    let digits = (km.max(0.0) as u64).to_string();
-    let mut out = String::new();
-    for (i, digit) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push('.');
-        }
-        out.push(digit);
-    }
-    out + " km"
+    lang::thousands(km.max(0.0) as u32) + " km"
+}
+
+/// What to call a value the person or the app named: the odometer, in the language in use.
+pub fn display(name: &str) -> &str {
+    if name == NAME { t!("Odometer", "Odómetro") } else { name }
 }
 
 #[cfg(test)]
@@ -119,7 +122,7 @@ mod tests {
 
     #[test]
     fn what_the_person_types() {
-        for good in ["148213", " 148.213 ", "148.213 km", "148 213", "148.213,4"] {
+        for good in ["148213", " 148.213 ", "148.213 km", "148 213", "148.213,4", "148,213", "148,213.4 km"] {
             assert_eq!(typed(good), Some(148_213), "{good}");
         }
         for bad in ["", "999", "abc", "-148213", "14a213", "99999999999999"] {

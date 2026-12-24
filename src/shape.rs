@@ -122,7 +122,7 @@ impl Shape {
 
     pub fn part(&self, module: &Module) -> Option<&Part> {
         // Repeated ones carry their address in the name: "Frenos ABS 7B0".
-        let plain = module.name.strip_suffix(module.short).map_or(module.name, str::trim_end);
+        let plain = module.name.en.strip_suffix(module.short).map_or(module.name.en, str::trim_end);
         self.parts.iter().find(|p| p.module == module.short || p.module == plain)
     }
 

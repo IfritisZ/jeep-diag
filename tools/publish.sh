@@ -1,13 +1,14 @@
 #!/bin/bash
 # Publishes the version in Cargo.toml: GitHub tests and builds it, this Mac signs and uploads it.
-#   tools/publish.sh "Qué cambió" "Otra cosa que cambió"
-# The arguments are the notes the app shows before updating, one sentence each, in the app's language.
+#   tools/publish.sh "What changed | Qué cambió" "Something else | Otra cosa"
+# The arguments are the notes the app shows before updating, one sentence each, in English and Spanish.
 # The GitHub release notes come from that version's section in CHANGELOG.md. See docs/releasing.md.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 repo=IfritisZ/openOBD
 fail() { echo "$1" >&2; exit 1; }
-[ $# -gt 0 ] || fail 'Say what changed: tools/publish.sh "One sentence per change"'
+[ $# -gt 0 ] || fail 'Say what changed: tools/publish.sh "One sentence per change | Una frase por cambio"'
+for note in "$@"; do [[ $note == *" | "* ]] || fail "Missing the Spanish half, after \" | \": $note"; done
 [ -z "$(git status --porcelain)" ] || fail "There are uncommitted changes."
 git fetch -q origin
 [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || fail "This copy and origin/main differ: push or pull first."
@@ -41,7 +42,8 @@ manifest="$folder/version.txt"
 {
   echo "jeep-diag 1"
   echo "version $version"
-  for note in "$@"; do echo "nota ${note//$'\n'/ }"; done
+  # Versions up to 0.17.0 only know "nota", in Spanish, and skip "note".
+  for note in "$@"; do echo "nota ${note##* | }"; echo "note ${note%% | *}"; done
   for pair in "macos openOBD-mac-update.tar.gz" "windows openOBD-windows.exe" "linux openOBD-linux"; do
     read -r system name <<<"$pair"
     echo "archivo $system $name $(stat -f %z "$folder/$name") $(shasum -a 256 "$folder/$name" | cut -d' ' -f1)"

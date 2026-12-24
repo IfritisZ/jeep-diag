@@ -59,16 +59,16 @@ pub enum BackupError {
 impl BackupError {
     pub fn message(&self) -> String {
         match self {
-            Self::NotSupported => "La caja no abrió la sesión para copiar su programa. En este Jeep \
-                                   puede necesitar otra vía; con el auto real habrá que confirmarlo."
+            Self::NotSupported => t!("The gearbox did not open the session for copying its software. This Jeep may need another way; it has to be confirmed on the real car.", "La caja no abrió la sesión para copiar su programa. En este Jeep \
+                                   puede necesitar otra vía; con el auto real habrá que confirmarlo.")
                 .into(),
-            Self::WrongKey => "La caja no aceptó la llave de desbloqueo. La de esta versión puede ser \
-                               distinta: por ahora no se puede copiar su programa."
+            Self::WrongKey => t!("The gearbox did not accept the unlock key. This version may use a different one: for now its software cannot be copied.", "La caja no aceptó la llave de desbloqueo. La de esta versión puede ser \
+                               distinta: por ahora no se puede copiar su programa.")
                 .into(),
-            Self::BadSeed => "La caja contestó el desbloqueo de una forma que la app no reconoce.".into(),
-            Self::Empty => "La caja no entregó datos de su memoria.".into(),
-            Self::Stopped => "Respaldo detenido.".into(),
-            Self::Link(e) => format!("Se interrumpió: {e}."),
+            Self::BadSeed => t!("The gearbox answered the unlock in a way the app does not recognise.", "La caja contestó el desbloqueo de una forma que la app no reconoce.").into(),
+            Self::Empty => t!("The gearbox returned no data from its memory.", "La caja no entregó datos de su memoria.").into(),
+            Self::Stopped => t!("Backup stopped.", "Respaldo detenido.").into(),
+            Self::Link(e) => tf!("It was interrupted: {e}.", "Se interrumpió: {e}."),
         }
     }
 }

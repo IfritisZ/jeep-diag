@@ -233,8 +233,8 @@ impl<'a> Press<'a> {
                 ui.ctx.cursor = Cursor::Pointer;
             }
         }
-        let hover = ui.ctx.animate_bool(id.with("encima"), response.hovered, QUICK);
-        let press = ui.ctx.animate_bool(id.with("apretado"), response.held && response.hovered, QUICK);
+        let hover = ui.ctx.animate_bool(id.with("hover"), response.hovered, QUICK);
+        let press = ui.ctx.animate_bool(id.with("pressed"), response.held && response.hovered, QUICK);
         let scale = 1.0 - 0.03 * press;
         let face = Rect::from_center_size(r.center(), r.size() * scale);
         let (fill, ink) = match self.kind {

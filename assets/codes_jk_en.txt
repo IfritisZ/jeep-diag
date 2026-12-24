@@ -1,0 +1,508 @@
+# Wrangler JK manufacturer codes: what each one monitors per the index of the 2012 service manual,
+# in our own words. They override the ones in codes_en.txt.
+B1000;Air conditioning button: malfunction
+B1009;Recirculation button: malfunction
+B1015;Rear defroster button: malfunction
+B105C;Recirculation door: travels too little
+B105D;Recirculation door: travels too far
+B1092;Left heated seat: signal low
+B1094;Left heated seat: open circuit
+B1096;Right heated seat: signal low
+B1098;Right heated seat: open circuit
+B10B2;The air conditioning does not cool as it should
+B10B4;Auxiliary heater 1: signal low
+B10B5;Auxiliary heater 1: signal high
+B10B8;Auxiliary heater 2: signal low
+B10B9;Auxiliary heater 2: signal high
+B10BB;Left heated seat button: stuck
+B10BC;Right heated seat button: stuck
+B10EC;Heater fan: draws more current than normal
+B1107;Cabin temperature sensor
+B1138;Auxiliary heater 3: signal low
+B1139;Auxiliary heater 3: signal high
+B11C3;Air outlet door: travels too little
+B11C4;Air outlet door: travels too far
+B11CC;Temperature door: travels too little
+B11CD;Temperature door: travels too far
+B11D9;Fan knob: malfunction
+B11EC;Cabin sensor fan
+B1204;Passenger airbag light: signal low
+B1205;Passenger airbag light: signal high
+B127A;Compass: malfunction
+B1286;Compass and temperature button: malfunction
+B1287;Dashboard reset button: malfunction
+B1288;Trip meter button: malfunction
+B1401;Front left speaker: signal low
+B1402;Front left speaker: signal high
+B1403;Front left speaker: open circuit
+B1405;Front right speaker: signal low
+B1406;Front right speaker: signal high
+B1407;Front right speaker: open circuit
+B1420;Radio: cassette error
+B1421;Radio: cannot read the CD
+B1422;Radio: cannot read the DVD
+B1424;Radio: DVD from another region
+B1427;Steering wheel radio buttons: signal high
+B1428;Steering wheel radio buttons: stuck
+B1429;Radio screen: too hot
+B142A;Radio: too hot
+B142D;Radio antenna: disconnected
+B142E;GPS antenna: disconnected
+B142F;Satellite radio antenna: disconnected
+B143A;Microphone: malfunction
+B1502;Lower steering wheel button: malfunction
+B1503;Right steering wheel button: malfunction
+B1504;Left side steering wheel buttons: circuit
+B156B;Satellite radio antenna: circuit
+B1607;Light switch: signal low
+B1608;Light switch: signal high
+B160A;Dashboard dimmer: signal low
+B160B;Dashboard dimmer: signal high
+B1613;Dashboard lighting: signal low
+B1615;Dashboard lighting: open circuit
+B161B;Courtesy light: signal low
+B161F;Reading light: signal low
+B162B;Left low beam: shorted
+B162C;Left low beam: open circuit or burnt-out bulb
+B162F;Right low beam: shorted
+B1630;Right low beam: open circuit or burnt-out bulb
+B1633;Left high beam: shorted
+B1634;Left high beam: open circuit or burnt-out bulb
+B1637;Right high beam: shorted
+B1638;Right high beam: open circuit or burnt-out bulb
+B163B;Front left turn signal: shorted
+B163C;Front left turn signal: open circuit or burnt-out bulb
+B163F;Front right turn signal: shorted
+B1640;Front right turn signal: open circuit or burnt-out bulb
+B1643;Rear left turn signal: shorted
+B1644;Rear left turn signal: open circuit or burnt-out bulb
+B1647;Rear right turn signal: shorted
+B1648;Rear right turn signal: open circuit or burnt-out bulb
+B1663;Rear fog light: shorted
+B1664;Rear fog light: open circuit or burnt-out bulb
+B166C;Left trailer light: open circuit or burnt-out bulb
+B1670;Right trailer light: open circuit or burnt-out bulb
+B168F;Fog light button: stuck
+B16B1;Left brake light: open circuit or burnt-out bulb
+B16B5;Right brake light: open circuit or burnt-out bulb
+B16F8;Front left fog light: shorted
+B16F9;Front left fog light: open circuit or burnt-out bulb
+B16FC;Front right fog light: shorted
+B16FD;Front right fog light: open circuit or burnt-out bulb
+B1782;Headlight level button: stuck
+B17B8;Left brake light: draws more current than normal
+B17B9;Right brake light: draws more current than normal
+B17BF;Left side light: draws more current than normal
+B17C4;Right side light: draws more current than normal
+B17E3;Turn signal stalk: malfunction
+B1801;Driver door lock button: signal low
+B1806;Passenger door lock button: signal low
+B1820;Hood open signal: signal high
+B1934;Driver door lock button: stuck
+B1935;Passenger door lock button: stuck
+B1A08;Remote control 1: malfunction
+B1A09;Remote control 2: malfunction
+B1A0A;Remote control 3: malfunction
+B1A0B;Remote control 4: malfunction
+B1A0C;Remote control 5: malfunction
+B1A0D;Remote control 6: malfunction
+B1A0E;Remote control 7: malfunction
+B1A0F;Remote control 8: malfunction
+B1A10;Remote control 1: low battery
+B1A11;Remote control 2: low battery
+B1A12;Remote control 3: low battery
+B1A13;Remote control 4: low battery
+B1A14;Remote control 5: low battery
+B1A15;Remote control 6: low battery
+B1A16;Remote control 7: low battery
+B1A17;Remote control 8: low battery
+B1A23;Remote control receiver: malfunction
+B1A24;Key not programmed
+B1A25;Invalid key
+B1A26;The maximum number of keys is already programmed
+B1A27;Immobiliser: programming failed
+B1A28;Immobiliser: the engine control unit is from another car
+B1A29;Immobiliser: does not match its base
+B1B00;Driver airbag, stage 1: signal low
+B1B01;Driver airbag, stage 1: signal high
+B1B02;Driver airbag, stage 1: open circuit
+B1B03;Driver airbag, stage 1: wires shorted together
+B1B04;Driver airbag, stage 2: signal low
+B1B05;Driver airbag, stage 2: signal high
+B1B06;Driver airbag, stage 2: open circuit
+B1B07;Driver airbag, stage 2: wires shorted together
+B1B08;Passenger airbag, stage 1: signal low
+B1B09;Passenger airbag, stage 1: signal high
+B1B0A;Passenger airbag, stage 1: open circuit
+B1B0B;Passenger airbag, stage 1: wires shorted together
+B1B0C;Passenger airbag, stage 2: signal low
+B1B0D;Passenger airbag, stage 2: signal high
+B1B0E;Passenger airbag, stage 2: open circuit
+B1B0F;Passenger airbag, stage 2: wires shorted together
+B1B54;Passenger seat belt sensor: signal low
+B1B55;Passenger seat belt sensor: signal high
+B1B56;Passenger seat belt sensor: circuit
+B1B70;Front left crash sensor: internal fault
+B1B71;Front right crash sensor: internal fault
+B1B72;Left side crash sensor: internal fault
+B1B75;Right side crash sensor: internal fault
+B1B8D;Driver seat position sensor: signal low
+B1B8E;Driver seat position sensor: signal high
+B1B8F;Driver seat position sensor: open circuit
+B1B93;Passenger seat position sensor: signal low
+B1B94;Passenger seat position sensor: signal high
+B1B95;Passenger seat position sensor: open circuit
+B1BA5;Airbags: the number fitted does not match
+B1BAA;Occupant detector: different configuration
+B1BC7;Airbags: crash record full
+B1C27;Left side airbag: signal low
+B1C28;Left side airbag: signal high
+B1C29;Left side airbag: open circuit
+B1C2A;Left side airbag: wires shorted together
+B1C2B;Right side airbag: signal low
+B1C2C;Right side airbag: signal high
+B1C2D;Right side airbag: open circuit
+B1C2E;Right side airbag: wires shorted together
+B1C38;Driver seat belt pretensioner: signal low
+B1C39;Driver seat belt pretensioner: signal high
+B1C3A;Driver seat belt pretensioner: open circuit
+B1C3B;Driver seat belt pretensioner: wires shorted together
+B1C47;Passenger seat belt pretensioner: signal low
+B1C48;Passenger seat belt pretensioner: signal high
+B1C49;Passenger seat belt pretensioner: open circuit
+B1C4A;Passenger seat belt pretensioner: wires shorted together
+B1C4C;Passenger buckle tensioner: signal low
+B1C4D;Passenger buckle tensioner: signal high
+B1C4E;Passenger buckle tensioner: open circuit
+B1C4F;Passenger buckle tensioner: wires shorted together
+B1CDB;Passenger occupant detector: signal low
+B1CDC;Passenger occupant detector: signal high
+B2101;Key ON or start signal: signal low
+B2102;Key ON or start signal: signal high
+B212C;Airbags: key ON or start signal open
+B212D;Airbags: key ON signal open
+B2142;IOD fuse (standby current): not fitted
+B2181;Heated seats: supply low
+B2182;Heated seats: supply high
+B219A;Key ON or start output: draws more current than normal
+B219F;IOD fuse (standby current): blown
+B2201;Airbags: different calibration
+B2204;Key control unit: different configuration
+B2207;Airbag control unit: internal fault 1
+B2208;Airbag control unit: internal fault 2
+B2209;Airbag control unit: internal fault 3
+B220A;Airbag control unit: internal fault 4
+B220B;Airbag control unit: reserve power fault
+B220C;Airbag control unit: internal crash sensor 1
+B220D;Airbag control unit: internal crash sensor 2
+B2214;Climate control: internal fault
+B2215;Fuse box (TIPM): internal fault
+B2224;Key control unit: internal fault
+B2229;Immobiliser: internal fault
+B222C;Car configuration not programmed
+B2254;Steering column lock: internal fault
+B2301;Wiper stalk: signal low
+B2304;Wiper park position: signal low
+B2305;Wiper park position: signal high
+B2307;Washer button: signal low
+B230A;Rear wiper: signal low
+B230D;Rear wiper park position: signal low
+B230E;Rear wiper park position: signal high
+B2310;Rear washer: signal low
+B2339;Horn button: stuck
+B2376;Rear wiper: button circuit
+B238E;High beam stalk: signal low
+B2390;Single wipe button: signal low
+B2394;Headlight flash: stuck
+C0021;Brake booster: malfunction
+C0077;Low pressure in one tyre
+C100A;Front left wheel sensor: circuit
+C1011;Front left wheel sensor: erratic signal
+C1014;Front left wheel speed: does not match the others
+C1015;Front right wheel sensor: circuit
+C101C;Front right wheel sensor: erratic signal
+C101F;Front right wheel speed: does not match the others
+C1020;Rear left wheel sensor: circuit
+C1027;Rear left wheel sensor: erratic signal
+C102A;Rear left wheel speed: does not match the others
+C102B;Rear right wheel sensor: circuit
+C1032;Rear right wheel sensor: erratic signal
+C1035;Rear right wheel speed: does not match the others
+C1041;Front left wheel tone ring
+C1042;Front right wheel tone ring
+C1043;Rear left wheel tone ring
+C1044;Rear right wheel tone ring
+C1046;Front left wheel brake pressure
+C1047;Front right wheel brake pressure
+C1048;Rear left wheel brake pressure
+C1049;Rear right wheel brake pressure
+C1073;ABS pump: motor circuit
+C1078;Tyre size out of range
+C107C;Brake switch: stuck
+C107D;Brake switch: its two signals do not match
+C1082;Brake booster vacuum sensor: circuit
+C1083;Brake booster vacuum sensor: malfunction
+C1084;Brake booster vacuum sensor: signal low
+C1085;Brake booster vacuum sensor: signal high
+C1090;Brake light controlled by the ABS: signal low
+C1091;Brake light controlled by the ABS: signal high
+C1210;Acceleration sensor: circuit
+C1219;Steering angle sensor: erratic signal
+C121A;Steering angle sensor: not initialised
+C121C;The engine refused the torque request from the brakes
+C121D;Brake pressure sensor: circuit
+C121E;Brake pressure sensor: does not match the others
+C1231;Road test: steering angle sensor
+C1232;Road test: pressure sensor
+C1234;Road test: sensor mounting
+C1238;Road test: not completed
+C1239;Emissions test mode active
+C123A;Stability control: sensors not calibrated
+C123B;Stability control: acted for too long
+C123C;Stability sensor: mounted wrong
+C123F;Steering angle sensor: does not match the others
+C1240;Steering angle sensor: went past its limit
+C1242;Acceleration sensor: odd signal
+C1243;Acceleration sensor: not initialised
+C1404;Transfer case position sensor: signal low
+C1405;Transfer case position sensor: signal high
+C1417;Front differential control: signal low
+C1418;Front differential control: signal high
+C141D;Rear differential control: signal low
+C141E;Rear differential control: signal high
+C1471;Axle lock button: malfunction
+C1501;Tyre pressure sensor 1: internal fault
+C1502;Tyre pressure sensor 2: internal fault
+C1503;Tyre pressure sensor 3: internal fault
+C1504;Tyre pressure sensor 4: internal fault
+C151C;Tyre pressure sensors missing
+C1571;Stabiliser bar button: malfunction
+C2102;Car voltage low
+C2103;Car voltage high
+C2114;Stability sensor: supply low
+C2115;Stability sensor: supply high
+C2116;ABS pump: supply low
+C2200;ABS control unit: internal fault
+C2202;ABS control unit: VIN different or missing
+C2204;Stability sensor: internal fault
+C2205;Steering angle sensor: internal fault
+C2206;ABS control unit: configuration from another car
+C2207;Stabiliser bar: internal fault in its control unit
+C2312;Traction control off button: stuck
+P0008;Engine timing out of range
+P0053;Oxygen sensor: heater resistance
+P0069;Intake and barometric pressure: do not match
+P0130;Oxygen sensor: open circuit
+P0134;Oxygen sensor: no activity
+P0252;Injection pump, volume control: range or performance
+P0253;Injection pump, volume control: signal low
+P0254;Injection pump, volume control: signal high
+P0261;Injector, cylinder 1: signal low
+P0262;Injector, cylinder 1: signal high
+P0263;Cylinder 1: contributes differently from the others
+P0264;Injector, cylinder 2: signal low
+P0265;Injector, cylinder 2: signal high
+P0266;Cylinder 2: contributes differently from the others
+P0267;Injector, cylinder 3: signal low
+P0268;Injector, cylinder 3: signal high
+P0269;Cylinder 3: contributes differently from the others
+P0270;Injector, cylinder 4: signal low
+P0271;Injector, cylinder 4: signal high
+P0272;Cylinder 4: contributes differently from the others
+P034A;Crankshaft sensor: wrong start position
+P0383;Glow plug module: signal low
+P0384;Glow plug module: signal high
+P046A;Catalyst temperature: its sensors do not match
+P046B;Catalyst 2 temperature: its sensors do not match
+P049D;EGR valve: went past its learned limit
+P0578;Cruise control buttons 1: stuck
+P0590;Cruise control buttons 2: stuck
+P0607;Shifter control unit: internal fault
+P060A;Engine control unit: internal monitoring fault
+P0613;Gearbox control unit: processor fault
+P0614;The engine and gearbox control units are not compatible
+P061B;Engine control unit: torque calculation fault
+P061F;Engine control unit: throttle control fault
+P0628;Fuel pump: signal low
+P0629;Fuel pump: signal high
+P062B;Engine control unit: injector control fault
+P062F;Engine control unit: memory fault
+P0646;Air conditioning clutch: signal low
+P0647;Air conditioning clutch: signal high
+P064C;Glow plug module: fault
+P064F;Unauthorised software in the engine control unit
+P0657;Gearbox solenoid supply
+P066A;Glow plug, cylinder 1: signal low
+P066C;Glow plug, cylinder 2: signal low
+P066E;Glow plug, cylinder 3: signal low
+P067A;Glow plug, cylinder 4: signal low
+P068A;The engine control unit lost power too early
+P0697;Sensor reference voltage 3
+P06EF;Engine restart fault
+P0717;Input speed sensor 1 (N2): no signal
+P0748;Modulating pressure solenoid: electrical fault
+P0752;Shift solenoid 1-2/4-5
+P0753;Shift solenoid 1-2/4-5: electrical fault
+P0757;Shift solenoid 2-3
+P0758;Shift solenoid 2-3: electrical fault
+P0762;Shift solenoid 3-4
+P0763;Shift solenoid 3-4: electrical fault
+P0778;Shift pressure solenoid: electrical fault
+P0817;Start lockout (P/N): circuit
+P0853;Overdrive or tow button: stuck
+P086B;Neutral position sensor: range or performance
+P0928;Brake shift interlock: circuit
+P0930;Brake shift interlock: signal low
+P0931;Brake shift interlock: signal high
+P0A0F;The engine did not start
+P1273;Air conditioning clutch, circuit 2: signal high
+P1275;Air conditioning clutch, circuit 2: draws more current than normal
+P129C;Power inverter: signal high
+P129E;Power inverter: draws more current than normal
+P152F;Hood switches: do not match
+P1619;The engine cranked without being asked to
+P1629;Gearbox control unit: solenoid supply or internal monitoring
+P1631;Gearbox control unit: internal clock fault
+P1632;Gearbox control unit: internal monitoring fault
+P1633;Gearbox control unit: external monitoring fault
+P1634;Gearbox control unit: internal monitoring out of range
+P1636;Gearbox control unit: external monitoring out of range
+P1637;Gearbox control unit: memory fault
+P1638;Gearbox control unit: network 1 memory fault
+P1639;Gearbox control unit: network 2 memory fault
+P1644;Gearbox control unit: wrong configuration for this car
+P1649;Glow plug module: supply
+P1704;Input speed sensor 1 (N2): reads too high
+P1705;Input speed sensor 2 (N3): reads too high
+P1731;The wrong gear engaged
+P1946;Engine stopped by a crash
+P1C58;Voltage converter 1: temporary fault
+P1C59;Voltage converter 2: temporary fault
+P1C5A;Voltage converter 1: internal fault
+P1C5B;Voltage converter 2: internal fault
+P1C5D;Battery sensor: internal fault
+P1C62;Reverse switch: invalid data
+P1C63;Neutral switch: invalid data
+P1C8D;Engine control unit supply 1: open circuit
+P1C8E;Engine control unit supply 1: low voltage
+P1C8F;Engine control unit supply 1: high voltage
+P1C90;Engine control unit supply 2: open circuit
+P1C91;Engine control unit supply 2: low voltage
+P1C92;Engine control unit supply 2: high voltage
+P1D37;Engine control unit: an internal check failed
+P1D38;Engine control unit: an internal check failed
+P1D39;Engine control unit: an internal check failed
+P1D3A;Engine control unit: an internal check failed
+P1D3B;Engine control unit: an internal check failed
+P1D3C;Engine control unit: an internal check failed
+P1D3D;Engine control unit: an internal check failed
+P1D3E;Engine control unit: an internal check failed
+P1D3F;Engine control unit: an internal check failed
+P1D40;Engine control unit: an internal check failed
+P1D41;Engine control unit: an internal check failed
+P1D42;Engine control unit: an internal check failed
+P1D43;Engine control unit: an internal check failed
+P1D44;Engine control unit: an internal check failed
+P1D45;Engine control unit: an internal check failed
+P1D46;Engine control unit: an internal check failed
+P1D47;Engine control unit: an internal check failed
+P1D49;Engine control unit: an internal check failed
+P1D4A;Engine control unit: an internal check failed
+P1D4B;Engine control unit: an internal check failed
+P1D4C;Engine control unit: an internal check failed
+P1D4D;Engine control unit: an internal check failed
+P1D4E;Engine control unit: an internal check failed
+P1D4F;Engine control unit: an internal check failed
+P1D50;Engine control unit: an internal check failed
+P1D51;Engine control unit: an internal check failed
+P1D52;Engine control unit: an internal check failed
+P1D53;Engine control unit: an internal check failed
+P1D54;Engine control unit: an internal check failed
+P1D55;Engine control unit: an internal check failed
+P1D56;Engine control unit: an internal check failed
+P1D57;Engine control unit: an internal check failed
+P1D58;Engine control unit: an internal check failed
+P2008;Intake flaps: open circuit
+P2009;Intake flaps: signal low
+P2010;Intake flaps: signal high
+P2014;Intake flap sensor: circuit
+P2015;Intake flap sensor: range or performance
+P2016;Intake flap sensor: signal low
+P2017;Intake flap sensor: signal high
+P2031;Exhaust temperature, sensor 2: circuit
+P2032;Exhaust temperature, sensor 2: signal low
+P2033;Exhaust temperature, sensor 2: signal high
+P2080;Exhaust temperature: range or performance
+P2102;Throttle motor: signal low
+P2103;Throttle motor: signal high
+P2148;Injector supply, bank 1: signal high
+P2151;Injector supply, bank 2: signal high
+P2231;Oxygen sensor: signal shorted to the heater
+P2237;Oxygen sensor: pump current open
+P2243;Oxygen sensor: reference open
+P2244;Oxygen sensor: reference voltage
+P2266;Water in fuel sensor: signal low
+P242F;Particulate filter: clogged with ash
+P245A;EGR cooler bypass: open circuit
+P245B;EGR cooler bypass: range or performance
+P245C;EGR cooler bypass: signal low
+P245D;EGR cooler bypass: signal high
+P253F;Engine oil degraded
+P257F;Hood switch: signal high
+P2638;The engine does not reduce torque when the gearbox asks
+P268A;Engine control unit: internal fault
+P2767;Input speed sensor 2 (N3): no signal
+P2775;Upshift button: malfunction
+P2779;Downshift button: malfunction
+P2783;Torque converter: too hot
+P2784;Input speed sensors N2 and N3: do not match
+U0120;No communication with the starter motor or generator
+U0122;No communication with the stability control
+U0125;No communication with the stability sensor
+U0161;No communication with the compass
+U0166;No communication with the auxiliary heater
+U0170;No communication with the front left crash sensor
+U0171;No communication with the front right crash sensor
+U0172;No communication with the left side crash sensor
+U0175;No communication with the right side crash sensor
+U0208;No communication with the heated seats
+U0404;Invalid data from the shifter
+U0407;Invalid data from the glow plugs
+U0418;Invalid data from the brakes
+U0423;Invalid data from the dashboard
+U0425;Invalid data from the auxiliary heater
+U0429;Invalid data from the steering column
+U0452;Invalid data from the airbags
+U1003;Stability control: fault on the car's network
+U1104;Car network: messages with errors
+U1109;No communication with the steering wheel buttons
+U110B;Engine temperature not received
+U1118;Engine data not received
+U1119;Fuse box data not received
+U113B;No communication with the button panel
+U113E;No communication with the battery sensor
+U1149;No communication with the light and wiper stalk
+U1199;Hood open signal not received
+U1400;Accelerator position: invalid data
+U1401;Engine speed: invalid data
+U1402;Engine temperature: invalid data
+U1404;Engine torque: invalid data
+U1405;Minimum engine torque: invalid data
+U1406;Maximum engine torque: invalid data
+U1407;Torque requested from the engine: invalid data
+U1408;Brake signal: invalid data
+U1409;Front left wheel speed: invalid data
+U140A;Front right wheel speed: invalid data
+U140B;Rear left wheel speed: invalid data
+U140C;Rear right wheel speed: invalid data
+U140D;Wheel speeds: invalid data
+U140F;Engine version: invalid data
+U1410;Fuse box version: invalid or missing data
+U1414;The car configuration is missing or invalid
+U1501;Engine control unit: incomplete message
+U1502;Gearbox control unit: incomplete message
+U1503;Fuse box: incomplete message
+U1507;Engine temperature: incomplete message
+U1508;Shifter: incomplete message
+U1509;Engine version: incomplete message
+U150A;Fuse box version: incomplete message

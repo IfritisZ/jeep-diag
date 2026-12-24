@@ -2,6 +2,13 @@
 
 Versions up to 0.15.0 were published as Jeep Diag.
 
+## Unreleased
+
+- The app is now also in English: screens, codes, guides, reports and files.
+- It starts in the computer's language. Whoever already used it stays in Spanish, and it can be changed on the start
+  screen or with `--language`.
+- Update notes come in both languages.
+
 ## [0.17.0] - 2026-12-24
 
 - The whole project is now called openOBD: program, files, packages and code. Installed copies can still update.

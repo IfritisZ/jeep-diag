@@ -249,7 +249,7 @@ impl Store {
         if let Some(folder) = path.parent() {
             std::fs::create_dir_all(folder)?;
         }
-        let draft = path.with_extension("nuevo");
+        let draft = path.with_extension(t!("new", "nuevo"));
         std::fs::write(&draft, self.known.text())?;
         std::fs::rename(&draft, path)
     }

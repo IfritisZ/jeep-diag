@@ -2,7 +2,7 @@
 
 use openobd::ui::OpenObdApp;
 use openobd::worker::Target;
-use openobd::{console, recorder};
+use openobd::{console, lang, recorder};
 use rust_glass::{Options, run};
 
 const HELP: &str = "\
@@ -15,6 +15,7 @@ openOBD: car diagnostics with an OBD adapter
       --simulator [CAR]           use a simulated car: wrangler (default), cx5 or accent
       --port NAME                 adapter port, or its address if it is Wi-Fi (192.168.0.10:35000)
       --seconds N                 also record N seconds of live data (console only)
+      --language en|es            language of the texts (default: the one chosen in the window)
       --help                      show this text";
 
 fn main() -> std::process::ExitCode {
@@ -32,6 +33,7 @@ fn start() -> Result<(), String> {
     let mut simulator = None;
     let mut port = None;
     let mut seconds = 0;
+    let mut language = None;
     let mut arguments = std::env::args().skip(1).peekable();
     while let Some(argument) = arguments.next() {
         match argument.as_str() {
@@ -46,6 +48,10 @@ fn start() -> Result<(), String> {
                 let text = arguments.next().ok_or("the number of seconds is missing")?;
                 seconds = text.parse().map_err(|_| format!("\"{text}\" is not a number of seconds"))?;
             }
+            "--language" => {
+                let code = arguments.next().ok_or("the language is missing: en or es")?;
+                language = Some(lang::Language::ALL.into_iter().find(|l| l.code() == code).ok_or("the language is en or es")?);
+            }
             "--help" | "-h" => {
                 println!("{HELP}");
                 return Ok(());
@@ -57,6 +63,7 @@ fn start() -> Result<(), String> {
     }
 
     let root = recorder::default_root();
+    lang::set(language.unwrap_or_else(|| lang::load(&root)));
     let target = simulator.or(port.map(Target::Port));
     if use_console {
         let target = target

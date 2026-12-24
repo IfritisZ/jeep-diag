@@ -8,7 +8,7 @@ codes of every control unit it can reach, live sensors, and data specific to eac
 
 ![Summary of a simulated Jeep Wrangler with gearbox, engine and light faults](docs/images/wrangler.jpg)
 
-> The app's screens are in Spanish for now. The code and the documentation are in English.
+The app is in English and Spanish.
 
 ## What it does
 
@@ -45,7 +45,7 @@ checks for new versions when it opens and offers to install them; it never does 
 | OBDLink and other vLinkers over USB | Same commands. Untested |
 | ELM327 over USB | Reads. Cannot change Wrangler options or reach the second network in Ford and Mazda. Tested only against a simulated adapter |
 | Classic Bluetooth | Pair it in the system and it shows up in the list. Untested |
-| Wi-Fi | Press "Mi adaptador es Wi-Fi". Untested with a real one |
+| Wi-Fi | Press "My adapter is Wi-Fi". Untested with a real one |
 | Bluetooth LE (the ones that need a phone app) | Not supported yet |
 
 ## Cars

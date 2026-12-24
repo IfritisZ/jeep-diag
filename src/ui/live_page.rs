@@ -1,5 +1,6 @@
 //! Live charts: three measurements, each with its own axis, over the same time.
 
+use crate::lang::Text;
 use std::collections::VecDeque;
 
 use rust_glass::prelude::*;
@@ -13,100 +14,100 @@ use crate::pids::number;
 
 struct Chart {
     channel: usize,
-    title: &'static str,
+    title: Text,
     /// Minimum top of the axis, so a still car does not look restless.
     at_least: f64,
 }
 
 const CHARTS: [Chart; 3] = [
-    Chart { channel: RPM, title: "Revoluciones (RPM)", at_least: 3000.0 },
-    Chart { channel: SPEED, title: "Velocidad (km/h)", at_least: 60.0 },
-    Chart { channel: RATIO, title: "RPM por cada km/h", at_least: 60.0 },
+    Chart { channel: RPM, title: Text::new("Engine speed (RPM)", "Revoluciones (RPM)"), at_least: 3000.0 },
+    Chart { channel: SPEED, title: Text::new("Speed (km/h)", "Velocidad (km/h)"), at_least: 60.0 },
+    Chart { channel: RATIO, title: Text::new("RPM per km/h", "RPM por cada km/h"), at_least: 60.0 },
 ];
 
-const WINDOWS: [&str; 3] = ["1 min", "5 min", "Todo"];
+const WINDOWS: [Text; 3] = [Text::same("1 min"), Text::same("5 min"), Text::new("All", "Todo")];
 const GUTTER: f32 = 46.0;
 /// Longer than this without data is drawn as a gap, not as a straight line.
 const BREAK_SECONDS: f64 = 1.5;
 
 pub fn show(app: &mut OpenObdApp, ctx: &mut Context, area: Rect) {
-    region(ctx, "en vivo", area, |ui| {
+    region(ctx, "live", area, |ui| {
         ui.spacing = 6.0;
-        look::title(ui, "En vivo");
+        look::title(ui, t!("Live", "En vivo"));
         if app.samples.is_empty() {
             empty(app, ui);
             return;
         }
         let place = rect(area.max.x - 240.0, area.min.y, 240.0, 32.0);
-        ui.in_rect("ventana", place, |ui| look::tabs(ui, "ventana", &mut app.chart_window, &WINDOWS));
+        ui.in_rect("window", place, |ui| look::tabs(ui, "window", &mut app.chart_window, &WINDOWS.map(Text::get)));
         const SIDE: f32 = 288.0;
         let top = area.min.y + 48.0;
         let charts = Rect { min: vec2(area.min.x, top), max: vec2(area.max.x - SIDE - 24.0, area.max.y) };
         let side = Rect { min: vec2(charts.max.x + 24.0, top), max: area.max };
         draw_charts(app, ui, charts);
-        ui.in_rect("valores", side, |ui| values(app, ui));
+        ui.in_rect("values", side, |ui| values(app, ui));
     });
 }
 
 fn empty(app: &OpenObdApp, ui: &mut Ui) {
-    look::note(ui, "Graba las revoluciones, la velocidad y los datos de la caja mientras alguien maneja.");
+    look::note(ui, t!("Records engine speed, road speed and gearbox data while someone drives.", "Graba las revoluciones, la velocidad y los datos de la caja mientras alguien maneja."));
     let place = Rect { min: ui.next_pos() + vec2(0.0, 10.0), max: ui.max_rect.max };
     let place = Rect { max: vec2(place.max.x.min(place.min.x + 640.0), place.max.y), ..place };
-    ui.in_rect("ayuda", place, |ui| {
-        look::card(ui, "como", |ui| {
+    ui.in_rect("help", place, |ui| {
+        look::card(ui, "how", |ui| {
             ui.spacing = 8.0;
-            look::heading(ui, "Cómo usarlo");
+            look::heading(ui, t!("How to use it", "Cómo usarlo"));
             numbered(
                 ui,
                 &[
-                    "Una persona maneja y otra mira la pantalla.",
-                    "Al sentir la falla, aprieta la barra espaciadora: queda marcado el segundo exacto.",
-                    "Mira «RPM por cada km/h». En cada marcha se mantiene parejo; si sube solo, la caja está patinando o soltó la marcha.",
+                    t!("One person drives and another watches the screen.", "Una persona maneja y otra mira la pantalla."),
+                    t!("When you feel the fault, press the space bar: the exact second gets marked.", "Al sentir la falla, aprieta la barra espaciadora: queda marcado el segundo exacto."),
+                    t!("Watch \"RPM per km/h\". It stays level in each gear; if it rises by itself, the gearbox is slipping or let go of the gear.", "Mira «RPM por cada km/h». En cada marcha se mantiene parejo; si sube solo, la caja está patinando o soltó la marcha."),
                 ],
             );
             if !app.is_connected() {
-                look::small(ui, "Primero conecta el auto o abre el simulador, en Resumen.");
+                look::small(ui, t!("First connect the car or open the simulator, in Summary.", "Primero conecta el auto o abre el simulador, en Resumen."));
             }
         });
     });
 }
 
 fn values(app: &OpenObdApp, ui: &mut Ui) {
-    ScrollArea::new().id("valores").fade(0.0, 18.0).insets(0.0, 16.0).show(ui, |ui| {
+    ScrollArea::new().id("values").fade(0.0, 18.0).insets(0.0, 16.0).show(ui, |ui| {
         ui.spacing = 6.0;
         match app.flares.len() {
             0 => {}
-            1 => look::status_line(ui, Icon::Warning, look::WARNING, "1 posible patinaje", look::BODY),
-            n => look::status_line(ui, Icon::Warning, look::WARNING, &format!("{n} posibles patinajes"), look::BODY),
+            1 => look::status_line(ui, Icon::Warning, look::WARNING, t!("1 possible slip", "1 posible patinaje"), look::BODY),
+            n => look::status_line(ui, Icon::Warning, look::WARNING, &tf!("{n} possible slips", "{n} posibles patinajes"), look::BODY),
         }
         let limp = app.samples.back().and_then(|s| s.get(LIMP)).is_some_and(|v| v > 0.0);
         if limp {
             let gear = app.samples.back().and_then(|s| s.get(GEAR)).map(number).unwrap_or_default();
-            let text = format!("Modo de emergencia, marcha {gear} (sin confirmar)");
+            let text = tf!("Limp mode, gear {gear} (unconfirmed)", "Modo de emergencia, marcha {gear} (sin confirmar)");
             look::status_line(ui, Icon::Warning, look::CRITICAL, &text, look::BODY);
         }
-        look::section(ui, "Motor");
+        look::section(ui, t!("Engine", "Motor"));
         for (i, channel) in CHANNELS.iter().enumerate().filter(|(_, c)| c.confirmed) {
             if let Some(value) = latest(&app.samples, i) {
-                look::row(ui, channel.label, format!("{} {}", number(value), channel.unit).trim_end());
+                look::row(ui, &channel.label, format!("{} {}", number(value), channel.unit).trim_end());
             }
         }
         if !app.live_names.is_empty() {
-            look::section(ui, "Con nombre tuyo");
+            look::section(ui, t!("Named by you", "Con nombre tuyo"));
         }
         for (i, named) in app.live_names.iter().enumerate() {
-            let value = app.live_name(i).map_or("sin dato".into(), |v| format!("{} {}", number(v), named.unit));
-            look::row(ui, &named.name, value.trim_end());
+            let value = app.live_name(i).map_or(t!("no data", "sin dato").into(), |v| format!("{} {}", number(v), named.unit));
+            look::row(ui, crate::odometer::display(&named.name), value.trim_end());
         }
         if !app.is_wrangler() {
-            look::small(ui, "La marcha y los datos internos de la caja solo se conocen para el Wrangler JK.");
+            look::small(ui, t!("The gear and the internal gearbox data are only known for the Wrangler JK.", "La marcha y los datos internos de la caja solo se conocen para el Wrangler JK."));
             return;
         }
-        look::section(ui, "Caja");
+        look::section(ui, t!("Gearbox", "Caja"));
         if app.gearbox_live {
             gearbox_values(app, ui);
         } else {
-            look::note(ui, "No entrega datos en vivo de la forma en que se los pide la app. Los gráficos salen del motor y sirven igual.");
+            look::note(ui, t!("It does not return live data the way the app requests it. The charts come from the engine and are just as useful.", "No entrega datos en vivo de la forma en que se los pide la app. Los gráficos salen del motor y sirven igual."));
         }
     });
 }
@@ -127,7 +128,7 @@ fn draw_charts(app: &OpenObdApp, ui: &mut Ui, area: Rect) {
     let range = (start, last.max(start + 10.0));
     let from = app.samples.partition_point(|s| s.seconds < range.0);
 
-    let id = ui.make_id("graficos");
+    let id = ui.make_id("charts");
     let hover = ui.interact(id, area, Sense::Hover);
     let plot_x = (area.min.x + GUTTER + 14.0, area.max.x - 16.0);
     let hovered_time = hover.pointer.filter(|p| hover.hovered && p.x >= plot_x.0 && p.x <= plot_x.1).map(|p| {
@@ -164,7 +165,7 @@ fn draw_chart(
     let x = |t: f64| plot.min.x + ((t - range.0) / (range.1 - range.0)) as f32 * plot.width();
     let y = |v: f64| plot.max.y - (v / top) as f32 * plot.height();
 
-    let title = ui.layout_text(chart.title, &TextStyle::new(13.0).weight(Weight::Medium));
+    let title = ui.layout_text(&chart.title, &TextStyle::new(13.0).weight(Weight::Medium));
     let small = TextStyle::new(11.0);
     let axis: Vec<_> = (0..=ticks as u32)
         .map(|i| f64::from(i) * step)
@@ -174,11 +175,11 @@ fn draw_chart(
         .map(|i| range.0 + (range.1 - range.0) * f64::from(i) / 4.0)
         .map(|t| (x(t), ui.layout_text(&clock(t), &small)))
         .collect();
-    let mark_label = ui.layout_text("Marcaste", &small);
+    let mark_label = ui.layout_text(t!("You marked", "Marcaste"), &small);
     let pointed = hovered_time.and_then(|t| nearest(&app.samples, chart.channel, t));
-    let reading = pointed.map(|(t, v)| ui.layout_text(&format!("{}  en {}", number(v), clock(t)), &TextStyle::new(13.0).weight(Weight::Semibold)));
+    let reading = pointed.map(|(t, v)| ui.layout_text(&tf!("{}  at {}", "{}  en {}", number(v), clock(t)), &TextStyle::new(13.0).weight(Weight::Semibold)));
 
-    let slip_label = ui.layout_text("Posible patinaje", &small);
+    let slip_label = ui.layout_text(t!("Possible slip", "Posible patinaje"), &small);
 
     look::well(ui, card);
     let mut p = ui.painter();

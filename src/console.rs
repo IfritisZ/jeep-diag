@@ -37,8 +37,8 @@ pub fn run(target: Target, seconds: u64, root: PathBuf) -> Result<(), String> {
         };
         match event {
             Event::Connected { adapter, folder, .. } => {
-                println!("Adaptador: {} · {}", adapter.name, adapter.voltage.unwrap_or_default());
-                println!("Registros: {}", folder.display());
+                println!("{}", tf!("Adapter: {} · {}", "Adaptador: {} · {}", adapter.name, adapter.voltage.unwrap_or_default()));
+                println!("{}", tf!("Records: {}", "Registros: {}", folder.display()));
                 send(Command::ReadAll)?;
             }
             Event::Vin(found) => vin = found,
@@ -49,13 +49,13 @@ pub fn run(target: Target, seconds: u64, root: PathBuf) -> Result<(), String> {
                 let vin = vin.as_deref();
                 let model = vin.and_then(vehicle::version).map_or(family.name(), |v| v.name.to_owned());
                 let year = vin.and_then(vehicle::model_year).map(|y| y.to_string()).unwrap_or_default();
-                println!("Auto: {}", format!("{model} {year}").trim_end());
+                println!("{}", tf!("Car: {}", "Auto: {}", format!("{model} {year}").trim_end()));
                 if let Some(engine) = vin.filter(|_| family == Family::Wrangler).and_then(car::engine) {
-                    println!("Motor: {engine}");
+                    println!("{}", tf!("Engine: {engine}", "Motor: {engine}"));
                 }
-                println!("Chasis: {}", vin.unwrap_or("no se pudo leer"));
+                println!("{}", tf!("VIN: {}", "Chasis: {}", vin.unwrap_or(t!("could not be read", "no se pudo leer"))));
             }
-            Event::Odometer(Some(km)) => println!("Odómetro: {}", odometer::text(km)),
+            Event::Odometer(Some(km)) => println!("{}", tf!("Odometer: {}", "Odómetro: {}", odometer::text(km))),
             Event::Module(report) if family == Family::Wrangler || report.outcome != Outcome::Silent => {
                 println!("{:<6} {:<24} {}", report.module.short, report.module.name, report.summary());
                 for code in &report.codes {
@@ -63,7 +63,7 @@ pub fn run(target: Target, seconds: u64, root: PathBuf) -> Result<(), String> {
                     println!("       {:<9} {text} [{}]", code.display_code(), code.states_text());
                 }
                 for (name, value) in &report.readings {
-                    println!("       {name}: {value} (sin confirmar)");
+                    println!("{}", tf!("       {name}: {value} (unconfirmed)", "       {name}: {value} (sin confirmar)"));
                 }
             }
             Event::Engine(engine) => {
@@ -72,15 +72,15 @@ pub fn run(target: Target, seconds: u64, root: PathBuf) -> Result<(), String> {
                 }
             }
             Event::ReadFinished { report: Some(path) } => {
-                println!("Informe: {}", path.display());
+                println!("{}", tf!("Report: {}", "Informe: {}", path.display()));
                 if seconds == 0 {
                     return Ok(());
                 }
                 send(Command::StartLive(None))?;
             }
-            Event::ReadFinished { report: None } => return Err("No se pudo leer el auto.".into()),
+            Event::ReadFinished { report: None } => return Err(t!("The car could not be read.", "No se pudo leer el auto.").into()),
             Event::LiveStarted { file, gearbox, .. } => {
-                println!("Grabando en {} (datos de la caja: {})", file.display(), if gearbox { "sí" } else { "no" });
+                println!("{}", tf!("Recording to {} (gearbox data: {})", "Grabando en {} (datos de la caja: {})", file.display(), if gearbox { t!("yes", "sí") } else { "no" }));
                 stop_at = Some(Instant::now() + Duration::from_secs(seconds));
             }
             Event::Sample(s) if s.seconds >= next_line => {
@@ -89,11 +89,11 @@ pub fn run(target: Target, seconds: u64, root: PathBuf) -> Result<(), String> {
                 println!("{:>5.0} s  {:>5} RPM  {:>4} km/h", s.seconds, value(RPM), value(SPEED));
             }
             Event::LiveStopped { rows } => {
-                println!("{rows} lecturas grabadas");
+                println!("{}", tf!("{rows} readings recorded", "{rows} lecturas grabadas"));
                 return Ok(());
             }
-            Event::Error(why) => eprintln!("AVISO: {why}"),
-            Event::Disconnected => return Err("Desconectado.".into()),
+            Event::Error(why) => eprintln!("{}", tf!("WARNING: {why}", "AVISO: {why}")),
+            Event::Disconnected => return Err(t!("Disconnected.", "Desconectado.").into()),
             _ => {}
         }
     }

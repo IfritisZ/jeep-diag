@@ -14,6 +14,7 @@
 //!   with the second bit only the low beams stopped failing.
 //! - The key, the immobiliser and anything not located with certainty are left out on purpose.
 
+use crate::lang::Text;
 use std::time::Duration;
 
 use crate::elm::{Adapter, RequestError};
@@ -41,10 +42,10 @@ pub enum Proof {
 /// An option that can be turned on or off.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Setting {
-    pub name: &'static str,
+    pub name: Text,
     /// What each position is called: off and on.
-    pub states: [&'static str; 2],
-    pub what: &'static str,
+    pub states: [Text; 2],
+    pub what: Text,
     pub proof: Proof,
     /// Which control unit it relates to, even though the TIPM stores it.
     pub about: &'static str,
@@ -55,9 +56,9 @@ pub struct Setting {
 
 pub static SETTINGS: [Setting; 7] = [
     Setting {
-        name: "Luces bajas",
-        states: ["halógeno", "LED"],
-        what: "Para focos LED: quita el parpadeo y el aviso de ampolleta quemada.",
+        name: Text::new("Low beams", "Luces bajas"),
+        states: [Text::new("halogen", "halógeno"), Text::same("LED")],
+        what: Text::new("For LED bulbs: removes the flicker and the burnt-out bulb warning.", "Para focos LED: quita el parpadeo y el aviso de ampolleta quemada."),
         proof: Proof::Works,
         about: "TIPM",
         block: LIGHTS,
@@ -65,9 +66,9 @@ pub static SETTINGS: [Setting; 7] = [
         bit: 0x02,
     },
     Setting {
-        name: "Luces altas",
-        states: ["halógeno", "LED"],
-        what: "En un Wrangler JK 2012 se guardó bien, pero no quitó el aviso. En otros Chrysler deja prendidas también las bajas.",
+        name: Text::new("High beams", "Luces altas"),
+        states: [Text::new("halogen", "halógeno"), Text::same("LED")],
+        what: Text::new("On a 2012 Wrangler JK it saved fine, but did not remove the warning. On other Chryslers it also leaves the low beams on.", "En un Wrangler JK 2012 se guardó bien, pero no quitó el aviso. En otros Chrysler deja prendidas también las bajas."),
         proof: Proof::NoEffect,
         about: "TIPM",
         block: LIGHTS,
@@ -75,9 +76,9 @@ pub static SETTINGS: [Setting; 7] = [
         bit: 0x04,
     },
     Setting {
-        name: "Neblineros con las altas",
-        states: ["siguen prendidos", "se apagan"],
-        what: "Qué hacen los neblineros delanteros al poner las luces altas.",
+        name: Text::new("Fog lights with high beams", "Neblineros con las altas"),
+        states: [Text::new("stay on", "siguen prendidos"), Text::new("turn off", "se apagan")],
+        what: Text::new("What the front fog lights do when the high beams are turned on.", "Qué hacen los neblineros delanteros al poner las luces altas."),
         proof: Proof::Untried,
         about: "TIPM",
         block: LIGHTS,
@@ -85,9 +86,9 @@ pub static SETTINGS: [Setting; 7] = [
         bit: 0x40,
     },
     Setting {
-        name: "Intermitente de un toque",
-        states: ["no", "sí"],
-        what: "Un toque corto a la palanca hace parpadear tres veces, para cambiar de pista.",
+        name: Text::new("One-touch turn signal", "Intermitente de un toque"),
+        states: [Text::same("no"), Text::new("yes", "sí")],
+        what: Text::new("A short tap on the stalk blinks three times, for changing lanes.", "Un toque corto a la palanca hace parpadear tres veces, para cambiar de pista."),
         proof: Proof::Untried,
         about: "TIPM",
         block: LIGHTS,
@@ -95,9 +96,9 @@ pub static SETTINGS: [Setting; 7] = [
         bit: 0x02,
     },
     Setting {
-        name: "Presión de ruedas",
-        states: ["no lo trae", "lo trae"],
-        what: "Si el auto vigila la presión. Activarlo sin sensores en las ruedas solo agrega fallas.",
+        name: Text::new("Tyre pressure", "Presión de ruedas"),
+        states: [Text::new("not fitted", "no lo trae"), Text::new("fitted", "lo trae")],
+        what: Text::new("Whether the car monitors the pressure. Turning it on without sensors in the wheels only adds faults.", "Si el auto vigila la presión. Activarlo sin sensores en las ruedas solo agrega fallas."),
         proof: Proof::Untried,
         about: "TPM",
         block: EQUIPMENT,
@@ -105,9 +106,9 @@ pub static SETTINGS: [Setting; 7] = [
         bit: 0x01,
     },
     Setting {
-        name: "Brújula y temperatura",
-        states: ["no", "sí"],
-        what: "Si el tablero muestra la brújula y la temperatura exterior.",
+        name: Text::new("Compass and temperature", "Brújula y temperatura"),
+        states: [Text::same("no"), Text::new("yes", "sí")],
+        what: Text::new("Whether the dashboard shows the compass and the outside temperature.", "Si el tablero muestra la brújula y la temperatura exterior."),
         proof: Proof::Untried,
         about: "CCN",
         block: EQUIPMENT,
@@ -115,9 +116,9 @@ pub static SETTINGS: [Setting; 7] = [
         bit: 0x02,
     },
     Setting {
-        name: "Botones de radio en el volante",
-        states: ["no los trae", "los trae"],
-        what: "Para cuando se le ponen o se le sacan al volante.",
+        name: Text::new("Radio buttons on the steering wheel", "Botones de radio en el volante"),
+        states: [Text::new("not fitted", "no los trae"), Text::new("fitted", "los trae")],
+        what: Text::new("For when they are added to or removed from the steering wheel.", "Para cuando se le ponen o se le sacan al volante."),
         proof: Proof::Untried,
         about: "RADIO",
         block: EQUIPMENT,
@@ -146,7 +147,7 @@ impl Setting {
         block(config, self.block).is_some()
     }
 
-    pub fn state(&self, on: bool) -> &'static str {
+    pub fn state(&self, on: bool) -> Text {
         self.states[usize::from(on)]
     }
 }
@@ -313,8 +314,8 @@ pub fn differences(before: &Config, now: &Config) -> Vec<String> {
         let Some(old) = before.get(id) else { continue };
         for i in 0..old.len().max(new.len()) {
             if old.get(i) != new.get(i) {
-                let text = |b: Option<&u8>| b.map_or("nada".into(), |b| format!("{b:02X}"));
-                found.push(format!("Bloque {id:02X}, dato {}: {} → {}", i + 1, text(old.get(i)), text(new.get(i))));
+                let text = |b: Option<&u8>| b.map_or(t!("nothing", "nada").into(), |b| format!("{b:02X}"));
+                found.push(tf!("Block {id:02X}, byte {}: {} → {}", "Bloque {id:02X}, dato {}: {} → {}", i + 1, text(old.get(i)), text(new.get(i))));
             }
         }
     }
@@ -339,18 +340,18 @@ pub fn change(adapter: &mut Adapter, edit: Edit, saved: bool) -> Result<Change, 
     let Edit { module, block: id, length, byte, mask, value, expected } = edit;
     let before = match read_block(adapter, module, id) {
         Ok(data) if data.len() == length && byte < length => data,
-        Ok(_) => return Ok(Change::Unchanged("La configuración no tiene la forma conocida.".into())),
+        Ok(_) => return Ok(Change::Unchanged(t!("The configuration does not have the known shape.", "La configuración no tiene la forma conocida.").into())),
         Err(e) if fatal(&e) => return Err(e),
-        Err(e) => return Ok(Change::Unchanged(format!("No pude leer la configuración: {e}."))),
+        Err(e) => return Ok(Change::Unchanged(tf!("Could not read the configuration: {e}.", "No pude leer la configuración: {e}."))),
     };
     if before[byte] & mask == value & mask {
         return Ok(Change::Already);
     }
     if expected.is_some_and(|e| before[byte] != e) {
-        return Ok(Change::Unchanged("Ahora tiene un valor distinto de los dos que la app conoce.".into()));
+        return Ok(Change::Unchanged(t!("It now has a value other than the two the app knows.", "Ahora tiene un valor distinto de los dos que la app conoce.").into()));
     }
     if !saved {
-        return Ok(Change::Unchanged("Falta el respaldo de esa parte de la configuración.".into()));
+        return Ok(Change::Unchanged(t!("That part of the configuration has no backup.", "Falta el respaldo de esa parte de la configuración.").into()));
     }
     let mut wanted = before.clone();
     wanted[byte] = before[byte] & !mask | value & mask;
@@ -358,7 +359,7 @@ pub fn change(adapter: &mut Adapter, edit: Edit, saved: bool) -> Result<Change, 
     if let Err(e) = adapter.converse(place, &Order::Open) {
         // It may have opened even if the answer was lost.
         let _ = adapter.converse(place, &Order::Close);
-        return Ok(Change::Unchanged(format!("No abrió la sesión para configurarlo: {e}.")));
+        return Ok(Change::Unchanged(tf!("It did not open the session for configuring it: {e}.", "No abrió la sesión para configurarlo: {e}.")));
     }
     let sent = adapter.write_long(place, &Order::write(id, &wanted));
     // What counts is how it ended up, not what it said.
@@ -370,15 +371,15 @@ pub fn change(adapter: &mut Adapter, edit: Edit, saved: bool) -> Result<Change, 
         restored = true;
     }
     let _ = adapter.converse(place, &Order::Close);
-    let reason = sent.err().map_or("No guardó el cambio".into(), |e| format!("No hizo el cambio: {e}"));
+    let reason = sent.err().map_or(t!("It did not save the change", "No guardó el cambio").into(), |e| tf!("It did not make the change: {e}", "No hizo el cambio: {e}"));
     Ok(match now {
         Some(data) if data == wanted => Change::Done,
         Some(data) if data == before && restored => {
-            Change::Unchanged("Quedó distinto de lo pedido, así que volví a poner lo que tenía.".into())
+            Change::Unchanged(t!("It ended up different from what was requested, so I put back what it had.", "Quedó distinto de lo pedido, así que volví a poner lo que tenía.").into())
         }
         Some(data) if data == before => Change::Unchanged(format!("{reason}.")),
-        Some(_) => Change::Uncertain { before, why: "La configuración quedó distinta y no pude devolverla.".into() },
-        None => Change::Uncertain { before, why: "Mandé el cambio, pero no pude leer cómo quedó.".into() },
+        Some(_) => Change::Uncertain { before, why: t!("The configuration ended up different and I could not restore it.", "La configuración quedó distinta y no pude devolverla.").into() },
+        None => Change::Uncertain { before, why: t!("I sent the change, but could not read how it ended up.", "Mandé el cambio, pero no pude leer cómo quedó.").into() },
     })
 }
 

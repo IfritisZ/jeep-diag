@@ -215,7 +215,7 @@ impl Simulator {
         } else if let Some(long) = line.strip_prefix("STPXD:") {
             self.vehicle_request(long)
         } else if line == "STI" {
-            "SIMULADOR v1".into()
+            t!("SIMULATOR v1", "SIMULADOR v1").into()
         } else {
             std::thread::sleep(self.latency);
             self.vehicle_request(line)
@@ -364,7 +364,7 @@ impl Simulator {
             // It lost contact with the camera at some point.
             (0x760, [0x19, 0x02, _]) => Some(vec![0x59, 0x02, 0xFF, 0xC2, 0x35, 0x00, 0x08]),
             (0x7E1 | 0x720 | 0x726 | 0x730 | 0x737, [0x19, 0x02, _]) => Some(vec![0x59, 0x02, 0xFF]),
-            (0x7E1 | 0x720 | 0x726 | 0x730 | 0x737 | 0x760, [0x22, 0xF1, 0x88]) => data(b"SIMULADO-CX5"),
+            (0x7E1 | 0x720 | 0x726 | 0x730 | 0x737 | 0x760, [0x22, 0xF1, 0x88]) => data(b"SIMULATED-CX"),
             (0x7E1 | 0x720 | 0x726 | 0x730 | 0x737 | 0x760, _) => None,
             _ => return None,
         };
@@ -461,7 +461,7 @@ impl Simulator {
                     [0x22, 0xF1, 0xB0] => {
                         [&[0x62, 0xF1, 0xB0, 0x03][..], &(ODOMETER * 10 + 4).to_be_bytes()[1..], &[0x5A]].concat()
                     }
-                    [0x22, 0xF1, 0x87] => [&[0x62, 0xF1, 0x87][..], b"SIMULADOR2"].concat(),
+                    [0x22, 0xF1, 0x87] => [&[0x62, 0xF1, 0x87][..], b"SIMULATOR2"].concat(),
                     [0x22, ..] => refuse(0x31),
                     // The second value is the unit: 0 kilometres, 1 miles.
                     [0x21, 0x10] => {
@@ -483,13 +483,13 @@ impl Simulator {
             0x76A => one(
                 0x4EA,
                 match request {
-                    [0x1A, 0x87] => [&[0x5A, 0x87][..], b"SIMULADOR EXTRA"].concat(),
+                    [0x1A, 0x87] => [&[0x5A, 0x87][..], b"SIMULATOR EXTRA"].concat(),
                     [0x18, ..] => vec![0x58, 0x00],
                     _ => refuse(0x11),
                 },
             ),
             // It identifies itself, but answers nothing about codes, like the real one.
-            0x622 if request == [0x1A, 0x87] => one(0x484, [&[0x5A, 0x87][..], b"SIMULADOR3"].concat()),
+            0x622 if request == [0x1A, 0x87] => one(0x484, [&[0x5A, 0x87][..], b"SIMULATOR3"].concat()),
             // It answers, but does not let its codes be read.
             0x6E0 => one(0x51C, refuse(0x33)),
             // Its left low beam is burnt out (B162C): even if cleared, it comes straight back. It rejects 18
@@ -647,9 +647,9 @@ fn engine(request: &[u8], drive: &Drive, cleared: bool) -> Option<Vec<u8>> {
             status([0x07, 0x05], 0x00, 0x50),
         ]
         .concat(),
-        [0x09, 0x04] => [&[0x49, 0x04, 0x01][..], b"SIMULADO-CAL-01\0"].concat(),
+        [0x09, 0x04] => [&[0x49, 0x04, 0x01][..], b"SIMULATED-CAL-1\0"].concat(),
         [0x09, 0x06] => vec![0x49, 0x06, 0x01, 0xDE, 0xAD, 0xBE, 0xEF],
-        [0x22, 0xF1, 0x87] => [&[0x62, 0xF1, 0x87][..], b"SIMULADOR1"].concat(),
+        [0x22, 0xF1, 0x87] => [&[0x62, 0xF1, 0x87][..], b"SIMULATOR1"].concat(),
         _ => return None,
     })
 }
@@ -726,23 +726,23 @@ fn gearbox(speaks: GearboxSpeaks, request: &[u8], drive: &Drive, cleared: bool) 
         (GearboxSpeaks::Kwp, [0x1A, what]) => {
             let data = match what {
                 0x86 => [&[0; 5][..], &[0x45, 0x11, 0x07, 0x12, 0, 0, 0, 0, 0x12, 0x03, 0x15]].concat(),
-                0x87 => [&[0, 0, 0, 0, 0, 0x11, 0x45, 0x12, 0x07, 0x00][..], b"SIMULADOR1"].concat(),
+                0x87 => [&[0, 0, 0, 0, 0, 0x11, 0x45, 0x12, 0x07, 0x00][..], b"SIMULATOR1"].concat(),
                 0x9A => vec![1, 0, 0, 0x12, 0x03, 0x15, 0, 0, 0, 0],
-                0x9C => [&[1, 0, 0, 0, 0, 0, 0x12, 0x07, 0x00][..], b"SIMULADO07"].concat(),
+                0x9C => [&[1, 0, 0, 0, 0, 0, 0x12, 0x07, 0x00][..], b"SIMULATED7"].concat(),
                 _ => return None,
             };
             Some([vec![0x5A, *what], data].concat())
         }
         (GearboxSpeaks::Uds, [0x22, 0xF1, what]) => {
             let data = match what {
-                0x87 => b"SIMULADOR1".to_vec(),
-                0x88 => b"SIMULADO07".to_vec(),
+                0x87 => b"SIMULATOR1".to_vec(),
+                0x88 => b"SIMULATED7".to_vec(),
                 0x99 => vec![0x20, 0x15, 0x06, 0x02],
                 _ => return None,
             };
             Some([vec![0x62, 0xF1, *what], data].concat())
         }
-        (GearboxSpeaks::ObdOnly, [0x09, 0x04]) => Some([&[0x49, 0x04, 0x01][..], b"SIMULADO-CAL-07\0"].concat()),
+        (GearboxSpeaks::ObdOnly, [0x09, 0x04]) => Some([&[0x49, 0x04, 0x01][..], b"SIMULATED-CAL-7\0"].concat()),
         (GearboxSpeaks::Kwp, [0x21, block]) => {
             Some([vec![0x61, *block], gearbox_block(*block, drive)?].concat())
         }

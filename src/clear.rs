@@ -40,7 +40,7 @@ fn orders(report: &ModuleReport) -> Vec<ClearOrder> {
 
 /// Permanent codes cannot be cleared: they go away by themselves once the engine verifies the repair.
 fn is_permanent(code: &Dtc) -> bool {
-    code.states.iter().all(|s| *s == "permanente")
+    code.states.iter().all(|s| s.en == "permanent")
 }
 
 pub struct Cleared {
@@ -86,25 +86,25 @@ impl Cleared {
         let one = left.len() == 1;
         let left = left.join(", ");
         if self.after.outcome != Outcome::Read {
-            return "Mandé borrar, pero después no pude leer sus códigos. Vuelve a leerlo para saber cómo quedó.".into();
+            return t!("I sent the clear command, but then could not read its codes. Read it again to see how it ended up.", "Mandé borrar, pero después no pude leer sus códigos. Vuelve a leerlo para saber cómo quedó.").into();
         }
         if self.is_clean() {
             return match self.before {
-                0 => "No tenía códigos guardados.".into(),
-                1 => "Se borró 1 código.".into(),
-                n => format!("Se borraron {n} códigos."),
+                0 => t!("It had no stored codes.", "No tenía códigos guardados.").into(),
+                1 => t!("1 code was cleared.", "Se borró 1 código.").into(),
+                n => tf!("{n} codes were cleared.", "Se borraron {n} códigos."),
             };
         }
         if let (false, Some(why)) = (self.accepted, &self.refused) {
-            return format!("El computador no aceptó borrar: {why}. Sigue con {left}.");
+            return tf!("The control unit refused to clear: {why}. It still has {left}.", "El computador no aceptó borrar: {why}. Sigue con {left}.");
         }
         if self.after.codes.iter().all(is_permanent) {
-            return format!("Queda como permanente: {left}. Eso no se puede borrar: se va solo cuando el motor comprueba que la falla ya no está.");
+            return tf!("{left} remains as permanent. It cannot be cleared: it goes away by itself once the engine verifies the fault is gone.", "Queda como permanente: {left}. Eso no se puede borrar: se va solo cuando el motor comprueba que la falla ya no está.");
         }
         if one {
-            format!("El computador aceptó, pero sigue {left}. Lo normal es que esa falla esté presente ahora: primero hay que repararla.")
+            tf!("The control unit accepted, but {left} is still there. Most likely that fault is present right now: it has to be repaired first.", "El computador aceptó, pero sigue {left}. Lo normal es que esa falla esté presente ahora: primero hay que repararla.")
         } else {
-            format!("El computador aceptó, pero siguen {left}. Lo normal es que esas fallas estén presentes ahora: primero hay que repararlas.")
+            tf!("The control unit accepted, but {left} are still there. Most likely those faults are present right now: they have to be repaired first.", "El computador aceptó, pero siguen {left}. Lo normal es que esas fallas estén presentes ahora: primero hay que repararlas.")
         }
     }
 }

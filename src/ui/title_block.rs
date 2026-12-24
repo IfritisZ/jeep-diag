@@ -62,16 +62,16 @@ pub fn show(app: &mut OpenObdApp, ui: &mut Ui, area: Rect) {
 fn cell(app: &mut OpenObdApp, ui: &mut Ui, place: Rect, fact: Fact, value: Option<String>) {
     // The VIN is copied for ordering parts; the odometer has to be located once.
     let action = match (fact, &value) {
-        (Fact::Vin, Some(_)) => Some("Copiar"),
-        (Fact::Odometer, None) if app.vin_asked => Some("Buscarlo"),
+        (Fact::Vin, Some(_)) => Some(t!("Copy", "Copiar")),
+        (Fact::Odometer, None) if app.vin_asked => Some(t!("Find it", "Buscarlo")),
         _ => None,
     };
     let waiting = !app.vin_asked && value.is_none();
     let unknown = match fact {
         _ if waiting => "…",
-        Fact::Vin => "no se pudo leer",
-        Fact::Odometer => "sin ubicar",
-        _ => "sin reconocer",
+        Fact::Vin => t!("could not be read", "no se pudo leer"),
+        Fact::Odometer => t!("not located", "sin ubicar"),
+        _ => t!("not recognised", "sin reconocer"),
     };
     let known = value.is_some();
     let mut style = TextStyle::new(BODY).weight(if known { Weight::Medium } else { Weight::Regular });
@@ -89,7 +89,7 @@ fn cell(app: &mut OpenObdApp, ui: &mut Ui, place: Rect, fact: Fact, value: Optio
 
     let Some(action) = action else { return };
     let ready = fact == Fact::Vin || app.is_idle();
-    let id = ui.make_id(("recuadro", action));
+    let id = ui.make_id(("box", action));
     let response = ui.interact(id, place, Sense::Click);
     if let Some(node) = ui.access(id, rust_glass::accessibility::Role::Button, place) {
         node.label(action);
@@ -114,7 +114,7 @@ fn cell(app: &mut OpenObdApp, ui: &mut Ui, place: Rect, fact: Fact, value: Optio
         match value {
             Some(value) => {
                 ui.ctx.copy_text(value);
-                ui.ctx.toast(Some(Icon::Check), "Número de chasis copiado");
+                ui.ctx.toast(Some(Icon::Check), t!("VIN copied", "Número de chasis copiado"));
             }
             None => app.ask_odometer(),
         }

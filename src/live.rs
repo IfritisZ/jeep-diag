@@ -1,5 +1,6 @@
 //! Live data: what is asked on each pass and how it is stored.
 
+use crate::lang::Text;
 use crate::elm::{Adapter, RequestError};
 use crate::knowledge::Named;
 use crate::pids;
@@ -7,8 +8,8 @@ use crate::request::hex;
 use crate::vehicle::{self, Family, Module, PCM, TCM, read};
 
 pub struct Channel {
-    pub column: &'static str,
-    pub label: &'static str,
+    pub column: Text,
+    pub label: Text,
     pub unit: &'static str,
     /// False if the meaning comes from another version of this gearbox (Mercedes) and has not been compared
     /// with this car yet.
@@ -34,14 +35,14 @@ fn wide(data: &[u8], offset: usize) -> Option<f64> {
     (pair != [0xFF, 0xFF]).then(|| f64::from(u16::from_be_bytes([pair[0], pair[1]])))
 }
 
-const fn engine(id: u8, column: &'static str, label: &'static str, unit: &'static str) -> Channel {
+const fn engine(id: u8, column: Text, label: Text, unit: &'static str) -> Channel {
     Channel { column, label, unit, confirmed: true, source: Source::Engine(id) }
 }
 
 const fn gearbox(
     block: u8,
-    column: &'static str,
-    label: &'static str,
+    column: Text,
+    label: Text,
     unit: &'static str,
     extract: fn(&[u8]) -> Option<f64>,
 ) -> Channel {
@@ -60,38 +61,38 @@ pub const LIMP: usize = 13;
 /// The order of the gearbox bytes comes from the public documentation of the original Mercedes NAG1
 /// (Ultimate-NAG52 project).
 pub const CHANNELS: &[Channel] = &[
-    engine(0x0C, "rpm", "Revoluciones", "RPM"),
-    engine(0x0D, "velocidad", "Velocidad", "km/h"),
+    engine(0x0C, Text::same("rpm"), Text::new("Engine speed", "Revoluciones"), "RPM"),
+    engine(0x0D, Text::new("speed", "velocidad"), Text::new("Speed", "Velocidad"), "km/h"),
     Channel {
-        column: "rpm_por_kmh",
-        label: "RPM por cada km/h",
+        column: Text::new("rpm_per_kmh", "rpm_por_kmh"),
+        label: Text::new("RPM per km/h", "RPM por cada km/h"),
         unit: "",
         confirmed: true,
         source: Source::Computed,
     },
-    engine(0x49, "pedal", "Pedal", "%"),
-    engine(0x04, "carga", "Carga del motor", "%"),
-    engine(0x05, "refrigerante", "Refrigerante", "°C"),
-    engine(0x0B, "admision", "Presión de admisión", "kPa"),
-    engine(0x23, "riel", "Presión del riel", "bar"),
-    engine(0x42, "voltaje", "Voltaje", "V"),
-    engine(0x5C, "aceite_motor", "Aceite del motor", "°C"),
-    engine(0x62, "torque", "Torque entregado", "%"),
-    gearbox(0x30, "tcm_marcha", "Marcha", "", |d| at(d, 10).map(|g| f64::from(g as u8 & 0x0F))),
-    gearbox(0x30, "tcm_marcha_pedida", "Marcha pedida", "", |d| at(d, 10).map(|g| f64::from(g as u8 >> 4))),
-    gearbox(0x30, "tcm_emergencia", "Modo de emergencia", "", |d| at(d, 21).map(|f| f64::from(f as u8 >> 1 & 1))),
-    gearbox(0x30, "tcm_aceite_bruto", "Temp. aceite (sin convertir)", "", |d| at(d, 11)),
-    gearbox(0x30, "tcm_deslizamiento_convertidor", "Patinaje del convertidor", "RPM", |d| wide(d, 0)),
-    gearbox(0x30, "tcm_salida", "Giro de salida", "RPM", |d| wide(d, 16)),
-    gearbox(0x31, "tcm_n2", "Sensor N2", "RPM", |d| wide(d, 0)),
-    gearbox(0x31, "tcm_n3", "Sensor N3", "RPM", |d| wide(d, 2)),
-    gearbox(0x31, "tcm_entrada", "Giro de entrada", "RPM", |d| wide(d, 4)),
-    gearbox(0x31, "tcm_rueda_di", "Rueda del. izq.", "", |d| wide(d, 8)),
-    gearbox(0x31, "tcm_rueda_dd", "Rueda del. der.", "", |d| wide(d, 10)),
-    gearbox(0x31, "tcm_rueda_ti", "Rueda tras. izq.", "", |d| wide(d, 12)),
-    gearbox(0x31, "tcm_rueda_td", "Rueda tras. der.", "", |d| wide(d, 14)),
-    gearbox(0x33, "tcm_presion_cambio", "Presión de cambio", "", |d| wide(d, 2)),
-    gearbox(0x33, "tcm_presion_trabajo", "Presión de trabajo", "", |d| wide(d, 4)),
+    engine(0x49, Text::same("pedal"), Text::same("Pedal"), "%"),
+    engine(0x04, Text::new("load", "carga"), Text::new("Engine load", "Carga del motor"), "%"),
+    engine(0x05, Text::new("coolant", "refrigerante"), Text::new("Coolant", "Refrigerante"), "°C"),
+    engine(0x0B, Text::new("intake", "admision"), Text::new("Intake pressure", "Presión de admisión"), "kPa"),
+    engine(0x23, Text::new("rail", "riel"), Text::new("Rail pressure", "Presión del riel"), "bar"),
+    engine(0x42, Text::new("voltage", "voltaje"), Text::new("Voltage", "Voltaje"), "V"),
+    engine(0x5C, Text::new("engine_oil", "aceite_motor"), Text::new("Engine oil", "Aceite del motor"), "°C"),
+    engine(0x62, Text::same("torque"), Text::new("Torque delivered", "Torque entregado"), "%"),
+    gearbox(0x30, Text::new("tcm_gear", "tcm_marcha"), Text::new("Gear", "Marcha"), "", |d| at(d, 10).map(|g| f64::from(g as u8 & 0x0F))),
+    gearbox(0x30, Text::new("tcm_requested_gear", "tcm_marcha_pedida"), Text::new("Requested gear", "Marcha pedida"), "", |d| at(d, 10).map(|g| f64::from(g as u8 >> 4))),
+    gearbox(0x30, Text::new("tcm_limp_mode", "tcm_emergencia"), Text::new("Limp mode", "Modo de emergencia"), "", |d| at(d, 21).map(|f| f64::from(f as u8 >> 1 & 1))),
+    gearbox(0x30, Text::new("tcm_raw_oil", "tcm_aceite_bruto"), Text::new("Oil temp. (unconverted)", "Temp. aceite (sin convertir)"), "", |d| at(d, 11)),
+    gearbox(0x30, Text::new("tcm_converter_slip", "tcm_deslizamiento_convertidor"), Text::new("Converter slip", "Patinaje del convertidor"), "RPM", |d| wide(d, 0)),
+    gearbox(0x30, Text::new("tcm_output", "tcm_salida"), Text::new("Output speed", "Giro de salida"), "RPM", |d| wide(d, 16)),
+    gearbox(0x31, Text::same("tcm_n2"), Text::same("Sensor N2"), "RPM", |d| wide(d, 0)),
+    gearbox(0x31, Text::same("tcm_n3"), Text::same("Sensor N3"), "RPM", |d| wide(d, 2)),
+    gearbox(0x31, Text::new("tcm_input", "tcm_entrada"), Text::new("Input speed", "Giro de entrada"), "RPM", |d| wide(d, 4)),
+    gearbox(0x31, Text::new("tcm_wheel_fl", "tcm_rueda_di"), Text::new("Front left wheel", "Rueda del. izq."), "", |d| wide(d, 8)),
+    gearbox(0x31, Text::new("tcm_wheel_fr", "tcm_rueda_dd"), Text::new("Front right wheel", "Rueda del. der."), "", |d| wide(d, 10)),
+    gearbox(0x31, Text::new("tcm_wheel_rl", "tcm_rueda_ti"), Text::new("Rear left wheel", "Rueda tras. izq."), "", |d| wide(d, 12)),
+    gearbox(0x31, Text::new("tcm_wheel_rr", "tcm_rueda_td"), Text::new("Rear right wheel", "Rueda tras. der."), "", |d| wide(d, 14)),
+    gearbox(0x33, Text::new("tcm_shift_pressure", "tcm_presion_cambio"), Text::new("Shift pressure", "Presión de cambio"), "", |d| wide(d, 2)),
+    gearbox(0x33, Text::new("tcm_working_pressure", "tcm_presion_trabajo"), Text::new("Working pressure", "Presión de trabajo"), "", |d| wide(d, 4)),
 ];
 
 pub const BLOCKS: [u8; 3] = [0x30, 0x31, 0x33];

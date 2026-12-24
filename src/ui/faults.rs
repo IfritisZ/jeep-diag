@@ -1,5 +1,6 @@
 //! How faults are shown: what is happening, whether it is happening now, and what to check.
 
+use crate::lang::Text;
 use rust_glass::accessibility::Role;
 use rust_glass::context::Cursor;
 use rust_glass::Painter;
@@ -33,19 +34,19 @@ fn mark(p: &mut Painter, center: Vec2, urgency: Urgency) {
 type Brand = Option<&'static str>;
 
 fn title(group: &Group, brand: Brand) -> &'static str {
-    group.guide.and_then(|g| g.title).unwrap_or_else(|| dtc::explain_in(&group.codes[0].code, brand))
+    group.guide.and_then(|g| g.title).map_or_else(|| dtc::explain_in(&group.codes[0].code, brand), Text::get)
 }
 
 /// "1 activo ahora, 2 guardados" (1 active now, 2 stored).
 pub fn tally(codes: &[Dtc]) -> String {
-    const STATES: [(&str, &str, &str); 7] = [
-        ("Activo ahora", "activo ahora", "activos ahora"),
-        ("Intermitente", "intermitente", "intermitentes"),
-        ("Pendiente", "pendiente", "pendientes"),
-        ("Guardado", "guardado", "guardados"),
-        ("Falló antes", "falló antes", "fallaron antes"),
-        ("Sin falla ahora", "sin falla ahora", "sin falla ahora"),
-        ("Sin estado", "sin estado", "sin estado"),
+    const STATES: [(Text, Text, Text); 7] = [
+        (Text::new("Active now", "Activo ahora"), Text::new("active now", "activo ahora"), Text::new("active now", "activos ahora")),
+        (Text::new("Intermittent", "Intermitente"), Text::new("intermittent", "intermitente"), Text::new("intermittent", "intermitentes")),
+        (Text::new("Pending", "Pendiente"), Text::new("pending", "pendiente"), Text::new("pending", "pendientes")),
+        (Text::new("Stored", "Guardado"), Text::new("stored", "guardado"), Text::new("stored", "guardados")),
+        (Text::new("Failed before", "Falló antes"), Text::new("failed before", "falló antes"), Text::new("failed before", "fallaron antes")),
+        (Text::new("Not failing now", "Sin falla ahora"), Text::new("not failing now", "sin falla ahora"), Text::new("not failing now", "sin falla ahora")),
+        (Text::new("No status", "Sin estado"), Text::new("without status", "sin estado"), Text::new("without status", "sin estado")),
     ];
     let count = |state| codes.iter().filter(|c| c.state().0 == state).count();
     let parts = STATES.iter().filter_map(|&(state, one, many)| match count(state) {
@@ -65,7 +66,7 @@ pub fn worst(codes: &[Dtc]) -> Option<Color> {
 fn by_state(codes: &[&Dtc]) -> String {
     let mut sorted: Vec<_> = codes.iter().map(|c| (c.state(), c.display_code())).collect();
     sorted.sort_by_key(|((_, urgency), _)| *urgency);
-    let mut out: Vec<(&str, Vec<String>)> = Vec::new();
+    let mut out: Vec<(Text, Vec<String>)> = Vec::new();
     for ((state, _), code) in sorted {
         match out.iter_mut().find(|(s, _)| *s == state) {
             Some((_, list)) => list.push(code),
@@ -85,7 +86,7 @@ pub fn cards(ui: &mut Ui, module: &Module, codes: &[Dtc], family: Family) {
 
 fn card(ui: &mut Ui, module: &Module, group: &Group, first: bool, brand: Brand) {
     let name = format!("falla {} {}", module.short, group.codes[0].display_code());
-    let toggled = ui.make_id((name.as_str(), "abierta"));
+    let toggled = ui.make_id((name.as_str(), "open"));
     let open = ui.ctx.try_get(toggled).unwrap_or(first);
     look::raised(ui, &name, |ui| {
         ui.spacing = 6.0;
@@ -101,16 +102,16 @@ fn card(ui: &mut Ui, module: &Module, group: &Group, first: bool, brand: Brand) 
         if open {
             let line = ui.allocate(vec2(ui.available_width(), 9.0));
             ui.painter().fill(rect(line.min.x, line.center().y, line.width(), 1.0), 0.0, HAIRLINE);
-            look::note(ui, guide.meaning);
+            look::note(ui, &guide.meaning);
             ui.space(8.0);
-            look::text(ui, "Qué revisar, en orden", BODY, Weight::Semibold, INK);
-            numbered(ui, guide.steps);
+            look::text(ui, t!("What to check, in order", "Qué revisar, en orden"), BODY, Weight::Semibold, INK);
+            numbered(ui, &guide.steps.iter().map(|s| s.get()).collect::<Vec<_>>());
             if let Some(source) = guide.source {
                 ui.space(2.0);
-                look::text(ui, source, SMALL, Weight::Regular, FAINT);
+                look::text(ui, &source, SMALL, Weight::Regular, FAINT);
             }
         }
-        let (label, icon) = if open { ("Ocultar", Icon::ChevronUp) } else { ("Ver qué revisar", Icon::ChevronDown) };
+        let (label, icon) = if open { (t!("Hide", "Ocultar"), Icon::ChevronUp) } else { (t!("See what to check", "Ver qué revisar"), Icon::ChevronDown) };
         if link(ui, label, icon) {
             ui.ctx.set(toggled, !open);
             ui.ctx.request_relayout();
@@ -123,8 +124,8 @@ fn code_row(ui: &mut Ui, code: &Dtc, guided: bool) {
     let r = ui.allocate(vec2(ui.available_width(), 22.0));
     let middle = r.center().y;
     let number = ui.layout_text(&code.display_code(), &TextStyle::new(13.0).weight(Weight::Medium).mono());
-    let detail = guide::detail(&code.code).filter(|_| guided).map(|d| ui.layout_text(d, &TextStyle::new(13.0)));
-    let state = ui.layout_text(state, &TextStyle::new(SMALL).weight(Weight::Medium));
+    let detail = guide::detail(&code.code).filter(|_| guided).map(|d| ui.layout_text(&d, &TextStyle::new(13.0)));
+    let state = ui.layout_text(&state, &TextStyle::new(SMALL).weight(Weight::Medium));
     let left = r.max.x - state.size.x;
     let mut p = ui.painter();
     p.text(vec2(r.min.x, middle - number.size.y / 2.0), &number, INK);
@@ -160,7 +161,7 @@ pub fn summary(ui: &mut Ui, module: &Module, codes: &[Dtc], family: Family) -> b
     const INSET: f32 = 14.0;
     const TEXT: f32 = INSET + 19.0;
     let width = ui.available_width();
-    let head = ui.layout_text(module.name, &TextStyle::new(BODY).weight(Weight::Semibold));
+    let head = ui.layout_text(&module.name, &TextStyle::new(BODY).weight(Weight::Semibold));
     let short = ui.layout_text(module.short, &TextStyle::new(11.0).mono());
     let lines: Vec<_> = guide::groups(codes, family == Family::Wrangler)
         .iter()

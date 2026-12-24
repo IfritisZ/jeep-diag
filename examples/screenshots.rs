@@ -1,11 +1,12 @@
 //! Images of every screen, with no window and the simulated car.
-//! `cargo run --example screenshots -- FOLDER [still|small|live|clear|software|car|lights|cx5|accent|update]`
+//! `cargo run --example screenshots -- FOLDER [still|small|live|clear|software|car|lights|cx5|accent|update] [en|es]`
 
 use std::fs::File;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use openobd::checks::Check;
+use openobd::lang::{self, Language};
 use openobd::settings::SETTINGS;
 use openobd::ui::{OpenObdApp, Page};
 use openobd::vehicle::MODULES;
@@ -69,6 +70,7 @@ fn main() -> Result<(), String> {
     let mut arguments = std::env::args().skip(1);
     let folder = PathBuf::from(arguments.next().ok_or("give the output folder")?);
     let part = arguments.next().unwrap_or_else(|| "still".into());
+    lang::set(Language::from_code(&arguments.next().unwrap_or_default()));
     let (width, height) = if part == "small" { SMALL } else { NORMAL };
     let records = folder.join(format!("records_{part}"));
     std::fs::create_dir_all(&records).map_err(|e| e.to_string())?;

@@ -581,7 +581,7 @@ pub(crate) fn parts(wheels: &[Point; 4]) -> Vec<Part> {
             pen.weight(0.5).path(&[(0.16, 0.20), (0.26, 0.18), (0.40, 0.15), (0.50, 0.10)].map(|(y, r)| on_ring([F + 0.14, y, 0.48], Axis::Y, r, turn)));
         }
     });
-    add(&["Frenos ABS"], [F, -0.70, 0.52], View::degrees(-58.0, 12.0, 1.7), &|pen| {
+    add(&["ABS brakes"], [F, -0.70, 0.52], View::degrees(-58.0, 12.0, 1.7), &|pen| {
         boxed(pen, [F - 0.24, -0.52, 0.76], [0.16, 0.14, 0.14]);
         for wheel in wheels {
             let hub = [wheel[0], wheel[1].signum() * 0.68, wheel[2]];
@@ -589,12 +589,12 @@ pub(crate) fn parts(wheels: &[Point; 4]) -> Vec<Part> {
             pen.weight(0.5).ring(hub, Axis::Y, 0.08, 16);
         }
     });
-    add(&["Freno eléctrico"], [COWL + 0.12, 0.40, 0.90], ENGINE_BAY, &|pen| {
+    add(&["Electric brake"], [COWL + 0.12, 0.40, 0.90], ENGINE_BAY, &|pen| {
         for (x, radius) in [(COWL + 0.04, 0.11), (COWL + 0.16, 0.11), (COWL + 0.28, 0.04)] {
             pen.ring([x, 0.40, 0.84], Axis::X, radius, 18);
         }
     });
-    add(&["Presión de ruedas"], [R, -TIRE_Y, 2.0 * TIRE_RADIUS], View::degrees(-20.0, 10.0, 1.5), &|pen| {
+    add(&["Tyre pressure"], [R, -TIRE_Y, 2.0 * TIRE_RADIUS], View::degrees(-20.0, 10.0, 1.5), &|pen| {
         for wheel in wheels {
             pen.ring(*wheel, Axis::Y, 0.29, 30);
             pen.ring(on_ring(*wheel, Axis::Y, 0.25, 0.125), Axis::Y, 0.02, 10);
@@ -607,7 +607,7 @@ pub(crate) fn parts(wheels: &[Point; 4]) -> Vec<Part> {
         let (sin, cos) = (turn * TAU).sin_cos();
         [steering[0] + radius * sin * 0.42, steering[1] + radius * cos, steering[2] + radius * sin * 0.90]
     };
-    add(&["Dirección"], on_wheel(0.185, 0.25), CABIN, &|pen| {
+    add(&["Steering"], on_wheel(0.185, 0.25), CABIN, &|pen| {
         for radius in [0.185, 0.165] {
             pen.closed(&(0..28).map(|i| on_wheel(radius, i as f32 / 28.0)).collect::<Vec<_>>());
         }
@@ -617,39 +617,39 @@ pub(crate) fn parts(wheels: &[Point; 4]) -> Vec<Part> {
         pen.weight(0.6).path(&[steering, [dash, 0.37, 0.86], [F - 0.16, 0.34, 0.42]]);
         pen.line([F - 0.16, -0.60, 0.38], [F - 0.16, 0.60, 0.38]);
     });
-    add(&["Tablero"], [dash - 0.02, 0.37, 1.16], CABIN, &|pen| {
+    add(&["Dashboard"], [dash - 0.02, 0.37, 1.16], CABIN, &|pen| {
         for y in [0.27, 0.47] {
             pen.ring([dash - 0.02, y, 1.07], Axis::X, 0.065, 20);
             pen.line([dash - 0.02, y, 1.07], [dash - 0.02, y + 0.03, 1.11]);
         }
         pen.path(&[[0.16, 1.0], [0.17, 1.12], [0.26, 1.16], [0.48, 1.16], [0.57, 1.12], [0.58, 1.0]].map(|[y, z]| [dash - 0.02, y, z]));
     });
-    add(&["Proyector de datos"], [dash + 0.14, 0.37, 1.20], CABIN, &|pen| {
+    add(&["Head-up display"], [dash + 0.14, 0.37, 1.20], CABIN, &|pen| {
         pen.closed(&[[COWL - 0.22, 0.25, 1.20], [COWL - 0.22, 0.49, 1.20], [COWL - 0.32, 0.49, 1.29], [COWL - 0.32, 0.25, 1.29]]);
     });
-    add(&["Pantalla central", "Radio y pantalla"], [dash - 0.02, 0.0, 1.13], CABIN, &|pen| {
+    add(&["Centre screen", "Radio and screen"], [dash - 0.02, 0.0, 1.13], CABIN, &|pen| {
         pen.closed(&[[-0.13, 1.0], [0.13, 1.0], [0.13, 1.13], [-0.13, 1.13]].map(|[y, z]| [dash - 0.02, y, z]));
         pen.weight(0.5).closed(&[[-0.115, 1.015], [0.115, 1.015], [0.115, 1.115], [-0.115, 1.115]].map(|[y, z]| [dash - 0.02, y, z]));
     });
-    add(&["Climatización"], [dash - 0.02, -0.58, 1.02], CABIN, &|pen| {
+    add(&["Climate"], [dash - 0.02, -0.58, 1.02], CABIN, &|pen| {
         for y in [-0.64, -0.20, 0.17, 0.66] {
             boxed(pen, [dash, y, 0.97], [0.02, 0.10, 0.045]);
         }
         pen.weight(0.6).cuboid([dash + 0.08, -0.24, 0.66], [dash + 0.24, 0.10, 0.86]);
     });
-    add(&["Carrocería"], [dash + 0.06, -0.62, 0.76], CABIN, &|pen| {
+    add(&["Body"], [dash + 0.06, -0.62, 0.76], CABIN, &|pen| {
         boxed(pen, [dash + 0.06, -0.62, 0.68], [0.06, 0.20, 0.16]);
         pen.weight(0.5);
         for i in 0..4 {
             pen.line([dash + 0.03, -0.70, 0.63 + i as f32 * 0.03], [dash + 0.03, -0.54, 0.63 + i as f32 * 0.03]);
         }
     });
-    add(&["Llave y partida"], [dash - 0.02, 0.62, 0.90], CABIN, &|pen| {
+    add(&["Key and start"], [dash - 0.02, 0.62, 0.90], CABIN, &|pen| {
         pen.ring([dash - 0.02, 0.62, 0.90], Axis::X, 0.024, 14);
         pen.ring([dash - 0.02, 0.62, 0.90], Axis::X, 0.014, 10);
     });
-    add(&["Pasarela"], [dash + 0.05, 0.62, 0.72], CABIN, &|pen| boxed(pen, [dash + 0.05, 0.62, 0.66], [0.04, 0.13, 0.09]));
-    add(&["Selector de marchas"], [F - 1.20, 0.0, 0.88], CABIN, &|pen| {
+    add(&["Gateway"], [dash + 0.05, 0.62, 0.72], CABIN, &|pen| boxed(pen, [dash + 0.05, 0.62, 0.66], [0.04, 0.13, 0.09]));
+    add(&["Gear selector"], [F - 1.20, 0.0, 0.88], CABIN, &|pen| {
         boxed(pen, [F - 1.20, 0.0, 0.62], [0.22, 0.13, 0.07]);
         pen.line([F - 1.20, 0.0, 0.66], [F - 1.18, 0.0, 0.82]);
         pen.ring([F - 1.18, 0.0, 0.85], Axis::Y, 0.034, 14);
@@ -660,26 +660,26 @@ pub(crate) fn parts(wheels: &[Point; 4]) -> Vec<Part> {
         pen.closed(&(0..16).map(|i| on_wheel(0.055, i as f32 / 16.0)).collect::<Vec<_>>());
         pen.closed(&[[-0.56, 0.93], [-0.30, 0.93], [-0.30, 1.02], [-0.56, 1.02]].map(|[y, z]| [dash, y, z]));
     });
-    add(&["Radar delantero"], [NOSE + 0.03, 0.0, 0.735], View::degrees(-65.0, 12.0, 1.8), &|pen| {
+    add(&["Front radar"], [NOSE + 0.03, 0.0, 0.735], View::degrees(-65.0, 12.0, 1.8), &|pen| {
         for radius in [0.03, 0.065, 0.10] {
             pen.ring([NOSE + 0.03, 0.0, 0.735], Axis::X, radius, 22);
         }
     });
-    add(&["Cámara delantera", "Asistencia de manejo"], [BROW + 0.02, 0.0, 1.50], View::degrees(-60.0, 22.0, 1.8), &|pen| {
+    add(&["Front camera", "Driver assistance"], [BROW + 0.02, 0.0, 1.50], View::degrees(-60.0, 22.0, 1.8), &|pen| {
         boxed(pen, [BROW + 0.04, 0.0, 1.50], [0.09, 0.14, 0.05]);
         pen.ring([BROW + 0.09, 0.0, 1.50], Axis::X, 0.018, 12);
     });
-    add(&["Freno de mano"], [F - 1.38, 0.10, 0.72], CABIN, &|pen| {
+    add(&["Parking brake"], [F - 1.38, 0.10, 0.72], CABIN, &|pen| {
         boxed(pen, [F - 1.38, 0.10, 0.665], [0.06, 0.04, 0.015]);
         for y in [-0.70, 0.70] {
             boxed(pen, [R + 0.16, y, TIRE_RADIUS], [0.10, 0.09, 0.09]);
         }
     });
-    add(&["Portalón eléctrico"], [-1.90, 0.60, 1.31], View::degrees(130.0, 20.0, 1.6), &|pen| {
+    add(&["Power tailgate"], [-1.90, 0.60, 1.31], View::degrees(130.0, 20.0, 1.6), &|pen| {
         pen.both_sides(&[[STERN, 0.60, 1.46], [-2.04, 0.62, 1.16]]);
         boxed(pen, [R - 0.76, 0.0, 1.02], [0.06, 0.18, 0.08]);
     });
-    add(&["Tracción 4x4"], [R + 0.22, 0.0, 0.52], BELOW, &|pen| {
+    add(&["4x4 drive"], [R + 0.22, 0.0, 0.52], BELOW, &|pen| {
         for (x, radius) in [(R + 0.32, 0.05), (R + 0.22, 0.10), (R + 0.04, 0.12), (R - 0.08, 0.06)] {
             pen.ring([x, 0.0, TIRE_RADIUS], Axis::X, radius, 18);
         }
@@ -687,23 +687,23 @@ pub(crate) fn parts(wheels: &[Point; 4]) -> Vec<Part> {
             pen.weight(0.5).line([R + 0.32, y, TIRE_RADIUS], [F - 0.05, y, 0.40]);
         }
     });
-    add(&["Batería principal"], [0.0, 0.0, 0.44], BELOW, &|pen| {
+    add(&["Main battery"], [0.0, 0.0, 0.44], BELOW, &|pen| {
         pen.cuboid([F - 0.72, -0.62, 0.28], [R + 0.62, 0.62, 0.42]);
         for i in 1..6 {
             let x = F - 0.72 - i as f32 * 0.226;
             pen.weight(0.5).line([x, -0.62, 0.42], [x, 0.62, 0.42]);
         }
     });
-    add(&["Motor eléctrico", "Sistema híbrido"], [F - 0.10, 0.0, 0.46], ENGINE_BAY, &|pen| {
+    add(&["Electric motor", "Hybrid system"], [F - 0.10, 0.0, 0.46], ENGINE_BAY, &|pen| {
         for y in [-0.14, 0.0, 0.14] {
             pen.ring([F - 0.10, y, 0.40], Axis::Y, 0.12, 22);
         }
     });
-    add(&["Cargador"], [R - 0.42, 0.905, 0.94], View::degrees(130.0, 18.0, 1.7), &|pen| {
+    add(&["Charger"], [R - 0.42, 0.905, 0.94], View::degrees(130.0, 18.0, 1.7), &|pen| {
         pen.ring([R - 0.42, 0.91, 0.94], Axis::Y, 0.065, 20);
         pen.ring([R - 0.42, 0.91, 0.94], Axis::Y, 0.03, 12);
     });
-    add(&["Conexión a internet"], [R + 0.02, 0.0, 1.70], View::degrees(-40.0, 24.0, 1.3), &|pen| {
+    add(&["Internet connection"], [R + 0.02, 0.0, 1.70], View::degrees(-40.0, 24.0, 1.3), &|pen| {
         pen.closed(&[[-1.22, 0.0, 1.635], [-1.37, 0.0, 1.688], [-1.42, 0.0, 1.618]]);
     });
     parts

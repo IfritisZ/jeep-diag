@@ -1867,6 +1867,7 @@ dependencies = [
  "rust-glass",
  "serialport",
  "sha2",
+ "sys-locale",
 ]
 
 [[package]]

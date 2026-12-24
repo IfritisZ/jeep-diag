@@ -87,7 +87,7 @@ fn parts(wheels: &[Point; 4]) -> Vec<Part> {
     let mut parts = suv::parts(wheels);
     for part in &mut parts {
         // These two are drawn on the wheels, which are already in place.
-        if ["Frenos ABS", "Presión de ruedas"].contains(&part.module) {
+        if ["ABS brakes", "Tyre pressure"].contains(&part.module) {
             continue;
         }
         part.anchor = fit(part.anchor);

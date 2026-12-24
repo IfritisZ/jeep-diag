@@ -2,6 +2,7 @@
 //! converted. The files are built by `tools/library.py` from public projects (OBDb, opendbc and
 //! dtc-database); what they say has not been verified with this app.
 
+use crate::lang::{self, Text};
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
@@ -60,16 +61,23 @@ static LIBRARY: LazyLock<Library> = LazyLock::new(|| {
     library
 });
 
-fn fixed(text: String) -> &'static str {
+/// Built only once, it lasts as long as the program.
+pub fn fixed(text: String) -> &'static str {
     Box::leak(text.into_boxed_str())
+}
+
+/// The name of a control unit nobody has named.
+pub fn unnamed(short: &str) -> Text {
+    Text::new(fixed(format!("Control unit {short}")), fixed(format!("Computador {short}")))
 }
 
 /// Two control units of the same type are told apart by their address.
 fn tell_apart(modules: &mut [Module]) {
     let mut count = BTreeMap::new();
     modules.iter().for_each(|m| *count.entry(m.name).or_insert(0) += 1);
-    for module in modules.iter_mut().filter(|m| count[m.name] > 1 && m.address != PCM.address && m.address != TCM.address) {
-        module.name = fixed(format!("{} {}", module.name, module.short));
+    for module in modules.iter_mut().filter(|m| count[&m.name] > 1 && m.address != PCM.address && m.address != TCM.address) {
+        let Text { en, es } = module.name;
+        module.name = Text::new(fixed(format!("{en} {}", module.short)), fixed(format!("{es} {}", module.short)));
     }
 }
 
@@ -84,11 +92,11 @@ fn module(text: &'static str) -> Option<Module> {
     let short = fixed(short(address));
     (!known).then(|| Module {
         short,
-        name: if name.is_empty() { fixed(format!("Computador {short}")) } else { name },
+        name: if name.is_empty() { unnamed(short) } else { name },
         what,
         address,
         speaks_obd: false,
-        basis: "biblioteca pública de autos (OBDb y opendbc); por confirmar en este auto",
+        basis: Text::new("public car library (OBDb and opendbc); to be confirmed on this car", "biblioteca pública de autos (OBDb y opendbc); por confirmar en este auto"),
     })
 }
 
@@ -103,32 +111,32 @@ pub fn short(address: Address) -> String {
     }
 }
 
-fn describe(kind: &str) -> (&'static str, &'static str) {
+fn describe(kind: &str) -> (Text, Text) {
     match kind {
-        "engine" => ("Motor (otro)", "Otro computador del motor."),
-        "transmission" => ("Caja (otro)", "Otro computador de la caja."),
-        "bodyControl" => ("Carrocería", "Luces, seguros y accesorios."),
-        "battery" => ("Batería principal", "La batería que mueve el auto."),
-        "cluster" => ("Tablero", "Relojes, testigos y avisos."),
-        "abs" => ("Frenos ABS", "Frenos y control de estabilidad."),
-        "hybridControl" => ("Sistema híbrido", "Coordina el motor eléctrico y el de combustión."),
-        "motor" => ("Motor eléctrico", "Controla el motor eléctrico."),
-        "charger" => ("Cargador", "Carga la batería principal."),
-        "tpms" => ("Presión de ruedas", "Recibe lo que mandan los sensores de las ruedas."),
-        "steering" => ("Dirección", "La dirección asistida."),
-        "gateway" => ("Pasarela", "Conecta las redes del auto."),
-        "hvac" => ("Climatización", "Aire acondicionado y calefacción."),
-        "airbag" => (AIRBAGS, "Controla los airbags. La app solo lee sus códigos."),
-        "telematics" => ("Conexión a internet", "Llamada de emergencia y servicios en línea."),
-        "vehicleControl" => ("Control del vehículo", "Coordina a los demás computadores."),
-        "allWheelDrive" => ("Tracción 4x4", "Reparte la fuerza entre los ejes."),
-        "driverAssistance" => ("Asistencia de manejo", "Ayudas para mantener la pista y la distancia."),
-        "radar" => ("Radar delantero", "Mide la distancia al auto de adelante."),
-        "camera" => ("Cámara delantera", "Mira las líneas del camino y los autos."),
-        "shifter" => ("Selector de marchas", "Lee la palanca o los botones de la caja."),
-        "booster" => ("Freno eléctrico", "Da la fuerza al pedal del freno."),
-        "hud" => ("Proyector de datos", "Muestra datos en el parabrisas."),
-        _ => ("", "La biblioteca conoce su dirección, pero no dice qué controla."),
+        "engine" => (Text::new("Engine (other)", "Motor (otro)"), Text::new("Another engine control unit.", "Otro computador del motor.")),
+        "transmission" => (Text::new("Gearbox (other)", "Caja (otro)"), Text::new("Another gearbox control unit.", "Otro computador de la caja.")),
+        "bodyControl" => (Text::new("Body", "Carrocería"), Text::new("Lights, locks and accessories.", "Luces, seguros y accesorios.")),
+        "battery" => (Text::new("Main battery", "Batería principal"), Text::new("The battery that moves the car.", "La batería que mueve el auto.")),
+        "cluster" => (Text::new("Dashboard", "Tablero"), Text::new("Gauges, warning lights and messages.", "Relojes, testigos y avisos.")),
+        "abs" => (Text::new("ABS brakes", "Frenos ABS"), Text::new("Brakes and stability control.", "Frenos y control de estabilidad.")),
+        "hybridControl" => (Text::new("Hybrid system", "Sistema híbrido"), Text::new("Coordinates the electric motor and the combustion engine.", "Coordina el motor eléctrico y el de combustión.")),
+        "motor" => (Text::new("Electric motor", "Motor eléctrico"), Text::new("Controls the electric motor.", "Controla el motor eléctrico.")),
+        "charger" => (Text::new("Charger", "Cargador"), Text::new("Charges the main battery.", "Carga la batería principal.")),
+        "tpms" => (Text::new("Tyre pressure", "Presión de ruedas"), Text::new("Receives what the wheel sensors send.", "Recibe lo que mandan los sensores de las ruedas.")),
+        "steering" => (Text::new("Steering", "Dirección"), Text::new("Power steering.", "La dirección asistida.")),
+        "gateway" => (Text::new("Gateway", "Pasarela"), Text::new("Connects the car's networks.", "Conecta las redes del auto.")),
+        "hvac" => (Text::new("Climate", "Climatización"), Text::new("Air conditioning and heating.", "Aire acondicionado y calefacción.")),
+        "airbag" => (Text::same(AIRBAGS), Text::new("Controls the airbags. The app only reads its codes.", "Controla los airbags. La app solo lee sus códigos.")),
+        "telematics" => (Text::new("Internet connection", "Conexión a internet"), Text::new("Emergency call and online services.", "Llamada de emergencia y servicios en línea.")),
+        "vehicleControl" => (Text::new("Vehicle control", "Control del vehículo"), Text::new("Coordinates the other control units.", "Coordina a los demás computadores.")),
+        "allWheelDrive" => (Text::new("4x4 drive", "Tracción 4x4"), Text::new("Splits the power between the axles.", "Reparte la fuerza entre los ejes.")),
+        "driverAssistance" => (Text::new("Driver assistance", "Asistencia de manejo"), Text::new("Helps to keep the lane and the distance.", "Ayudas para mantener la pista y la distancia.")),
+        "radar" => (Text::new("Front radar", "Radar delantero"), Text::new("Measures the distance to the car ahead.", "Mide la distancia al auto de adelante.")),
+        "camera" => (Text::new("Front camera", "Cámara delantera"), Text::new("Watches the road lines and the cars.", "Mira las líneas del camino y los autos.")),
+        "shifter" => (Text::new("Gear selector", "Selector de marchas"), Text::new("Reads the gearbox lever or buttons.", "Lee la palanca o los botones de la caja.")),
+        "booster" => (Text::new("Electric brake", "Freno eléctrico"), Text::new("Gives the brake pedal its assistance.", "Da la fuerza al pedal del freno.")),
+        "hud" => (Text::new("Head-up display", "Proyector de datos"), Text::new("Shows data on the windshield.", "Muestra datos en el parabrisas.")),
+        _ => (Text::same(""), Text::new("The library knows its address, but does not say what it controls.", "La biblioteca conoce su dirección, pero no dice qué controla.")),
     }
 }
 
@@ -309,10 +317,10 @@ impl Signal {
         let value = self.value(data)?;
         let choose = |zero: &str, other: &str| Some(if value == 0.0 { zero } else { other }.to_owned());
         let (value, unit) = match self.unit {
-            "offon" => return choose("apagado", "encendido"),
-            "onoff" => return choose("encendido", "apagado"),
-            "noyes" => return choose("no", "sí"),
-            "yesno" => return choose("sí", "no"),
+            "offon" => return choose(t!("off", "apagado"), t!("on", "encendido")),
+            "onoff" => return choose(t!("on", "encendido"), t!("off", "apagado")),
+            "noyes" => return choose("no", t!("yes", "sí")),
+            "yesno" => return choose(t!("yes", "sí"), "no"),
             "fahrenheit" => ((value - 32.0) / 1.8, "°C"),
             "miles" => (value * 1.609_344, "km"),
             "milesPerHour" => (value * 1.609_344, "km/h"),
@@ -322,12 +330,12 @@ impl Signal {
         let digits = if value.abs() < 10.0 { 2 } else { usize::from(value.abs() < 1000.0) };
         let number = format!("{value:.digits$}");
         let number = if number.contains('.') { number.trim_end_matches('0').trim_end_matches('.') } else { &number };
-        Some(format!("{} {unit}", number.replace('.', ",")).trim_end().to_owned())
+        Some(format!("{} {unit}", lang::decimal(number)).trim_end().to_owned())
     }
 
-    /// In Spanish if it is a common one; otherwise as it comes in the library, in English.
-    pub fn name(&self) -> &'static str {
-        METRICS.iter().find(|(metric, _)| *metric == self.metric).map_or(self.english, |(_, name)| name)
+    /// In both languages if it is a common one; otherwise as it comes in the library, in English.
+    pub fn name(&self) -> Text {
+        METRICS.iter().find(|(metric, _)| *metric == self.metric).map_or(Text::same(self.english), |(_, name)| *name)
     }
 
     /// In kilometres, if it is the odometer.
@@ -370,55 +378,55 @@ const UNITS: [(&str, &str); 36] = [
     ("kiloohms", "kΩ"), ("gallons", "gal"), ("litersPerHour", "L/h"),
 ];
 
-const METRICS: [(&str, &str); 48] = [
-    ("frontLeftTirePressure", "Presión delantera izquierda"),
-    ("frontRightTirePressure", "Presión delantera derecha"),
-    ("rearLeftTirePressure", "Presión trasera izquierda"),
-    ("rearRightTirePressure", "Presión trasera derecha"),
-    ("frontLeftTireTemperature", "Temperatura rueda del. izq."),
-    ("frontRightTireTemperature", "Temperatura rueda del. der."),
-    ("rearLeftTireTemperature", "Temperatura rueda tras. izq."),
-    ("rearRightTireTemperature", "Temperatura rueda tras. der."),
-    ("starterBatteryStateOfCharge", "Carga de la batería de 12 V"),
-    ("starterBatteryVoltage", "Voltaje de la batería de 12 V"),
-    ("odometer", "Odómetro"),
-    ("speed", "Velocidad"),
-    ("gearSelector", "Posición de la palanca"),
-    ("gear", "Marcha"),
-    ("pluggedIn", "Enchufado"),
-    ("isCharging", "Cargando"),
-    ("stateOfCharge", "Carga de la batería principal"),
-    ("stateOfHealth", "Salud de la batería principal"),
-    ("tractionBatteryCurrent", "Corriente de la batería principal"),
-    ("tractionBatteryVoltage", "Voltaje de la batería principal"),
-    ("tractionBatteryCapacity", "Capacidad de la batería principal"),
-    ("electricRange", "Autonomía eléctrica"),
-    ("massAirFlow", "Flujo de aire"),
-    ("fuelTankLevel", "Combustible"),
-    ("fuelRange", "Autonomía"),
-    ("fuelRate", "Consumo"),
-    ("engineOilTemperature", "Aceite del motor"),
-    ("transmissionFluidTemperature", "Aceite de la caja"),
-    ("engineCoolantTemperature", "Refrigerante"),
-    ("intakeAirTemperature", "Aire de admisión"),
-    ("boostPressure", "Presión del turbo"),
-    ("absoluteBoostPressure", "Presión de admisión, absoluta"),
-    ("barometricPressure", "Presión atmosférica"),
-    ("longitudinalAcceleration", "Aceleración a lo largo"),
-    ("lateralAcceleration", "Aceleración de lado"),
-    ("engineSpeed", "Revoluciones"),
-    ("engineLoad", "Carga del motor"),
-    ("absoluteEngineLoad", "Carga absoluta del motor"),
-    ("throttlePosition", "Mariposa"),
-    ("shortTermFuelTrim", "Ajuste de mezcla"),
-    ("commandedLambda", "Mezcla pedida (lambda)"),
-    ("o2Lambda", "Mezcla medida (lambda)"),
-    ("distanceSinceDTCsCleared", "Distancia desde el último borrado"),
-    ("storedDTCCount", "Códigos guardados"),
-    ("checkEngineLightOn", "Check engine"),
-    ("cruiseActive", "Control de crucero"),
-    ("cruiseSetSpeed", "Velocidad del control de crucero"),
-    ("driveMode", "Modo de manejo"),
+const METRICS: [(&str, Text); 48] = [
+    ("frontLeftTirePressure", Text::new("Front left pressure", "Presión delantera izquierda")),
+    ("frontRightTirePressure", Text::new("Front right pressure", "Presión delantera derecha")),
+    ("rearLeftTirePressure", Text::new("Rear left pressure", "Presión trasera izquierda")),
+    ("rearRightTirePressure", Text::new("Rear right pressure", "Presión trasera derecha")),
+    ("frontLeftTireTemperature", Text::new("Front left tyre temp.", "Temperatura rueda del. izq.")),
+    ("frontRightTireTemperature", Text::new("Front right tyre temp.", "Temperatura rueda del. der.")),
+    ("rearLeftTireTemperature", Text::new("Rear left tyre temp.", "Temperatura rueda tras. izq.")),
+    ("rearRightTireTemperature", Text::new("Rear right tyre temp.", "Temperatura rueda tras. der.")),
+    ("starterBatteryStateOfCharge", Text::new("12 V battery charge", "Carga de la batería de 12 V")),
+    ("starterBatteryVoltage", Text::new("12 V battery voltage", "Voltaje de la batería de 12 V")),
+    ("odometer", Text::new("Odometer", "Odómetro")),
+    ("speed", Text::new("Speed", "Velocidad")),
+    ("gearSelector", Text::new("Shifter position", "Posición de la palanca")),
+    ("gear", Text::new("Gear", "Marcha")),
+    ("pluggedIn", Text::new("Plugged in", "Enchufado")),
+    ("isCharging", Text::new("Charging", "Cargando")),
+    ("stateOfCharge", Text::new("Main battery charge", "Carga de la batería principal")),
+    ("stateOfHealth", Text::new("Main battery health", "Salud de la batería principal")),
+    ("tractionBatteryCurrent", Text::new("Main battery current", "Corriente de la batería principal")),
+    ("tractionBatteryVoltage", Text::new("Main battery voltage", "Voltaje de la batería principal")),
+    ("tractionBatteryCapacity", Text::new("Main battery capacity", "Capacidad de la batería principal")),
+    ("electricRange", Text::new("Electric range", "Autonomía eléctrica")),
+    ("massAirFlow", Text::new("Air flow", "Flujo de aire")),
+    ("fuelTankLevel", Text::new("Fuel", "Combustible")),
+    ("fuelRange", Text::new("Range", "Autonomía")),
+    ("fuelRate", Text::new("Fuel rate", "Consumo")),
+    ("engineOilTemperature", Text::new("Engine oil", "Aceite del motor")),
+    ("transmissionFluidTemperature", Text::new("Gearbox oil", "Aceite de la caja")),
+    ("engineCoolantTemperature", Text::new("Coolant", "Refrigerante")),
+    ("intakeAirTemperature", Text::new("Intake air", "Aire de admisión")),
+    ("boostPressure", Text::new("Boost pressure", "Presión del turbo")),
+    ("absoluteBoostPressure", Text::new("Intake pressure, absolute", "Presión de admisión, absoluta")),
+    ("barometricPressure", Text::new("Barometric pressure", "Presión atmosférica")),
+    ("longitudinalAcceleration", Text::new("Acceleration, lengthwise", "Aceleración a lo largo")),
+    ("lateralAcceleration", Text::new("Acceleration, sideways", "Aceleración de lado")),
+    ("engineSpeed", Text::new("Engine speed", "Revoluciones")),
+    ("engineLoad", Text::new("Engine load", "Carga del motor")),
+    ("absoluteEngineLoad", Text::new("Absolute engine load", "Carga absoluta del motor")),
+    ("throttlePosition", Text::new("Throttle", "Mariposa")),
+    ("shortTermFuelTrim", Text::new("Fuel trim", "Ajuste de mezcla")),
+    ("commandedLambda", Text::new("Requested mixture (lambda)", "Mezcla pedida (lambda)")),
+    ("o2Lambda", Text::new("Measured mixture (lambda)", "Mezcla medida (lambda)")),
+    ("distanceSinceDTCsCleared", Text::new("Distance since codes were cleared", "Distancia desde el último borrado")),
+    ("storedDTCCount", Text::new("Stored codes", "Códigos guardados")),
+    ("checkEngineLightOn", Text::same("Check engine")),
+    ("cruiseActive", Text::new("Cruise control", "Control de crucero")),
+    ("cruiseSetSpeed", Text::new("Cruise control speed", "Velocidad del control de crucero")),
+    ("driveMode", Text::new("Drive mode", "Modo de manejo")),
 ];
 
 /// Start of the VIN → make. These are the factory codes of the ISO 3780 standard. For those a factory uses
@@ -479,7 +487,7 @@ const MAKERS: &[(&str, &str)] = &[
 ];
 
 /// The control units found by searching that Mazda's table names.
-pub fn extra(tx: u32) -> Option<&'static str> {
+pub fn extra(tx: u32) -> Option<Text> {
     mazda::EXTRAS.iter().find(|(extra, _)| *extra == tx).map(|(_, name)| *name)
 }
 
@@ -503,7 +511,7 @@ mod tests {
     fn told(short: &str, question: &[u8], data: &[u8]) -> Vec<(&'static str, String)> {
         let address = cx5().modules().iter().find(|m| m.short == short).unwrap().address;
         let asked = cx5().questions(address, Some(2022)).into_iter().filter(|q| q.bytes == question);
-        asked.flat_map(|q| q.signals).filter_map(|s| Some((s.name(), s.text(data)?))).collect()
+        asked.flat_map(|q| q.signals).filter_map(|s| Some((s.name().get(), s.text(data)?))).collect()
     }
 
     #[test]

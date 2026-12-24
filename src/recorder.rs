@@ -11,6 +11,7 @@ use crate::dtc;
 use crate::explore::Finding;
 use crate::knowledge::Named;
 use crate::live::{BLOCKS, CHANNELS, Sample};
+use crate::odometer;
 use crate::pids::Group;
 use crate::request::hex;
 use crate::settings::{Config, Drivetrain};
@@ -28,6 +29,10 @@ fn root_in(home: &Path) -> PathBuf {
     if !new.exists() && old.is_dir() { old } else { new }
 }
 
+fn moment(when: DateTime<Local>) -> String {
+    format!("{} {}", crate::lang::date(when.date_naive()), when.format("%H:%M:%S"))
+}
+
 /// One folder per connection.
 pub struct Session {
     pub folder: PathBuf,
@@ -42,7 +47,7 @@ pub struct Session {
 
 impl Session {
     pub fn create(root: &Path, simulated: bool, now: DateTime<Local>) -> io::Result<Self> {
-        let suffix = if simulated { "_SIMULADOR" } else { "" };
+        let suffix = if simulated { t!("_SIMULATOR", "_SIMULADOR") } else { "" };
         let name = format!("{}{suffix}", now.format("%Y-%m-%d_%H-%M-%S"));
         let folder = root.join(name);
         fs::create_dir_all(&folder)?;
@@ -50,33 +55,33 @@ impl Session {
     }
 
     pub fn traffic_file(&self) -> io::Result<File> {
-        File::options().create(true).append(true).open(self.folder.join("trafico.txt"))
+        File::options().create(true).append(true).open(self.folder.join(t!("traffic.txt", "trafico.txt")))
     }
 
     pub fn new_recording(&mut self, names: &[Named]) -> io::Result<Recording> {
         self.recordings += 1;
-        Recording::create(self.folder.join(format!("datos_{}.csv", self.recordings)), names)
+        Recording::create(self.folder.join(tf!("data_{}.csv", "datos_{}.csv", self.recordings)), names)
     }
 
     /// What a module returned, and below it each change with its time.
     pub fn exploration_file(&mut self, module: &Module, found: &[Finding]) -> io::Result<(PathBuf, File)> {
         self.explorations += 1;
-        let path = self.folder.join(format!("explorar_{}_{}.txt", module.short, self.explorations));
+        let path = self.folder.join(tf!("explore_{}_{}.txt", "explorar_{}_{}.txt", module.short, self.explorations));
         let mut file = File::create(&path)?;
         if self.simulated {
-            writeln!(file, "*** SIMULADOR: estos datos son inventados ***")?;
+            writeln!(file, "{}", tf!("*** SIMULATOR: this data is made up ***", "*** SIMULADOR: estos datos son inventados ***"))?;
         }
-        writeln!(file, "{} · {}\n\nDatos que entrega:", module.short, module.name)?;
+        writeln!(file, "{}", tf!("{} · {}\n\nData it returns:", "{} · {}\n\nDatos que entrega:", module.short, module.name))?;
         for finding in found {
             writeln!(file, "  {}  {}", finding.label(), hex(&finding.data))?;
         }
-        writeln!(file, "\nCambios:")?;
+        writeln!(file, "{}", tf!("\nChanges:", "\nCambios:"))?;
         Ok((path, file))
     }
 
     pub fn write_report(&mut self, report: &FullReport) -> io::Result<PathBuf> {
         self.reports += 1;
-        let path = self.folder.join(format!("informe_{}.txt", self.reports));
+        let path = self.folder.join(tf!("report_{}.txt", "informe_{}.txt", self.reports));
         fs::write(&path, report.text(self.simulated))?;
         Ok(path)
     }
@@ -84,14 +89,13 @@ impl Session {
     /// A copy of the gearbox software, with a note next to it that explains what it is.
     pub fn tcm_dump(&mut self, start: u32, bytes: &[u8]) -> io::Result<PathBuf> {
         self.dumps += 1;
-        let path = self.folder.join(format!("copia_TCM_{}.bin", self.dumps));
+        let path = self.folder.join(tf!("TCM_copy_{}.bin", "copia_TCM_{}.bin", self.dumps));
         fs::write(&path, bytes)?;
-        let note = self.folder.join(format!("copia_TCM_{}.txt", self.dumps));
-        let warning = if self.simulated { "*** SIMULADOR: datos inventados ***\n\n" } else { "" };
+        let note = self.folder.join(tf!("TCM_copy_{}.txt", "copia_TCM_{}.txt", self.dumps));
+        let warning = if self.simulated { t!("*** SIMULATOR: made-up data ***\n\n", "*** SIMULADOR: datos inventados ***\n\n") } else { "" };
         fs::write(
             note,
-            format!(
-                "{warning}Copia del programa de la caja automática (TCM).\n\
+            tf!("{warning}Copy of the automatic gearbox (TCM) software.\nFrom 0x{start:06X}, {} bytes ({} KB).\n\nKeep it safe: if other software is ever loaded into the gearbox, with this copy it is possible to go back to the current one.\n", "{warning}Copia del programa de la caja automática (TCM).\n\
                  Desde 0x{start:06X}, {} bytes ({} KB).\n\n\
                  Guárdala bien: si algún día se carga otro programa en la caja, con esta copia \
                  se puede volver al que tiene ahora.\n",
@@ -105,17 +109,17 @@ impl Session {
     /// The TIPM configuration, and how it changed since this car was first read.
     pub fn config_file(&mut self, config: &Config, changes: &[String]) -> io::Result<()> {
         self.configs += 1;
-        let mut file = File::create(self.folder.join(format!("configuracion_TIPM_{}.txt", self.configs)))?;
+        let mut file = File::create(self.folder.join(tf!("TIPM_configuration_{}.txt", "configuracion_TIPM_{}.txt", self.configs)))?;
         if self.simulated {
-            writeln!(file, "*** SIMULADOR: estos datos son inventados ***")?;
+            writeln!(file, "{}", tf!("*** SIMULATOR: this data is made up ***", "*** SIMULADOR: estos datos son inventados ***"))?;
         }
-        writeln!(file, "Configuración de la central (TIPM), {}\n", Local::now().format("%d-%m-%Y %H:%M:%S"))?;
+        writeln!(file, "{}", tf!("TIPM configuration, {}\n", "Configuración de la central (TIPM), {}\n", moment(Local::now())))?;
         for (block, data) in config {
             writeln!(file, "  21{block:02X}  {}", hex(data))?;
         }
-        writeln!(file, "\nCambios desde la primera lectura de este auto:")?;
+        writeln!(file, "{}", tf!("\nChanges since this car was first read:", "\nCambios desde la primera lectura de este auto:"))?;
         if changes.is_empty() {
-            writeln!(file, "  ninguno")?;
+            writeln!(file, "{}", tf!("  none", "  ninguno"))?;
         }
         for change in changes {
             writeln!(file, "  {change}")?;
@@ -126,7 +130,7 @@ impl Session {
     /// What was there before clearing. How it ended up is noted below it.
     pub fn backup(&mut self, module: &Module, report: &FullReport) -> io::Result<File> {
         self.backups += 1;
-        let path = self.folder.join(format!("antes_de_borrar_{}_{}.txt", module.short, self.backups));
+        let path = self.folder.join(tf!("before_clearing_{}_{}.txt", "antes_de_borrar_{}_{}.txt", module.short, self.backups));
         let mut file = File::create(path)?;
         file.write_all(report.text(self.simulated).as_bytes())?;
         file.sync_all()?;
@@ -145,27 +149,27 @@ pub struct Recording {
 impl Recording {
     fn create(path: PathBuf, names: &[Named]) -> io::Result<Self> {
         let mut file = File::create(&path)?;
-        let header: Vec<String> = ["segundos".to_owned(), "marca".to_owned()]
+        let header: Vec<String> = [t!("seconds", "segundos").to_owned(), t!("mark", "marca").to_owned()]
             .into_iter()
-            .chain(CHANNELS.iter().map(|c| c.column.to_owned()))
+            .chain(CHANNELS.iter().map(|c| c.column.get().to_owned()))
             .chain(BLOCKS.iter().map(|b| format!("tcm_bytes_{b:02X}")))
-            .chain(names.iter().map(|n| n.name.replace([';', '\n', '\r'], " ")))
+            .chain(names.iter().map(|n| odometer::display(&n.name).replace([',', ';', '\n', '\r'], " ")))
             .collect();
-        writeln!(file, "{}", header.join(";"))?;
+        writeln!(file, "{}", header.join(t!(",", ";")))?;
         Ok(Self { path, rows: 0, file })
     }
 
-    /// Semicolons, and decimal commas, so Excel in Spanish opens it properly.
+    /// Commas and decimal points; in Spanish, semicolons and decimal commas. That is how Excel opens each properly.
     pub fn write(&mut self, sample: &Sample) -> io::Result<()> {
-        let decimal = |v: f64| format!("{v:.2}").replace('.', ",");
-        let row: Vec<String> = [decimal(sample.seconds), if sample.marked { "FALLA" } else { "" }.to_owned()]
+        let decimal = |v: f64| crate::lang::decimal(&format!("{v:.2}"));
+        let row: Vec<String> = [decimal(sample.seconds), if sample.marked { t!("FAULT", "FALLA") } else { "" }.to_owned()]
             .into_iter()
             .chain(sample.values.iter().map(|v| v.map(decimal).unwrap_or_default()))
             .chain(sample.raw_blocks.iter().map(|b| b.clone().unwrap_or_default()))
             .chain(sample.named.iter().map(|v| v.map(decimal).unwrap_or_default()))
             .collect();
         self.rows += 1;
-        writeln!(self.file, "{}", row.join(";"))
+        writeln!(self.file, "{}", row.join(t!(",", ";")))
     }
 }
 
@@ -184,19 +188,18 @@ impl FullReport<'_> {
             out.push('\n');
         };
         if simulated {
-            line("*** SIMULADOR: estos datos son inventados ***\n");
+            line(t!("*** SIMULATOR: this data is made up ***\n", "*** SIMULADOR: estos datos son inventados ***\n"));
         }
-        line(&format!("Informe del {}", self.when.format("%d-%m-%Y %H:%M:%S")));
-        line(&format!("Programa: openOBD {}", env!("CARGO_PKG_VERSION")));
-        line("\n== El auto ==");
+        line(&tf!("Report of {}", "Informe del {}", moment(self.when)));
+        line(&tf!("Program: openOBD {}", "Programa: openOBD {}", env!("CARGO_PKG_VERSION")));
+        line(t!("\n== The car ==", "\n== El auto =="));
         for fact in Fact::ALL {
-            line(&format!("{}: {}", fact.label(), self.car.get(fact).as_deref().unwrap_or("sin dato")));
+            line(&format!("{}: {}", fact.label(), self.car.get(fact).as_deref().unwrap_or(t!("no data", "sin dato"))));
         }
-        line(&format!("Batería: {}", self.car.adapter.voltage.as_deref().unwrap_or("sin dato")));
+        line(&tf!("Battery: {}", "Batería: {}", self.car.adapter.voltage.as_deref().unwrap_or(t!("no data", "sin dato"))));
 
         if let Some(d) = Drivetrain::from_config(&self.car.known.config) {
-            line(&format!(
-                "Configurado: rueda de {:.1} cm de alto ({} mm de contorno), diferencial {:.2}, baja {:.2}",
+            line(&tf!("Configured: wheel {:.1} cm high ({} mm circumference), axle ratio {:.2}, low range {:.2}", "Configurado: rueda de {:.1} cm de alto ({} mm de contorno), diferencial {:.2}, baja {:.2}",
                 d.height(),
                 d.tire,
                 f64::from(d.axle) / 1000.0,
@@ -209,8 +212,7 @@ impl FullReport<'_> {
         let shown = |m: &&ModuleReport| wrangler || m.outcome != Outcome::Silent;
         for m in self.modules.iter().filter(shown) {
             line(&format!("\n== {} · {} ==", m.module.short, m.module.name));
-            line(&format!(
-                "Dirección {:03X}/{:03X} ({})",
+            line(&tf!("Address {:03X}/{:03X} ({})", "Dirección {:03X}/{:03X} ({})",
                 m.address.tx,
                 m.address.rx,
                 m.basis()
@@ -218,18 +220,18 @@ impl FullReport<'_> {
             line(&m.summary());
             for code in &m.codes {
                 let text = dtc::explain_in(&code.code, self.car.family.brand());
-                let status = code.raw_status.map(|s| format!(", estado {s:02X}")).unwrap_or_default();
+                let status = code.raw_status.map(|s| tf!(", status {s:02X}", ", estado {s:02X}")).unwrap_or_default();
                 line(&format!("  {}  {text}  [{}{status}]", code.display_code(), code.states_text()));
             }
             if m.never_failed > 0 {
-                line(&format!("  ({} códigos más que nunca han fallado)", m.never_failed));
+                line(&tf!("  ({} more code(s) that have never failed)", "  ({} códigos más que nunca han fallado)", m.never_failed));
             }
             for id in &m.identification {
-                let text = id.text.as_deref().unwrap_or("(no es texto)");
+                let text = id.text.as_deref().unwrap_or(t!("(not text)", "(no es texto)"));
                 line(&format!("  {}: {text}  [{}]", id.label, hex(&id.data)));
             }
             if !m.readings.is_empty() {
-                line("  Datos según la biblioteca pública, sin confirmar en este auto:");
+                line(t!("  Data per the public library, unconfirmed on this car:", "  Datos según la biblioteca pública, sin confirmar en este auto:"));
             }
             for (name, value) in &m.readings {
                 line(&format!("    {name}: {value}"));
@@ -237,7 +239,7 @@ impl FullReport<'_> {
             if wrangler && m.module == TCM && m.outcome != Outcome::Silent {
                 let year = self.car.vin.and_then(model_year);
                 let verdict = Program::of(m).verdict(year);
-                line(&format!("  Programa de la caja: {}. {}", verdict.title(), verdict.text(year)));
+                line(&tf!("  Gearbox software: {}. {}", "  Programa de la caja: {}. {}", verdict.title(), verdict.text(year)));
             }
             for detail in &m.details {
                 line(&format!("    · {detail}"));
@@ -248,11 +250,11 @@ impl FullReport<'_> {
         }
         let silent: Vec<_> = self.modules.iter().filter(|m| !shown(m) && m.module != PCM).map(|m| m.module.short).collect();
         if !silent.is_empty() {
-            line(&format!("\nNo contestaron, y puede que este auto no los traiga: {}.", silent.join(", ")));
+            line(&tf!("\nDid not answer, and this car may not have them: {}.", "\nNo contestaron, y puede que este auto no los traiga: {}.", silent.join(", ")));
         }
 
         if !self.engine.values.is_empty() {
-            line("\n== Sensores del motor ==");
+            line(t!("\n== Engine sensors ==", "\n== Sensores del motor =="));
         }
         for group in Group::ALL {
             let mut values = self.engine.values.iter().filter(|v| v.group == group).peekable();
@@ -264,21 +266,21 @@ impl FullReport<'_> {
             }
         }
         for (id, bytes) in &self.engine.untranslated {
-            line(&format!("  Sin traducir, sensor {id:02X}: {bytes}"));
+            line(&tf!("  Not converted, sensor {id:02X}: {bytes}", "  Sin traducir, sensor {id:02X}: {bytes}"));
         }
         if !self.engine.self_checks.is_empty() {
-            line("\n== Revisiones internas del motor ==");
+            line(t!("\n== Internal engine checks ==", "\n== Revisiones internas del motor =="));
         }
         for check in &self.engine.self_checks {
-            line(&format!("  {}: {}", check.name, if check.complete { "completa" } else { "pendiente" }));
+            line(&format!("  {}: {}", check.name, if check.complete { t!("complete", "completa") } else { t!("pending", "pendiente") }));
         }
         for t in &self.engine.test_results {
-            let result = if t.passed() { "dentro del límite" } else { "FUERA DEL LÍMITE" };
+            let result = if t.passed() { t!("within limits", "dentro del límite") } else { t!("OUT OF LIMITS", "FUERA DEL LÍMITE") };
             let (name, test) = (t.name(), t.test);
-            line(&format!("  {name}, prueba {test:02X}: {result} ({}; límite {} a {})", t.value, t.min, t.max));
+            line(&tf!("  {name}, test {test:02X}: {result} ({}; limits {} to {})", "  {name}, prueba {test:02X}: {result} ({}; límite {} a {})", t.value, t.min, t.max));
         }
         if let Some(frame) = &self.engine.freeze_frame {
-            line(&format!("\n== Foto del momento de la falla {} ==", frame.code));
+            line(&tf!("\n== Snapshot from when fault {} occurred ==", "\n== Foto del momento de la falla {} ==", frame.code));
             for value in &frame.values {
                 line(&format!("  {}: {}", value.name, value.text()));
             }

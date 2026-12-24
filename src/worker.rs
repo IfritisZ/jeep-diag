@@ -1,6 +1,7 @@
 //! The thread that talks to the car. The screen sends it commands and receives events, so it never freezes
 //! waiting for an answer.
 
+use crate::lang::Text;
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -41,15 +42,15 @@ pub enum Target {
 pub struct SimulatedCar {
     /// What it is called after `--simulator`.
     pub id: &'static str,
-    pub label: &'static str,
+    pub label: Text,
     pub target: Target,
 }
 
 impl Target {
     pub const SIMULATED: [SimulatedCar; 3] = [
-        SimulatedCar { id: "wrangler", label: "Jeep Wrangler, con la caja fallando", target: Self::Simulator },
-        SimulatedCar { id: "cx5", label: "Mazda CX-5", target: Self::SimulatedCx5 },
-        SimulatedCar { id: "accent", label: "Hyundai Accent", target: Self::SimulatedAccent },
+        SimulatedCar { id: "wrangler", label: Text::new("Jeep Wrangler, with a failing gearbox", "Jeep Wrangler, con la caja fallando"), target: Self::Simulator },
+        SimulatedCar { id: "cx5", label: Text::same("Mazda CX-5"), target: Self::SimulatedCx5 },
+        SimulatedCar { id: "accent", label: Text::same("Hyundai Accent"), target: Self::SimulatedAccent },
     ];
 
     pub fn is_simulated(&self) -> bool {
@@ -104,16 +105,16 @@ pub enum Choice {
 impl Choice {
     pub fn name(&self) -> &str {
         match self {
-            Self::Known(setting) => setting.name,
+            Self::Known(setting) => &setting.name,
             Self::Learned(learned) => &learned.name,
         }
     }
 
     pub fn state(&self, on: bool) -> &'static str {
         match self {
-            Self::Known(setting) => setting.state(on),
-            Self::Learned(_) if on => "cambiada",
-            Self::Learned(_) => "como estaba",
+            Self::Known(setting) => setting.state(on).get(),
+            Self::Learned(_) if on => t!("changed", "cambiada"),
+            Self::Learned(_) => t!("as it was", "como estaba"),
         }
     }
 }
@@ -171,8 +172,8 @@ pub enum Event {
 /// changed. Over Bluetooth it makes no difference.
 const BAUD_RATES: [u32; 5] = [115_200, 38_400, 9_600, 500_000, 1_000_000];
 
-const NO_CAR: &str = "El adaptador funciona, pero el auto no contesta. Pon la llave en ON (o enciende el motor), \
-                      revisa que el cable esté bien metido y vuelve a leer.";
+const NO_CAR: Text = Text::new("The adapter works, but the car does not answer. Turn the key to ON (or start the engine), check that the cable is fully in and read again.", "El adaptador funciona, pero el auto no contesta. Pon la llave en ON (o enciende el motor), \
+                      revisa que el cable esté bien metido y vuelve a leer.");
 
 type Notify = Arc<dyn Fn(Event) + Send + Sync>;
 
@@ -301,7 +302,7 @@ impl Worker {
         let simulated = target.is_simulated();
         let wifi = matches!(target, Target::Port(name) if name.contains(':'));
         let session = Session::create(&self.root, simulated, Local::now())
-            .map_err(|e| format!("No pude crear la carpeta de registros en {}: {e}", self.root.display()))?;
+            .map_err(|e| tf!("Could not create the records folder in {}: {e}", "No pude crear la carpeta de registros en {}: {e}", self.root.display()))?;
         let mut last_error = String::new();
         let speeds: &[u32] = if simulated || wifi { &BAUD_RATES[..1] } else { &BAUD_RATES };
         for &baud in speeds {
@@ -332,12 +333,12 @@ impl Worker {
                 Err(why) => last_error = why,
             }
         }
-        Err(format!("El puerto abrió, pero no contesta un adaptador compatible ({last_error})."))
+        Err(tf!("The port opened, but no compatible adapter answers ({last_error}).", "El puerto abrió, pero no contesta un adaptador compatible ({last_error})."))
     }
 
     fn with_connection(&mut self, job: impl FnOnce(&Self, &mut Connection) -> Result<(), RequestError>) {
         let Some(mut connection) = self.connection.take() else {
-            self.tell(Event::Error("Primero conecta el adaptador.".into()));
+            self.tell(Event::Error(t!("Connect the adapter first.", "Primero conecta el adaptador.").into()));
             return;
         };
         match job(self, &mut connection) {
@@ -347,7 +348,7 @@ impl Worker {
                 self.connection = Some(connection);
             }
             Err(why) => {
-                self.tell(Event::Error(format!("Se perdió la conexión: {why}.")));
+                self.tell(Event::Error(tf!("The connection was lost: {why}.", "Se perdió la conexión: {why}.")));
                 self.tell(Event::Disconnected);
             }
         }
@@ -396,7 +397,7 @@ impl Worker {
         self.tell(Event::Engine(engine.clone()));
 
         if modules.iter().all(|m| m.outcome == Outcome::Silent) {
-            self.tell(Event::Error(NO_CAR.into()));
+            self.tell(Event::Error(NO_CAR.get().into()));
         }
         let report = FullReport {
             when: Local::now(),
@@ -407,7 +408,7 @@ impl Worker {
         let report = match session.write_report(&report) {
             Ok(path) => Some(path),
             Err(e) => {
-                self.tell(Event::Error(format!("Leí el auto, pero no pude guardar el informe: {e}")));
+                self.tell(Event::Error(tf!("I read the car, but could not save the report: {e}", "Leí el auto, pero no pude guardar el informe: {e}")));
                 None
             }
         };
@@ -477,7 +478,7 @@ impl Worker {
     fn must_be_wrangler(&self, adapter: &Adapter) -> bool {
         let is = adapter.family == Some(Family::Wrangler);
         if !is {
-            self.tell(Event::Error("Esto es solo para el Jeep Wrangler JK. En este auto no hice nada.".into()));
+            self.tell(Event::Error(t!("This is only for the Jeep Wrangler JK. I did nothing on this car.", "Esto es solo para el Jeep Wrangler JK. En este auto no hice nada.").into()));
         }
         is
     }
@@ -491,22 +492,22 @@ impl Worker {
     ) -> Result<Option<(bool, String)>, RequestError> {
         let Connection { adapter, info, session, store } = connection;
         let give_up = |why: String| {
-            self.tell(Event::Error(format!("No borré nada. {why}")));
+            self.tell(Event::Error(tf!("I cleared nothing. {why}", "No borré nada. {why}")));
             Ok(None)
         };
-        const NOT_OFF: &str = "Para borrar, el auto tiene que estar detenido, con la llave en ON y el motor apagado, \
-                               y el motor no lo confirma.";
+        const NOT_OFF: Text = Text::new("To clear, the car has to be stopped, with the key ON and the engine off, and the engine does not confirm it.", "Para borrar, el auto tiene que estar detenido, con la llave en ON y el motor apagado, \
+                               y el motor no lo confirma.");
         if !clear::is_allowed(module) {
-            return give_up("Los códigos de ese computador no se tocan desde esta app.".into());
+            return give_up(t!("This control unit's codes are not touched from this app.", "Los códigos de ese computador no se tocan desde esta app.").into());
         }
         if !clear::engine_is_off(adapter)? {
-            return give_up(NOT_OFF.into());
+            return give_up(NOT_OFF.get().into());
         }
         self.recall_from_car(adapter, store)?;
         let before = vehicle::scan(adapter, module)?;
         if before.outcome != Outcome::Read {
             self.tell(Event::Module(before));
-            return give_up("No pude leer sus códigos, y no se borra algo que no se pudo guardar antes.".into());
+            return give_up(t!("Could not read its codes, and nothing is cleared that could not be saved first.", "No pude leer sus códigos, y no se borra algo que no se pudo guardar antes.").into());
         }
         let is_engine = module == vehicle::PCM;
         let family = adapter.family.unwrap_or(Family::Other);
@@ -520,22 +521,22 @@ impl Worker {
         };
         let mut backup = match session.backup(module, &report) {
             Ok(file) => file,
-            Err(e) => return give_up(format!("No pude guardar el informe de antes: {e}")),
+            Err(e) => return give_up(tf!("Could not save the report beforehand: {e}", "No pude guardar el informe de antes: {e}")),
         };
-        let Some(cleared) = clear::clear(adapter, &before)? else { return give_up(NOT_OFF.into()) };
+        let Some(cleared) = clear::clear(adapter, &before)? else { return give_up(NOT_OFF.get().into()) };
         self.tell(Event::Module(cleared.after.clone()));
         let mut text = cleared.text();
         if is_engine {
             let engine = vehicle::engine_snapshot(adapter)?;
             match engine.warning_light {
-                Some(false) => text.push_str(" El check engine quedó apagado."),
-                Some(true) => text.push_str(" El check engine sigue encendido."),
+                Some(false) => text.push_str(t!(" The check engine light is now off.", " El check engine quedó apagado.")),
+                Some(true) => text.push_str(t!(" The check engine light is still on.", " El check engine sigue encendido.")),
                 None => {}
             }
             self.tell(Event::Engine(engine));
         }
         // The earlier report is already safe; this only adds the result.
-        let _ = writeln!(backup, "\n== Se mandó borrar a las {} ==\n{text}", Local::now().format("%H:%M:%S"));
+        let _ = writeln!(backup, "{}", tf!("\n== Clear command sent at {} ==\n{text}", "\n== Se mandó borrar a las {} ==\n{text}", Local::now().format("%H:%M:%S")));
         Ok(Some((cleared.is_clean(), text)))
     }
 
@@ -570,7 +571,7 @@ impl Worker {
         match session.tcm_dump(dump.start, &dump.bytes) {
             Ok(path) => Ok(Some((path, dump.bytes.len()))),
             Err(e) => {
-                self.tell(Event::Error(format!("Copié el programa, pero no pude guardarlo: {e}")));
+                self.tell(Event::Error(tf!("I copied the software, but could not save it: {e}", "Copié el programa, pero no pude guardarlo: {e}")));
                 Ok(None)
             }
         }
@@ -593,14 +594,14 @@ impl Worker {
             return Ok(None);
         }
         if store.vin.is_none() {
-            return give_up("No pude leer el número de chasis, y sin él no sé de qué auto sería el respaldo.".into());
+            return give_up(t!("Could not read the VIN, and without it I do not know which car the backup would be from.", "No pude leer el número de chasis, y sin él no sé de qué auto sería el respaldo.").into());
         }
         if adapter.generation == Some(vehicle::Generation::Jl) {
-            return give_up("Esto es para el Wrangler JK. Este auto guarda sus opciones de otra forma.".into());
+            return give_up(t!("This is for the Wrangler JK. This car stores its options differently.", "Esto es para el Wrangler JK. Este auto guarda sus opciones de otra forma.").into());
         }
         if !clear::engine_is_off(adapter)? {
-            return give_up("Para esto el auto tiene que estar detenido, con la llave en ON y el motor apagado, \
-                            y el motor no lo confirma.".into());
+            return give_up(t!("For this the car has to be stopped, with the key ON and the engine off, and the engine does not confirm it.", "Para esto el auto tiene que estar detenido, con la llave en ON y el motor apagado, \
+                            y el motor no lo confirma.").into());
         }
         let saved = self.save_config(adapter, session, store)?;
         let Some((choice, on)) = change else {
@@ -610,7 +611,7 @@ impl Worker {
             };
         };
         if let Err(why) = saved {
-            return give_up(format!("No cambié nada. {why}"));
+            return give_up(tf!("I changed nothing. {why}", "No cambié nada. {why}"));
         }
         let (edit, saved) = match &choice {
             Choice::Known(setting) => (Some(setting.edit(on)), setting.is_saved(&store.known.config)),
@@ -620,7 +621,7 @@ impl Worker {
                 (learned.edit(on), photo.clone().any(|f| f.question == [0x21, learned.block]))
             }
         };
-        let Some(edit) = edit else { return give_up("Esa opción no se puede cambiar.".into()) };
+        let Some(edit) = edit else { return give_up(t!("That option cannot be changed.", "Esa opción no se puede cambiar.").into()) };
         let change = settings::change(adapter, edit, saved)?;
         // Shows how it ended up, and records it.
         if let Err(why) = self.save_config(adapter, session, store)? {
@@ -628,12 +629,12 @@ impl Worker {
         }
         let (name, state) = (choice.name(), choice.state(on));
         Ok(Some(match change {
-            Change::Done => (true, format!("{name}: {state}. Cambiado y comprobado.")),
-            Change::Already => (true, format!("{name}: {state}. Ya estaba así, no cambié nada.")),
-            Change::Unchanged(why) => (false, format!("No quedó cambiado. {why} La configuración es la misma de antes.")),
+            Change::Done => (true, tf!("{name}: {state}. Changed and verified.", "{name}: {state}. Cambiado y comprobado.")),
+            Change::Already => (true, tf!("{name}: {state}. It was already like that, I changed nothing.", "{name}: {state}. Ya estaba así, no cambié nada.")),
+            Change::Unchanged(why) => (false, tf!("It was not changed. {why} The configuration is the same as before.", "No quedó cambiado. {why} La configuración es la misma de antes.")),
             Change::Uncertain { before, why } => (
                 false,
-                format!("{why} Revisa que todo funcione y vuelve a leer la configuración. Antes era {}.", hex(&before)),
+                tf!("{why} Check that everything works and read the configuration again. Before, it was {}.", "{why} Revisa que todo funcione y vuelve a leer la configuración. Antes era {}.", hex(&before)),
             ),
         }))
     }
@@ -654,12 +655,12 @@ impl Worker {
             return Ok(None);
         }
         if store.vin.is_none() {
-            self.tell(Event::Error("No pude leer el número de chasis, y sin él no sé de qué auto es la foto.".into()));
+            self.tell(Event::Error(t!("Could not read the VIN, and without it I do not know which car the snapshot is from.", "No pude leer el número de chasis, y sin él no sé de qué auto es la foto.").into()));
             return Ok(None);
         }
         let odometer = odometer::read_from(adapter, &store.known, None)?.filter(|km| *km >= f64::from(odometer::LEAST));
         if odometer.is_none() {
-            self.tell(Event::Error("Primero ubica el odómetro: en Resumen, «Buscarlo». Así la app nunca lo confunde con una opción.".into()));
+            self.tell(Event::Error(t!("First locate the odometer: in Summary, \"Find it\". That way the app never mistakes it for an option.", "Primero ubica el odómetro: en Resumen, «Buscarlo». Así la app nunca lo confunde con una opción.").into()));
         }
         Ok(odometer)
     }
@@ -688,7 +689,7 @@ impl Worker {
         let Some(findings) = self.steady(adapter, store, module)? else { return Ok(None) };
         let count = findings.len();
         if count == 0 {
-            self.tell(Event::Error("Este computador no entregó datos que se puedan comparar.".into()));
+            self.tell(Event::Error(t!("This control unit returned no data that can be compared.", "Este computador no entregó datos que se puedan comparar.").into()));
             return Ok(None);
         }
         store.known.photos.insert(module.short.to_owned(), findings);
@@ -725,10 +726,10 @@ impl Worker {
         self.tell(Event::Config { config: config.clone(), changes: changes.clone() });
         self.tell(Event::Learned(store.known.clone()));
         if SETTINGS.iter().all(|s| s.is_on(&config).is_none()) {
-            return Ok(Err("La central no entregó la configuración como la app la conoce.".into()));
+            return Ok(Err(t!("The TIPM did not return the configuration as the app knows it.", "La central no entregó la configuración como la app la conoce.").into()));
         }
         let written = store.save().and_then(|()| session.config_file(&config, &changes));
-        Ok(written.map_err(|e| format!("No pude guardar el respaldo de la configuración: {e}")))
+        Ok(written.map_err(|e| tf!("Could not save the backup of the configuration: {e}", "No pude guardar el respaldo de la configuración: {e}")))
     }
 
     /// Brings in what was already known about this car.
@@ -746,7 +747,7 @@ impl Worker {
                 self.tell(Event::Learned(store.known.clone()));
             }
             // Without a file nothing is saved, so the one that could not be read is not overwritten either.
-            Err(e) => self.tell(Event::Error(format!("No pude leer lo que ya se sabía de este auto: {e}"))),
+            Err(e) => self.tell(Event::Error(tf!("Could not read what was already known about this car: {e}", "No pude leer lo que ya se sabía de este auto: {e}"))),
         }
     }
 
@@ -774,7 +775,7 @@ impl Worker {
     fn keep(&self, store: &Store) {
         self.tell(Event::Learned(store.known.clone()));
         if let Err(e) = store.save() {
-            self.tell(Event::Error(format!("No pude guardar lo aprendido de este auto: {e}")));
+            self.tell(Event::Error(tf!("Could not save what was learned about this car: {e}", "No pude guardar lo aprendido de este auto: {e}")));
         }
     }
 
@@ -798,7 +799,7 @@ impl Worker {
         let stopped = explore::is_stopped(adapter)?;
         if !stopped {
             self.tell(Event::Error(
-                "Esto solo se puede hacer con el auto detenido y la llave en ON, y el motor no confirma velocidad cero."
+                t!("This can only be done with the car stopped and the key ON, and the engine does not confirm zero speed.", "Esto solo se puede hacer con el auto detenido y la llave en ON, y el motor no confirma velocidad cero.")
                     .into(),
             ));
         }
@@ -928,7 +929,7 @@ impl Worker {
     fn explore(&self, connection: &mut Connection, module: &'static Module, search: bool) -> Result<(), RequestError> {
         let Connection { adapter, session, store, .. } = connection;
         if !explore::is_allowed(module) {
-            self.tell(Event::Error("Los airbags no se exploran: la app solo lee sus códigos.".into()));
+            self.tell(Event::Error(t!("The airbags are not explored: the app only reads their codes.", "Los airbags no se exploran: la app solo lee sus códigos.").into()));
             return Ok(());
         }
         if !self.must_be_stopped(adapter)? {
@@ -968,7 +969,7 @@ impl Worker {
         let mut recording = match session.new_recording(poller.names()) {
             Ok(recording) => recording,
             Err(e) => {
-                self.tell(Event::Error(format!("No pude crear la grabación: {e}")));
+                self.tell(Event::Error(tf!("Could not create the recording: {e}", "No pude crear la grabación: {e}")));
                 return Ok(());
             }
         };
@@ -1000,12 +1001,12 @@ impl Worker {
             }
             let silent_for = sample.seconds - last_answer;
             if let Err(e) = recording.write(&sample) {
-                self.tell(Event::Error(format!("Se detuvo la grabación, no pude escribir en el disco: {e}")));
+                self.tell(Event::Error(tf!("The recording stopped, could not write to the disk: {e}", "Se detuvo la grabación, no pude escribir en el disco: {e}")));
                 break;
             }
             self.tell(Event::Sample(sample));
             if silent_for > PATIENCE {
-                self.tell(Event::Error(format!("Se detuvo la grabación. {NO_CAR}")));
+                self.tell(Event::Error(tf!("The recording stopped. {NO_CAR}", "Se detuvo la grabación. {NO_CAR}")));
                 break;
             }
         }

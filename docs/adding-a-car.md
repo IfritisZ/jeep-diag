@@ -3,8 +3,8 @@
 Most cars need no code: if the model is in [OBDb](https://github.com/OBDb), it is already in the library or enters by
 rebuilding it. Give a car its own list when you know its control units better than the library does.
 
-1. **Try it with the library.** Choose the model, press "Leer todo" and then "Buscar otros". The report
-   (`informe_N.txt`) says which addresses answered. That is the best evidence there is.
+1. **Try it with the library.** Choose the model, press "Read all" and then "Find others". The report
+   (`report_N.txt`) says which addresses answered. That is the best evidence there is.
 2. **List its control units** in `src/vehicle.rs`, as `MAZDA` and `ACCENT` do: short name, name, address, and the
    source of that address. Short names must not repeat in the list, because what is learned is stored under them.
 3. **Recognise it.** If the VIN gives the model, add it to `src/library.rs`, as the CX-5 does. If not, the person

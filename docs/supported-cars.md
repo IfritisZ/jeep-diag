@@ -47,7 +47,7 @@ Accents only the engine and the gearbox answered.
 ## Library cars
 
 About 570 more models from 52 makes, from public projects. **None has been tested with this app.** Many names are in
-English. "Leer todo" asks for the main values; "Leer este", for all of them. For the Wrangler the library adds engine
+English. "Read all" asks for the main values; "Read again", for all of them. For the Wrangler the library adds engine
 data and the gearbox oil temperature, without replacing anything already tested.
 
 ## Any other car

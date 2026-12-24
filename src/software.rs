@@ -3,6 +3,7 @@
 //! The current software numbers are not public, but the service bulletins are, and they are dated. That is
 //! why dates are compared. When that is not enough to know, it says so.
 
+use crate::lang::Text;
 use chrono::{Datelike, Local, NaiveDate, Weekday};
 
 use crate::vehicle::{Identification, ModuleReport};
@@ -16,7 +17,7 @@ pub struct Bulletin {
     pub date: NaiveDate,
     /// The previous update: software from before this date cannot be the latest.
     previous: NaiveDate,
-    pub fixes: &'static str,
+    pub fixes: Text,
 }
 
 const fn date(year: i32, month: u32, day: u32) -> NaiveDate {
@@ -32,7 +33,7 @@ static BULLETINS: [Bulletin; 3] = [
         number: "21-033-14",
         date: date(2014, 10, 22),
         previous: date(2013, 5, 17),
-        fixes: "Corrige un P0730 que se marca sin motivo. En el 2.8 diésel, también marchas que se quedan pegadas al partir y vibración al acelerar.",
+        fixes: Text::new("Fixes a P0730 that is set for no reason. On the 2.8 diesel, also gears that stick when setting off and vibration when accelerating.", "Corrige un P0730 que se marca sin motivo. En el 2.8 diésel, también marchas que se quedan pegadas al partir y vibración al acelerar."),
     },
     // SB-10058533; the previous one is 21-014-14.
     Bulletin {
@@ -41,7 +42,7 @@ static BULLETINS: [Bulletin; 3] = [
         number: "21-035-15",
         date: date(2015, 5, 27),
         previous: date(2014, 4, 16),
-        fixes: "Corrige cambios erráticos en subidas, con remolque o con la baja puesta.",
+        fixes: Text::new("Fixes erratic shifts uphill, when towing or in low range.", "Corrige cambios erráticos en subidas, con remolque o con la baja puesta."),
     },
     // MC-10150549; the previous one is 21-023-14.
     Bulletin {
@@ -50,7 +51,7 @@ static BULLETINS: [Bulletin; 3] = [
         number: "21-026-15",
         date: date(2015, 4, 21),
         previous: date(2014, 7, 18),
-        fixes: "Corrige cambios lentos en subidas o con la baja puesta, y vibración al acelerar.",
+        fixes: Text::new("Fixes slow shifts uphill or in low range, and vibration when accelerating.", "Corrige cambios lentos en subidas o con la baja puesta, y vibración al acelerar."),
     },
 ];
 
@@ -129,7 +130,7 @@ fn decode(question: &[u8], d: &[u8]) -> Facts {
 }
 
 pub fn short_date(date: NaiveDate) -> String {
-    date.format("%d-%m-%Y").to_string()
+    crate::lang::date(date)
 }
 
 /// The answer in words, if it is understood.
@@ -137,10 +138,10 @@ pub fn explain(question: &[u8], data: &[u8]) -> Option<String> {
     let f = decode(question, data);
     let parts = [
         f.number,
-        f.version.map(|v| format!("Versión {v}")),
-        f.written.map(|d| format!("Programa de la semana del {}", short_date(d))),
-        f.built.map(|d| format!("Fabricado el {}", short_date(d))),
-        f.loaded.map(|d| format!("Cargado el {}", short_date(d))),
+        f.version.map(|v| tf!("Version {v}", "Versión {v}")),
+        f.written.map(|d| tf!("Software from the week of {}", "Programa de la semana del {}", short_date(d))),
+        f.built.map(|d| tf!("Made on {}", "Fabricado el {}", short_date(d))),
+        f.loaded.map(|d| tf!("Loaded on {}", "Cargado el {}", short_date(d))),
     ];
     let parts: Vec<_> = parts.into_iter().flatten().collect();
     (!parts.is_empty()).then(|| parts.join(" · "))
@@ -195,11 +196,11 @@ impl Program {
     /// What is known about the software, for display.
     pub fn rows(&self) -> Vec<(&'static str, String)> {
         let rows = [
-            ("Número de programa", self.number.clone()),
-            ("Número de pieza", self.part.clone()),
-            ("Versión", self.version.clone()),
-            ("Hecho en la semana del", self.written.map(short_date)),
-            ("Cargado el", self.loaded.map(short_date)),
+            (t!("Software number", "Número de programa"), self.number.clone()),
+            (t!("Part number", "Número de pieza"), self.part.clone()),
+            (t!("Version", "Versión"), self.version.clone()),
+            (t!("Made in the week of", "Hecho en la semana del"), self.written.map(short_date)),
+            (t!("Loaded on", "Cargado el"), self.loaded.map(short_date)),
         ];
         rows.into_iter().filter_map(|(label, value)| Some((label, value?))).collect()
     }
@@ -208,24 +209,24 @@ impl Program {
 impl Verdict {
     pub fn title(&self) -> &'static str {
         match self {
-            Self::Outdated(_) => "Hay un programa más nuevo",
-            Self::UpToDate(_) => "Parece estar al día",
-            Self::Unknown(_) => "No se sabe si está al día",
+            Self::Outdated(_) => t!("There is newer software", "Hay un programa más nuevo"),
+            Self::UpToDate(_) => t!("Seems up to date", "Parece estar al día"),
+            Self::Unknown(_) => t!("Unknown whether it is up to date", "No se sabe si está al día"),
         }
     }
 
     pub fn text(&self, year: Option<u16>) -> String {
-        let published = |b: &Bulletin| format!("boletín {} de Chrysler, del {}", b.number, short_date(b.date));
+        let published = |b: &Bulletin| tf!("Chrysler bulletin {}, from {}", "boletín {} de Chrysler, del {}", b.number, short_date(b.date));
         match (self, year) {
-            (Self::Outdated(b), _) => format!("Por la fecha, el tuyo es anterior al último: {}. {}", published(b), b.fixes),
+            (Self::Outdated(b), _) => tf!("Going by the date, yours is older than the latest: {}. {}", "Por la fecha, el tuyo es anterior al último: {}. {}", published(b), b.fixes),
             (Self::UpToDate(b), _) => {
-                format!("Por la fecha, ya trae el último que conozco: {}. Para confirmarlo hay que comparar el número.", published(b))
+                tf!("Going by the date, it already has the latest one I know: {}. To confirm it, the number has to be compared.", "Por la fecha, ya trae el último que conozco: {}. Para confirmarlo hay que comparar el número.", published(b))
             }
             (Self::Unknown(Some(b)), _) => {
-                format!("La caja no entregó la fecha de su programa. El último que conozco es el {}. {}", published(b), b.fixes)
+                tf!("The gearbox did not give its software date. The latest one I know is {}. {}", "La caja no entregó la fecha de su programa. El último que conozco es el {}. {}", published(b), b.fixes)
             }
-            (Self::Unknown(None), None) => "No pude leer el chasis, y sin el año no sé qué boletín le toca.".into(),
-            (Self::Unknown(None), Some(year)) => format!("No conozco boletines del programa de la caja para un {year}."),
+            (Self::Unknown(None), None) => t!("Could not read the VIN, and without the year I do not know which bulletin applies.", "No pude leer el chasis, y sin el año no sé qué boletín le toca.").into(),
+            (Self::Unknown(None), Some(year)) => tf!("I know no gearbox software bulletins for a {year}.", "No conozco boletines del programa de la caja para un {year}."),
         }
     }
 }

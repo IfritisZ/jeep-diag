@@ -33,6 +33,7 @@ use crate::explore::Finding;
 use crate::dtc::Dtc;
 use crate::guide::{self, Lamp};
 use crate::knowledge::{Knowledge, Named};
+use crate::lang::{self, Language};
 use crate::link::{self, PortInfo};
 use crate::live::{SPEED, Sample};
 use crate::learn::Learned;
@@ -136,7 +137,7 @@ struct Naming {
 
 impl Naming {
     fn new(module: usize, short: &'static str, question: Vec<u8>, offset: usize, existing: Option<&Named>) -> Self {
-        let decimal = |v: f64| v.to_string().replace('.', ",");
+        let decimal = |v: f64| crate::lang::decimal(&v.to_string());
         Self {
             module,
             short,
@@ -182,14 +183,14 @@ enum Status {
 impl Status {
     fn text(self) -> String {
         match self {
-            Self::NotRead => "sin leer".into(),
-            Self::Silent => "no contestó".into(),
-            Self::NoAccess => "sin acceso".into(),
-            Self::Elsewhere => "conectado".into(),
-            Self::NotFitted => "no lo trae".into(),
-            Self::Clean => "sin códigos".into(),
-            Self::Faults(1) => "1 código".into(),
-            Self::Faults(n) => format!("{n} códigos"),
+            Self::NotRead => t!("not read", "sin leer").into(),
+            Self::Silent => t!("no answer", "no contestó").into(),
+            Self::NoAccess => t!("no access", "sin acceso").into(),
+            Self::Elsewhere => t!("connected", "conectado").into(),
+            Self::NotFitted => t!("not fitted", "no lo trae").into(),
+            Self::Clean => t!("no codes", "sin códigos").into(),
+            Self::Faults(1) => t!("1 code", "1 código").into(),
+            Self::Faults(n) => tf!("{n} codes", "{n} códigos"),
         }
     }
 
@@ -299,6 +300,12 @@ pub struct OpenObdApp {
 }
 
 impl OpenObdApp {
+    /// Everything on the screen changes at once. What was already read keeps the words it was read with.
+    pub fn choose_language(&mut self, language: Language) {
+        lang::set(language);
+        lang::save(&self.root, language);
+    }
+
     pub fn new(root: PathBuf) -> Self {
         let (notify, events) = mpsc::channel();
         let (update_notify, update_events) = mpsc::channel();
@@ -634,8 +641,8 @@ impl OpenObdApp {
         if let Some(check) = self.running.take()
             && self.progress.as_ref().is_none_or(|p| p.verdict.is_none())
         {
-            let findings = vec!["Faltó tiempo o faltaron datos. Repítela siguiendo los pasos.".to_owned()];
-            let title = "Quedó a medias".to_owned();
+            let findings = vec![t!("Not enough time or data. Repeat it following the steps.", "Faltó tiempo o faltaron datos. Repítela siguiendo los pasos.").to_owned()];
+            let title = t!("Left unfinished", "Quedó a medias").to_owned();
             self.verdicts[self.check_index(check)] = Some(Verdict { level: Level::Watch, title, findings });
         }
     }
@@ -665,7 +672,7 @@ impl OpenObdApp {
     fn send(&mut self, command: Command) {
         let delivered = self.commands.as_ref().is_some_and(|c| c.send(command).is_ok());
         if !delivered {
-            self.fail("El programa perdió contacto con su parte que habla con el auto. Ciérralo y ábrelo de nuevo.".into());
+            self.fail(t!("The program lost contact with the part that talks to the car. Close it and open it again.", "El programa perdió contacto con su parte que habla con el auto. Ciérralo y ábrelo de nuevo.").into());
         }
     }
 
@@ -716,10 +723,10 @@ impl OpenObdApp {
                 }
                 Event::ReadStarted => {
                     self.clear_readings();
-                    self.activity = Activity::Reading { name: "Chasis", step: 0, total: self.modules().len() };
+                    self.activity = Activity::Reading { name: t!("VIN", "Chasis"), step: 0, total: self.modules().len() };
                 }
                 Event::Reading { module, step, total } => {
-                    self.activity = Activity::Reading { name: module.name, step, total };
+                    self.activity = Activity::Reading { name: module.name.get(), step, total };
                 }
                 Event::Vin(vin) => self.identify(vin),
                 Event::Family(family) => self.set_family(family),
@@ -736,12 +743,12 @@ impl OpenObdApp {
                 Event::ReadFinished { report } => {
                     self.activity = Activity::Idle;
                     if report.is_some() {
-                        ctx.toast(Some(Icon::Check), "Lectura terminada. El informe quedó guardado.");
+                        ctx.toast(Some(Icon::Check), t!("Reading finished. The report was saved.", "Lectura terminada. El informe quedó guardado."));
                     }
                     self.last_report = report.or(self.last_report.take());
                 }
                 Event::ClearStarted { module } => {
-                    self.activity = Activity::Clearing { name: module.name };
+                    self.activity = Activity::Clearing { name: module.name.get() };
                 }
                 Event::ClearFinished { result } => {
                     self.activity = Activity::Idle;
@@ -757,13 +764,13 @@ impl OpenObdApp {
                     self.activity = Activity::Idle;
                     if let Some((path, bytes)) = saved {
                         self.last_report = Some(path);
-                        ctx.toast(Some(Icon::Check), format!("Copia del programa guardada: {} KB.", bytes / 1024));
+                        ctx.toast(Some(Icon::Check), tf!("Copy of the software saved: {} KB.", "Copia del programa guardada: {} KB.", bytes / 1024));
                     }
                 }
                 Event::ConfigStarted => self.activity = Activity::Configuring,
                 Event::Config { config, changes } => self.config = Some((config, changes)),
                 Event::PhotoTaken { count: Some(count), .. } => {
-                    ctx.toast(Some(Icon::Check), format!("Foto guardada: {count} datos. Ahora cambia una sola cosa."));
+                    ctx.toast(Some(Icon::Check), tf!("Snapshot saved: {count} values. Now change one single thing.", "Foto guardada: {count} datos. Ahora cambia una sola cosa."));
                 }
                 Event::PhotoTaken { count: None, .. } => {}
                 Event::Compared { module, found, other } => {
@@ -784,9 +791,9 @@ impl OpenObdApp {
                 Event::DiscoverFinished { found } => {
                     self.activity = Activity::Idle;
                     match found {
-                        Some(0) => ctx.toast(Some(Icon::Check), "Búsqueda terminada: no hay otros computadores."),
-                        Some(1) => ctx.toast(Some(Icon::Check), "Búsqueda terminada: 1 computador más."),
-                        Some(n) => ctx.toast(Some(Icon::Check), format!("Búsqueda terminada: {n} computadores más.")),
+                        Some(0) => ctx.toast(Some(Icon::Check), t!("Search finished: there are no other control units.", "Búsqueda terminada: no hay otros computadores.")),
+                        Some(1) => ctx.toast(Some(Icon::Check), t!("Search finished: 1 more control unit.", "Búsqueda terminada: 1 computador más.")),
+                        Some(n) => ctx.toast(Some(Icon::Check), tf!("Search finished: {n} more control units.", "Búsqueda terminada: {n} computadores más.")),
                         None => {}
                     }
                 }
@@ -813,7 +820,7 @@ impl OpenObdApp {
                 Event::LiveStopped { rows } => {
                     self.activity = Activity::Idle;
                     self.finish_recording();
-                    ctx.toast(Some(Icon::Check), format!("Grabación guardada: {rows} lecturas"));
+                    ctx.toast(Some(Icon::Check), tf!("Recording saved: {rows} readings", "Grabación guardada: {rows} lecturas"));
                 }
                 Event::ExploreStarted { module } => {
                     self.exploring = self.index_of(module);
@@ -838,11 +845,11 @@ impl OpenObdApp {
                     self.seeking_odometer = false;
                 }
                 Event::OdometerSearched { found: Some(module) } => {
-                    ctx.toast(Some(Icon::Check), format!("Odómetro encontrado. Lo entrega {}.", module.name));
+                    ctx.toast(Some(Icon::Check), tf!("Odometer found. {} returns it.", "Odómetro encontrado. Lo entrega {}.", module.name));
                 }
                 Event::OdometerSearched { found: None } => self.fail(
-                    "Ese número no está entre los datos que entrega el auto. Revisa que sea el total y no el parcial. \
-                     Si está bien, este auto lo guarda donde la app no pregunta."
+                    t!("That number is not in the data the car returns. Check that it is the total and not the trip meter. If it is right, this car stores it where the app does not ask.", "Ese número no está entre los datos que entrega el auto. Revisa que sea el total y no el parcial. \
+                     Si está bien, este auto lo guarda donde la app no pregunta.")
                         .into(),
                 ),
                 Event::Traffic { sent, text } => {
@@ -920,7 +927,7 @@ impl OpenObdApp {
 
     fn mark_fault(&mut self, ctx: &mut Context) {
         self.send(Command::Mark);
-        ctx.toast(Some(Icon::Flash), "Momento marcado");
+        ctx.toast(Some(Icon::Flash), t!("Moment marked", "Momento marcado"));
     }
 
     fn turn_wheels(&mut self, ctx: &mut Context) {
@@ -1012,7 +1019,7 @@ impl App for OpenObdApp {
         odometer_dialog::show(self, ctx);
         car_dialog::show(self, ctx);
         update_dialog::show(self, ctx);
-        alert(ctx, Id::new("error"), &mut self.error_open, "Atención", &self.error, &["Entendido"]);
+        alert(ctx, Id::new("error"), &mut self.error_open, t!("Attention", "Atención"), &self.error, &[t!("Got it", "Entendido")]);
     }
 }
 
@@ -1035,7 +1042,7 @@ fn last_car(root: &Path) -> Config {
 
 /// The last connected car, to show it while there is no connection.
 fn load_car(root: &Path) -> (Family, Body) {
-    let saved = std::fs::read_to_string(root.join("ajustes.txt")).unwrap_or_default();
+    let saved = std::fs::read_to_string(root.join(lang::SETTINGS)).unwrap_or_default();
     let doors = match saved.lines().find_map(|l| l.strip_prefix("puertas=")) {
         Some("4") => Some(Doors::Four),
         Some(_) => Some(Doors::Two),
@@ -1053,13 +1060,11 @@ fn load_car(root: &Path) -> (Family, Body) {
 
 fn save_car(root: &Path, family: Family, body: Body) {
     let text = match (body, family) {
-        (Body::Wrangler(doors), _) => format!("puertas={}\n", if doors == Doors::Four { 4 } else { 2 }),
-        (_, Family::Library(car)) => format!("auto={};{}\n", car.brand(), car.model().unwrap_or_default()),
+        (Body::Wrangler(doors), _) => format!("puertas={}", if doors == Doors::Four { 4 } else { 2 }),
+        (_, Family::Library(car)) => format!("auto={};{}", car.brand(), car.model().unwrap_or_default()),
         _ => return,
     };
-    // It is only the drawing: if it cannot be saved, it is not worth a complaint.
-    let _ = std::fs::create_dir_all(root);
-    let _ = std::fs::write(root.join("ajustes.txt"), text);
+    lang::save_setting(root, &["puertas=", "auto="], &text);
 }
 
 /// Opens a folder or file with the system's program.

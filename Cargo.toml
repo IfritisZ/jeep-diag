@@ -19,6 +19,7 @@ path = "src/main.rs"
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
 ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
 rust-glass = "=0.4.0"
+sys-locale = "0.3"
 serialport = { version = "4.10.1", default-features = false }
 sha2 = "0.10"
 

@@ -100,14 +100,14 @@ impl RequestError {
 impl fmt::Display for RequestError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NoAnswer => write!(f, "sin respuesta"),
+            Self::NoAnswer => write!(f, "{}", tf!("no answer", "sin respuesta")),
             Self::Refused(service, code) => {
-                write!(f, "rechazó el pedido {service:02X}: {}", refusal_text(*code))
+                write!(f, "{}", tf!("rejected request {service:02X}: {}", "rechazó el pedido {service:02X}: {}", refusal_text(*code)))
             }
-            Self::StillPending => write!(f, "pidió más tiempo y no contestó"),
-            Self::Garbled(why) => write!(f, "respuesta incompleta: {why}"),
-            Self::Bus(why) => write!(f, "sin comunicación con el auto ({why})"),
-            Self::Adapter(why) => write!(f, "problema con el adaptador: {why}"),
+            Self::StillPending => write!(f, "{}", tf!("asked for more time and did not answer", "pidió más tiempo y no contestó")),
+            Self::Garbled(why) => write!(f, "{}", tf!("incomplete answer: {why}", "respuesta incompleta: {why}")),
+            Self::Bus(why) => write!(f, "{}", tf!("no communication with the car ({why})", "sin comunicación con el auto ({why})")),
+            Self::Adapter(why) => write!(f, "{}", tf!("problem with the adapter: {why}", "problema con el adaptador: {why}")),
         }
     }
 }
@@ -116,16 +116,16 @@ impl std::error::Error for RequestError {}
 
 fn refusal_text(code: u8) -> String {
     let text = match code {
-        0x10 => "rechazo general",
-        0x11 => "no conoce este servicio",
-        0x12 => "no conoce esta variante",
-        0x13 => "formato incorrecto",
-        0x21 => "ocupado",
-        0x22 => "condiciones no adecuadas",
-        0x31 => "no tiene ese dato",
-        0x33 => "protegido con clave",
-        0x7E..=0x80 => "exige abrir una sesión de diagnóstico, que esta versión no hace",
-        _ => return format!("motivo {code:02X}"),
+        0x10 => t!("general rejection", "rechazo general"),
+        0x11 => t!("does not know this service", "no conoce este servicio"),
+        0x12 => t!("does not know this variant", "no conoce esta variante"),
+        0x13 => t!("wrong format", "formato incorrecto"),
+        0x21 => t!("busy", "ocupado"),
+        0x22 => t!("conditions not met", "condiciones no adecuadas"),
+        0x31 => t!("does not have that value", "no tiene ese dato"),
+        0x33 => t!("locked with a key", "protegido con clave"),
+        0x7E..=0x80 => t!("requires opening a diagnostic session, which this version does not do", "exige abrir una sesión de diagnóstico, que esta versión no hace"),
+        _ => return tf!("reason {code:02X}", "motivo {code:02X}"),
     };
     format!("{text} ({code:02X})")
 }
@@ -410,7 +410,7 @@ impl Adapter {
         if answer.contains("OK") {
             Ok(())
         } else {
-            Err(RequestError::Adapter(format!("no aceptó {command} (contestó «{}»)", answer.trim())))
+            Err(RequestError::Adapter(tf!("did not accept {command} (answered \"{}\")", "no aceptó {command} (contestó «{}»)", answer.trim())))
         }
     }
 
@@ -422,7 +422,7 @@ impl Adapter {
 
     /// Sends a line and waits for the `>` sign with which the adapter says "ready".
     fn exchange(&mut self, line: &str, limit: Duration) -> Result<String, RequestError> {
-        let broken = |e: std::io::Error| RequestError::Adapter(format!("se cortó la conexión ({e})"));
+        let broken = |e: std::io::Error| RequestError::Adapter(tf!("the connection was lost ({e})", "se cortó la conexión ({e})"));
         if self.out_of_step {
             // Drains whatever was left from before, so it is not mistaken for this answer.
             self.link.send(b"\r").map_err(broken)?;
@@ -435,7 +435,7 @@ impl Adapter {
         (self.traffic)(Direction::Received, &text.lines().collect::<Vec<_>>().join(" | "));
         if !complete {
             self.out_of_step = true;
-            return Err(RequestError::Adapter(format!("no contestó a {line}")));
+            return Err(RequestError::Adapter(tf!("did not answer {line}", "no contestó a {line}")));
         }
         Ok(text)
     }
@@ -496,7 +496,7 @@ fn interpret(text: &str, from: Address, request: &dyn Request) -> Result<Vec<u8>
         return Err(failure);
     }
     if upper.contains('?') {
-        return Err(RequestError::Adapter(format!("no entendió {}", request.hex())));
+        return Err(RequestError::Adapter(tf!("did not understand {}", "no entendió {}", request.hex())));
     }
     Err(RequestError::NoAnswer)
 }
@@ -525,13 +525,13 @@ fn reassemble(text: &str, from: Address) -> Result<Vec<Vec<u8>>, String> {
             0 => {
                 let length = usize::from(first & 0x0F);
                 let body = data.get(1..1 + length).filter(|b| !b.is_empty());
-                messages.push(body.ok_or("largo imposible")?.to_vec());
+                messages.push(body.ok_or(t!("impossible length", "largo imposible"))?.to_vec());
             }
             1 => {
                 if partial.is_some() {
-                    return Err("empezó otro mensaje antes de terminar el anterior".into());
+                    return Err(t!("started another message before finishing the previous one", "empezó otro mensaje antes de terminar el anterior").into());
                 }
-                let second = *data.get(1).ok_or("primer trozo cortado")?;
+                let second = *data.get(1).ok_or(t!("first frame cut short", "primer trozo cortado"))?;
                 partial = Some(Partial {
                     total: usize::from(first & 0x0F) << 8 | usize::from(second),
                     data: data[2..].to_vec(),
@@ -539,9 +539,9 @@ fn reassemble(text: &str, from: Address) -> Result<Vec<Vec<u8>>, String> {
                 });
             }
             2 => {
-                let mut p = partial.take().ok_or("llegó un trozo suelto")?;
+                let mut p = partial.take().ok_or(t!("a stray frame arrived", "llegó un trozo suelto"))?;
                 if first & 0x0F != p.next {
-                    return Err(format!("falta el trozo {:X}", p.next));
+                    return Err(tf!("frame {:X} is missing", "falta el trozo {:X}", p.next));
                 }
                 p.data.extend_from_slice(&data[1..]);
                 p.next = (p.next + 1) & 0x0F;
@@ -556,7 +556,7 @@ fn reassemble(text: &str, from: Address) -> Result<Vec<Vec<u8>>, String> {
         }
     }
     match partial {
-        Some(p) => Err(format!("llegaron {} de {} bytes", p.data.len(), p.total)),
+        Some(p) => Err(tf!("{} of {} bytes arrived", "llegaron {} de {} bytes", p.data.len(), p.total)),
         None => Ok(messages),
     }
 }

@@ -19,8 +19,7 @@ impl SerialLink {
             .open()
             .map(Self)
             .map_err(|e| {
-                format!(
-                    "No pude abrir {name}: {e}. Revisa que el adaptador esté enchufado \
+                tf!("Could not open {name}: {e}. Check that the adapter is plugged in and that no other program (AppCar, FORScan) is using it.", "No pude abrir {name}: {e}. Revisa que el adaptador esté enchufado \
                      y que ningún otro programa (AppCar, FORScan) lo esté usando."
                 )
             })
@@ -50,9 +49,9 @@ pub const WIFI: &str = "192.168.0.10:35000";
 impl WifiLink {
     pub fn open(address: &str) -> Result<Self, String> {
         let fail = |e: io::Error| {
-            format!("No pude hablar con {address}: {e}. Conecta este computador a la red Wi-Fi del adaptador y prueba de nuevo.")
+            tf!("Could not talk to {address}: {e}. Connect this computer to the adapter's Wi-Fi network and try again.", "No pude hablar con {address}: {e}. Conecta este computador a la red Wi-Fi del adaptador y prueba de nuevo.")
         };
-        let place = address.to_socket_addrs().map_err(fail)?.next().ok_or_else(|| format!("No encuentro {address}."))?;
+        let place = address.to_socket_addrs().map_err(fail)?.next().ok_or_else(|| tf!("Cannot find {address}.", "No encuentro {address}."))?;
         let stream = TcpStream::connect_timeout(&place, Duration::from_secs(4)).map_err(fail)?;
         stream.set_read_timeout(Some(Duration::from_millis(20))).map_err(fail)?;
         stream.set_nodelay(true).map_err(fail)?;

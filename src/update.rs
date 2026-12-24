@@ -10,6 +10,7 @@
 //! with `jeep-diag 1` and a Mac package holding `Jeep Diag.app`, so releases keep that format; this version
 //! accepts both names.
 
+use crate::lang::{self, Language, Text};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -58,27 +59,31 @@ struct Package {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Release {
     pub version: Version,
-    pub notes: Vec<String>,
+    /// What changed, in each language.
+    notes_es: Vec<String>,
+    notes_en: Vec<String>,
     packages: Vec<Package>,
 }
 
 impl Release {
     pub fn open(manifest: &[u8], signature: &str, key: &str) -> Result<Self, String> {
-        const BAD: &str = "La versión publicada no está firmada por nosotros. No se instala.";
-        let key = from_hex(key.trim()).and_then(|k| VerifyingKey::from_bytes(&k.try_into().ok()?).ok()).ok_or(BAD)?;
-        let signature = from_hex(signature.trim()).and_then(|s| Signature::from_slice(&s).ok()).ok_or(BAD)?;
-        key.verify_strict(manifest, &signature).map_err(|_| BAD)?;
-        std::str::from_utf8(manifest).ok().and_then(Self::parse).ok_or("No entiendo el listado de la versión nueva.".into())
+        const BAD: Text = Text::new("The published version is not signed by us. It is not installed.", "La versión publicada no está firmada por nosotros. No se instala.");
+        let key = from_hex(key.trim()).and_then(|k| VerifyingKey::from_bytes(&k.try_into().ok()?).ok()).ok_or(BAD.get())?;
+        let signature = from_hex(signature.trim()).and_then(|s| Signature::from_slice(&s).ok()).ok_or(BAD.get())?;
+        key.verify_strict(manifest, &signature).map_err(|_| BAD.get())?;
+        std::str::from_utf8(manifest).ok().and_then(Self::parse).ok_or(t!("I do not understand the new version's list.", "No entiendo el listado de la versión nueva.").into())
     }
 
     fn parse(text: &str) -> Option<Self> {
         let mut lines = text.lines();
         ["openobd 1", "jeep-diag 1"].contains(&lines.next()?).then_some(())?;
         let version = Version::parse(lines.next()?.strip_prefix("version ")?)?;
-        let (mut notes, mut packages) = (Vec::new(), Vec::new());
+        let (mut notes_es, mut notes_en, mut packages) = (Vec::new(), Vec::new(), Vec::new());
         for line in lines {
             if let Some(note) = line.strip_prefix("nota ") {
-                notes.push(note.to_owned());
+                notes_es.push(note.to_owned());
+            } else if let Some(note) = line.strip_prefix("note ") {
+                notes_en.push(note.to_owned());
             } else if let Some(package) = line.strip_prefix("archivo ") {
                 let [system, name, size, hash] = package.split(' ').collect::<Vec<_>>()[..] else { return None };
                 let plain = name.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
@@ -87,7 +92,15 @@ impl Release {
                 packages.push(Package { system: system.into(), name: name.into(), size, hash: hash.into() });
             }
         }
-        Some(Self { version, notes, packages })
+        Some(Self { version, notes_es, notes_en, packages })
+    }
+
+    /// What changed, in the language in use if it was written in it.
+    pub fn notes(&self) -> &[String] {
+        match lang::current() {
+            Language::English if !self.notes_en.is_empty() => &self.notes_en,
+            _ => &self.notes_es,
+        }
     }
 
     fn package(&self) -> Option<&Package> {
@@ -122,7 +135,7 @@ fn newer(release: Release, current: Version) -> Option<Release> {
 /// stays.
 pub fn install(release: &Release) -> Result<PathBuf, String> {
     let installed = installed()?;
-    let package = release.package().ok_or("Esta versión no está para este computador.")?;
+    let package = release.package().ok_or(t!("This version is not available for this computer.", "Esta versión no está para este computador."))?;
     let bytes = download(&format!("{RELEASES}/download/v{}/{}", release.version, package.name), package.size)?;
     check_package(package, &bytes)?;
     replace(&installed, &bytes, cfg!(target_os = "macos"))?;
@@ -131,28 +144,28 @@ pub fn install(release: &Release) -> Result<PathBuf, String> {
 
 fn check_package(package: &Package, bytes: &[u8]) -> Result<(), String> {
     if bytes.len() != package.size || !hex(&Sha256::digest(bytes)).eq_ignore_ascii_case(&package.hash) {
-        return Err("La descarga llegó incompleta o cambiada. No se instaló.".into());
+        return Err(t!("The download arrived incomplete or altered. It was not installed.", "La descarga llegó incompleta o cambiada. No se instaló.").into());
     }
     Ok(())
 }
 
 /// What gets replaced: the whole app on Mac, the program elsewhere.
 fn installed() -> Result<PathBuf, String> {
-    let program = std::env::current_exe().map_err(|e| format!("No sé dónde está instalada la app: {e}"))?;
+    let program = std::env::current_exe().map_err(|e| tf!("I do not know where the app is installed: {e}", "No sé dónde está instalada la app: {e}"))?;
     if !cfg!(target_os = "macos") {
         return Ok(program);
     }
     if program.components().any(|c| c.as_os_str() == "AppTranslocation") {
-        return Err("Mueve la app a la carpeta Aplicaciones, ábrela desde ahí y vuelve a actualizar.".into());
+        return Err(t!("Move the app to the Applications folder, open it from there and update again.", "Mueve la app a la carpeta Aplicaciones, ábrela desde ahí y vuelve a actualizar.").into());
     }
     let app = program.ancestors().nth(3).filter(|a| a.extension().is_some_and(|e| e == "app"));
-    app.map(Path::to_owned).ok_or("Esta copia no es la app empaquetada, así que no se actualiza sola.".into())
+    app.map(Path::to_owned).ok_or(t!("This copy is not the packaged app, so it does not update itself.", "Esta copia no es la app empaquetada, así que no se actualiza sola.").into())
 }
 
 /// Prepares the new one next to it and only then swaps the names.
 fn replace(installed: &Path, bytes: &[u8], is_app: bool) -> Result<(), String> {
-    let folder = installed.parent().ok_or("No sé en qué carpeta está la app.")?;
-    let failed = |e: std::io::Error| format!("No pude actualizar en {}: {e}. Sigue la versión de antes.", folder.display());
+    let folder = installed.parent().ok_or(t!("I do not know which folder the app is in.", "No sé en qué carpeta está la app."))?;
+    let failed = |e: std::io::Error| tf!("Could not update in {}: {e}. The previous version stays.", "No pude actualizar en {}: {e}. Sigue la versión de antes.", folder.display());
     let work = folder.join(format!(".openobd-{}", std::process::id()));
     std::fs::create_dir(&work).map_err(failed)?;
     let result = prepare(&work, bytes, is_app).and_then(|new| {
@@ -170,7 +183,7 @@ fn replace(installed: &Path, bytes: &[u8], is_app: bool) -> Result<(), String> {
 }
 
 fn prepare(work: &Path, bytes: &[u8], is_app: bool) -> Result<PathBuf, String> {
-    let failed = |e: std::io::Error| format!("No pude preparar la versión nueva: {e}.");
+    let failed = |e: std::io::Error| tf!("Could not prepare the new version: {e}.", "No pude preparar la versión nueva: {e}.");
     let file = work.join("descarga");
     std::fs::write(&file, bytes).map_err(failed)?;
     if !is_app {
@@ -184,14 +197,14 @@ fn prepare(work: &Path, bytes: &[u8], is_app: bool) -> Result<PathBuf, String> {
         .into_iter()
         .find(|(app, program)| status.success() && app.join("Contents/MacOS").join(program).is_file())
         .map(|(app, _)| app)
-        .ok_or("La versión nueva no trae la app completa.".into())
+        .ok_or(t!("The new version does not contain the whole app.", "La versión nueva no trae la app completa.").into())
 }
 
 /// "openOBD.app" → "openOBD (anterior).app"
 fn previous(installed: &Path) -> PathBuf {
     let stem = installed.file_stem().unwrap_or_default().to_string_lossy();
     let extension = installed.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
-    installed.with_file_name(format!("{stem} (anterior){extension}"))
+    installed.with_file_name(tf!("{stem} (previous){extension}", "{stem} (anterior){extension}"))
 }
 
 fn remove(path: &Path) -> std::io::Result<()> {
@@ -223,9 +236,9 @@ fn download(url: &str, largest: usize) -> Result<Vec<u8>, String> {
         .stderr(Stdio::null());
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000); // no black window
-    let output = command.output().map_err(|e| format!("No pude usar curl para descargar: {e}."))?;
+    let output = command.output().map_err(|e| tf!("Could not use curl to download: {e}.", "No pude usar curl para descargar: {e}."))?;
     if !output.status.success() || output.stdout.len() > largest {
-        return Err("No pude descargar la versión nueva. Revisa internet e intenta otra vez.".into());
+        return Err(t!("Could not download the new version. Check the internet connection and try again.", "No pude descargar la versión nueva. Revisa internet e intenta otra vez.").into());
     }
     Ok(output.stdout)
 }
@@ -242,7 +255,7 @@ mod tests {
     use super::*;
     use ed25519_dalek::{Signer, SigningKey};
 
-    const LIST: &str = "jeep-diag 1\nversion 9.0.1\nnota Algo nuevo\n\
+    const LIST: &str = "jeep-diag 1\nversion 9.0.1\nnota Algo nuevo\nnote Something new\n\
                         archivo macos a.tar.gz 4 X\narchivo windows b.exe 4 X\narchivo linux c 4 X\n";
 
     fn signed(text: &str) -> (String, String) {
@@ -254,7 +267,7 @@ mod tests {
     fn only_our_signature_is_accepted() {
         let (signature, key) = signed(LIST);
         let release = Release::open(LIST.as_bytes(), &signature, &key).unwrap();
-        assert_eq!((release.version, release.notes.len()), (Version(9, 0, 1), 1));
+        assert_eq!((release.version, release.notes()), (Version(9, 0, 1), &["Algo nuevo".to_owned()][..]));
         // A single change in the list, or another key.
         assert!(Release::open(LIST.replace("9.0.1", "9.0.2").as_bytes(), &signature, &key).is_err());
         assert!(Release::open(LIST.as_bytes(), &signature, PUBLIC_KEY).is_err());

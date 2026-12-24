@@ -2,23 +2,24 @@
 //! its own closed list, are the copy of the gearbox software ([`crate::backup`]) and the car's options
 //! ([`crate::settings`]), the only part that configures anything.
 
+use crate::lang::Text;
 use std::fmt;
 
 /// Diagnostic services that only read. A [`ReadRequest`] cannot carry anything else: no session change (10),
 /// no reset (11), no writes (2E, 3B, 3D), no routines (30, 31), no programming (34, 36).
-pub const READ_SERVICES: &[(u8, &str)] = &[
-    (0x01, "OBD: datos actuales"),
-    (0x02, "OBD: foto del momento de la falla"),
-    (0x03, "OBD: códigos guardados"),
-    (0x06, "OBD: resultados de las revisiones internas"),
-    (0x07, "OBD: códigos pendientes"),
-    (0x09, "OBD: identificación"),
-    (0x0A, "OBD: códigos permanentes"),
-    (0x18, "KWP2000: códigos"),
-    (0x19, "UDS: códigos"),
-    (0x1A, "KWP2000: identificación"),
-    (0x21, "KWP2000: datos"),
-    (0x22, "UDS: datos"),
+pub const READ_SERVICES: &[(u8, Text)] = &[
+    (0x01, Text::new("OBD: current data", "OBD: datos actuales")),
+    (0x02, Text::new("OBD: fault snapshot", "OBD: foto del momento de la falla")),
+    (0x03, Text::new("OBD: stored codes", "OBD: códigos guardados")),
+    (0x06, Text::new("OBD: internal check results", "OBD: resultados de las revisiones internas")),
+    (0x07, Text::new("OBD: pending codes", "OBD: códigos pendientes")),
+    (0x09, Text::new("OBD: identification", "OBD: identificación")),
+    (0x0A, Text::new("OBD: permanent codes", "OBD: códigos permanentes")),
+    (0x18, Text::new("KWP2000: codes", "KWP2000: códigos")),
+    (0x19, Text::new("UDS: codes", "UDS: códigos")),
+    (0x1A, Text::new("KWP2000: identification", "KWP2000: identificación")),
+    (0x21, Text::new("KWP2000: data", "KWP2000: datos")),
+    (0x22, Text::new("UDS: data", "UDS: datos")),
 ];
 
 /// Something that can be sent to one of the car's control units.
@@ -75,8 +76,8 @@ pub enum Blocked {
 impl fmt::Display for Blocked {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NotARead(s) => write!(f, "bloqueado: el servicio {s:02X} no es de lectura"),
-            Self::BadLength(n) => write!(f, "bloqueado: largo de petición inválido ({n})"),
+            Self::NotARead(s) => write!(f, "{}", tf!("blocked: service {s:02X} is not a read", "bloqueado: el servicio {s:02X} no es de lectura")),
+            Self::BadLength(n) => write!(f, "{}", tf!("blocked: invalid request length ({n})", "bloqueado: largo de petición inválido ({n})")),
         }
     }
 }

@@ -22,7 +22,7 @@ type Requests = Arc<Mutex<Vec<Vec<u8>>>>;
 fn connect(simulator: Simulator) -> (Adapter, Requests) {
     let requests = simulator.request_log();
     let (mut adapter, info) = Adapter::start(Box::new(simulator), Box::new(|_, _| {})).unwrap();
-    assert!(info.name.contains("SIMULADOR"));
+    assert!(info.name.contains("SIMULATOR"));
     assert_eq!(info.voltage.as_deref(), Some("14.1V"));
     // The first thing the app does, even if nobody answers with the key OFF.
     let _ = vehicle::read_vin(&mut adapter);
@@ -95,7 +95,7 @@ fn each_module_reports_its_own_situation() {
     assert_eq!((lamp.outcome, lamp.codes.len(), lamp.codes[0].code.as_str()), (Outcome::Read, 1, "B162C"));
     // It is only read with 18 00: it rejects 18 02, like the real TIPM.
     let trail = lamp.details.join("\n");
-    assert!(trail.contains("1 códigos"), "{trail}");
+    assert!(trail.contains("1 code(s)"), "{trail}");
     assert_eq!(scan("ORC").outcome, Outcome::AnswersButNoCodes);
     assert_eq!(scan("RADIO").outcome, Outcome::Silent);
 }
@@ -108,7 +108,7 @@ fn a_lost_piece_never_becomes_a_clean_result() {
     let report = vehicle::scan(&mut adapter, TCM).unwrap();
     assert_eq!(report.outcome, Outcome::AnswersButNoCodes);
     assert!(report.codes.is_empty());
-    assert!(!report.summary().contains("Sin códigos"));
+    assert!(!report.summary().contains("No codes"));
     assert_eq!(vehicle::read_vin(&mut adapter).unwrap(), None);
 }
 
@@ -128,16 +128,16 @@ fn vin_and_engine_sensors() {
     let engine = vehicle::engine_snapshot(&mut adapter).unwrap();
     let find = |name: &str| engine.values.iter().find(|v| v.name == name).map(|v| v.text());
     assert_eq!(engine.warning_light, Some(true));
-    assert_eq!(find("Refrigerante").as_deref(), Some("88 °C"));
-    assert_eq!(find("Voltaje del computador").as_deref(), Some("14,1 V"));
-    assert_eq!(find("Recorrido desde el último borrado").as_deref(), Some("212 km"));
+    assert_eq!(find("Coolant").as_deref(), Some("88 °C"));
+    assert_eq!(find("Control unit voltage").as_deref(), Some("14.1 V"));
+    assert_eq!(find("Distance since codes were cleared").as_deref(), Some("212 km"));
     assert_eq!(engine.untranslated, [(0x1C, "06".to_owned())]);
-    assert_eq!(find("Escape, sensor 1").as_deref(), Some("270 °C"));
-    assert_eq!(find("Escape, sensor 3"), None);
+    assert_eq!(find("Exhaust, sensor 1").as_deref(), Some("270 °C"));
+    assert_eq!(find("Exhaust, sensor 3"), None);
     let pending: Vec<_> = engine.self_checks.iter().filter(|c| !c.complete).map(|c| c.name).collect();
-    assert_eq!(pending, ["Filtro de partículas"]);
+    assert_eq!(pending, ["Particulate filter"]);
     let failed: Vec<_> = engine.test_results.iter().filter(|t| !t.passed()).map(|t| t.name()).collect();
-    assert_eq!((engine.test_results.len(), failed), (2, vec!["Presión del turbo".to_owned()]));
+    assert_eq!((engine.test_results.len(), failed), (2, vec!["Boost pressure".to_owned()]));
     assert_eq!(engine.freeze_frame.unwrap().code, "P0850");
 }
 
@@ -169,7 +169,7 @@ fn the_slip_check_finds_the_simulated_fault() {
     assert_eq!(flares.len(), 1, "{flares:?}");
     assert!((13.2..14.6).contains(&flares[0].seconds), "{flares:?}");
     let verdict = Check::Slip.evaluate(&samples).verdict.unwrap();
-    assert!(verdict.findings.iter().any(|f| f.contains("modo de emergencia")));
+    assert!(verdict.findings.iter().any(|f| f.contains("limp mode")));
 }
 
 #[test]
@@ -226,10 +226,10 @@ fn an_unlisted_computer_is_found_and_read() {
             found.push(module);
         }
     }
-    assert_eq!(found.iter().map(|m| m.name).collect::<Vec<_>>(), ["Computador 76A"]);
+    assert_eq!(found.iter().map(|m| m.name).collect::<Vec<_>>(), ["Control unit 76A"]);
     let report = vehicle::scan(&mut adapter, found[0]).unwrap();
     assert_eq!(report.outcome, Outcome::Read);
-    assert_eq!(report.identification[0].short(), "SIMULADOR EXTRA");
+    assert_eq!(report.identification[0].short(), "SIMULATOR EXTRA");
     assert!(requests.lock().unwrap().iter().all(|r| is_read_service(r[0])));
 }
 
@@ -351,7 +351,7 @@ fn the_gearbox_is_cleared_in_its_own_language() {
         let (mut adapter, requests) = connect_parked(speaks);
         let before = vehicle::scan(&mut adapter, TCM).unwrap();
         let cleared = clear::clear(&mut adapter, &before).unwrap().unwrap();
-        assert_eq!(cleared.text(), "Se borraron 3 códigos.");
+        assert_eq!(cleared.text(), "3 codes were cleared.");
         assert_eq!(orders(&requests), [order]);
         assert_eq!(vehicle::scan(&mut adapter, PCM).unwrap().codes.len(), 1);
     }
@@ -375,7 +375,7 @@ fn a_fault_that_is_still_there_is_not_reported_as_cleared() {
     let before = vehicle::scan(&mut adapter, vehicle::find("TIPM").unwrap()).unwrap();
     let cleared = clear::clear(&mut adapter, &before).unwrap().unwrap();
     assert!(!cleared.is_clean());
-    assert!(cleared.text().contains("sigue B162C"), "{}", cleared.text());
+    assert!(cleared.text().contains("B162C is still there"), "{}", cleared.text());
 }
 
 /// Through the thread: first what was there is saved, and without that file nothing is cleared.
@@ -406,10 +406,10 @@ fn codes_are_saved_before_clearing_or_not_cleared_at_all() {
 
     let (result, sent, errors) = clear(PCM);
     let (clean, text) = result.unwrap();
-    assert!(clean && text.ends_with("El check engine quedó apagado."), "{text}");
+    assert!(clean && text.ends_with("The check engine light is now off."), "{text}");
     assert_eq!((sent, errors), (vec!["04".to_owned()], vec![]));
-    let saved = std::fs::read_to_string(folder.join("antes_de_borrar_PCM_1.txt")).unwrap();
-    assert!(saved.contains("P0850") && saved.contains("Foto del momento") && saved.contains(&text), "{saved}");
+    let saved = std::fs::read_to_string(folder.join("before_clearing_PCM_1.txt")).unwrap();
+    assert!(saved.contains("P0850") && saved.contains("Snapshot from when") && saved.contains(&text), "{saved}");
 
     let (result, sent, errors) = clear(vehicle::find("ORC").unwrap());
     assert_eq!((result, sent.len(), errors.len()), (None, 0, 1));
@@ -418,7 +418,7 @@ fn codes_are_saved_before_clearing_or_not_cleared_at_all() {
     std::fs::remove_dir_all(&root).unwrap();
     let (result, sent, errors) = clear(TCM);
     assert_eq!((result, sent.len()), (None, 0));
-    assert!(errors[0].starts_with("No borré nada."), "{errors:?}");
+    assert!(errors[0].starts_with("I cleared nothing."), "{errors:?}");
 }
 
 /// Through the thread: the backup unlocks the gearbox, copies its software to a file, and leaves the note
@@ -453,12 +453,12 @@ fn the_gearbox_program_can_be_copied_to_a_file() {
 
     let (path, bytes) = saved.expect("should have saved the copy");
     assert_eq!(bytes, openobd::sim::SIM_FLASH_LEN as usize);
-    assert_eq!(path, folder.join("copia_TCM_1.bin"));
+    assert_eq!(path, folder.join("TCM_copy_1.bin"));
     let copied = std::fs::read(&path).unwrap();
     assert_eq!(copied.len(), bytes);
     assert!(copied.starts_with(b"EGS53-SIM-DUMP"));
-    let note = std::fs::read_to_string(folder.join("copia_TCM_1.txt")).unwrap();
-    assert!(note.contains("SIMULADOR") && note.contains("volver al"), "{note}");
+    let note = std::fs::read_to_string(folder.join("TCM_copy_1.txt")).unwrap();
+    assert!(note.contains("SIMULATOR") && note.contains("go back to"), "{note}");
 
     // Open session (10), unlock (27) and read memory (23) were used. And nothing that writes.
     assert!(["10", "23", "27"].iter().all(|s| services.contains(*s)), "{services:?}");
@@ -480,15 +480,15 @@ fn the_gearbox_program_is_read_and_compared_with_the_bulletins() {
     let year = vehicle::model_year(openobd::sim::VIN);
     let factory = read(GearboxSpeaks::Kwp);
     let shown: Vec<_> = factory.rows().into_iter().map(|(_, value)| value).collect();
-    assert_eq!(shown, ["SIMULADO07", "SIMULADOR1", "12.07.00", "13-02-2012", "15-03-2012"]);
+    assert_eq!(shown, ["SIMULATED7", "SIMULATOR1", "12.07.00", "13 Feb 2012", "15 Mar 2012"]);
     assert!(matches!(factory.verdict(year), Verdict::Outdated(b) if b.number == "21-033-14"));
 
     let updated = read(GearboxSpeaks::Uds);
-    assert_eq!(updated.number.as_deref(), Some("SIMULADO07"));
+    assert_eq!(updated.number.as_deref(), Some("SIMULATED7"));
     assert!(matches!(updated.verdict(year), Verdict::UpToDate(_)));
 
     let quiet = read(GearboxSpeaks::ObdOnly);
-    assert_eq!(quiet.number.as_deref(), Some("SIMULADO-CAL-07"));
+    assert_eq!(quiet.number.as_deref(), Some("SIMULATED-CAL-7"));
     assert!(matches!(quiet.verdict(year), Verdict::Unknown(Some(_))));
 }
 
@@ -514,8 +514,8 @@ fn the_odometer_is_located_once_and_then_read_alone() {
     };
     connect(None);
     commands.send(Command::FindOdometer { km: ODOMETER }).unwrap();
-    let Event::Odometer(Some(km)) = wait(&|e| matches!(e, Event::Odometer(_))) else { panic!("no lo leyó") };
-    assert_eq!(odometer::text(km), "148.213 km");
+    let Event::Odometer(Some(km)) = wait(&|e| matches!(e, Event::Odometer(_))) else { panic!("it was not read") };
+    assert_eq!(odometer::text(km), "148,213 km");
     let end = wait(&|e| matches!(e, Event::OdometerSearched { .. }));
     assert!(matches!(end, Event::OdometerSearched { found: Some(module) } if module.short == "CCN"));
 
@@ -526,7 +526,7 @@ fn the_odometer_is_located_once_and_then_read_alone() {
         panic!("no report")
     };
     let report = std::fs::read_to_string(path).unwrap();
-    for line in ["Modelo: Wrangler Sport", "Año: 2012", "Motor: 2.8 diésel", "Odómetro: 148.213 km", "Security Gateway: no tiene"] {
+    for line in ["Model: Wrangler Sport", "Year: 2012", "Engine: 2.8 diesel", "Odometer: 148,213 km", "Security Gateway: none"] {
         assert!(report.contains(line), "\"{line}\" is missing in:\n{report}");
     }
     std::fs::remove_dir_all(&root).unwrap();
@@ -578,13 +578,13 @@ fn the_led_option_changes_one_bit_and_can_be_undone() {
     assert!(!sent.iter().any(|t| t.starts_with("STPX") || t.starts_with("10")), "reading neither opens a session nor writes");
 
     let (state, result, sent) = run(Some((Choice::Known(&SETTINGS[0]), true)));
-    assert_eq!(state, ([true, false], vec!["Bloque 03, dato 1: 10 → 12".to_owned()]));
+    assert_eq!(state, ([true, false], vec!["Block 03, byte 1: 10 → 12".to_owned()]));
     assert!(result.unwrap().0);
     assert_eq!(writes(&sent), ["STPXD:3B0312BE0202020200000300000000 00".replace(' ', "")]);
     assert!(sent.contains(&"1081".to_owned()), "must close the session");
 
     let (_, result, sent) = run(Some((Choice::Known(&SETTINGS[0]), true)));
-    assert!(result.unwrap().1.contains("Ya estaba") && writes(&sent).is_empty());
+    assert!(result.unwrap().1.contains("It was already") && writes(&sent).is_empty());
 
     // The high beams are added to the low beams, and removed without touching them.
     let (state, _, sent) = run(Some((Choice::Known(&SETTINGS[1]), true)));
@@ -614,7 +614,7 @@ fn a_refused_led_change_leaves_everything_as_it_was() {
     for setting in &SETTINGS {
         let first = saved(&mut adapter);
         let result = change(&mut adapter, setting.edit(!setting.is_on(&first).unwrap()), true).unwrap();
-        assert!(matches!(&result, Change::Unchanged(why) if why.contains("clave")), "{result:?}");
+        assert!(matches!(&result, Change::Unchanged(why) if why.contains("locked with a key")), "{result:?}");
         assert_eq!(saved(&mut adapter), first);
     }
 
@@ -720,7 +720,7 @@ fn learning_waits_for_the_odometer() {
         }
     };
     let (count, errors) = photo();
-    assert!(count.is_none() && errors[0].contains("odómetro"), "{errors:?}");
+    assert!(count.is_none() && errors[0].contains("odometer"), "{errors:?}");
     commands.send(Command::FindOdometer { km: ODOMETER }).unwrap();
     while !matches!(next(), Event::OdometerSearched { found: Some(_) }) {}
     assert_eq!(photo(), (Some(1), vec![]));

@@ -22,6 +22,7 @@ The window never waits for the car. It sends a `worker::Command` and receives `w
 | `request` | Read requests and the fixed clearing commands |
 | `vehicle` | Which car it is, its control units, reading codes, identification and VIN |
 | `library` | The car library: makes, models, queries and conversions |
+| `lang` | The two languages: `t!`, `tf!` and `Text` keep both versions of a text side by side |
 | `mazda` | Mazda addresses and where each came from |
 | `dtc`, `guide` | Trouble codes: decoding, names, and what to check first |
 | `pids` | Standard engine sensors |
@@ -42,9 +43,9 @@ The window never waits for the car. It sends a `worker::Command` and receives `w
 | File | Contents | Edited by hand |
 |---|---|---|
 | `assets/cars.txt` | Car library | No, by `tools/library.py` |
-| `assets/codes_makes.txt` | Codes in English, standard and per make | No, by `tools/library.py` |
-| `assets/codes_es.txt` | Standard codes in Spanish | Yes |
-| `assets/codes_jk_es.txt` | Wrangler JK codes in Spanish | Yes |
+| `assets/codes_makes.txt` | The rest of the codes, only in English, standard and per make | No, by `tools/library.py` |
+| `assets/codes_en.txt`, `assets/codes_es.txt` | Standard codes the app explains, in each language | Yes, both |
+| `assets/codes_jk_en.txt`, `assets/codes_jk_es.txt` | Wrangler JK codes, in each language | Yes, both |
 | `assets/public_key.txt` | Key that verifies updates | No |
 
 They are compiled into the program. What is learned from each car is kept apart, in `autos/VIN.txt` inside the user's
@@ -58,4 +59,5 @@ To rebuild the library, download the OBDb, opendbc and dtc-database files and ru
 
 - Unit tests live next to the code.
 - `tests/simulated_car.rs` and `tests/other_cars.rs` run whole sessions against `sim` and check what was sent.
-- `cargo run --example screenshots -- FOLDER [part]` saves every screen as an image, without a window.
+- `tests/english.rs` runs the three simulated cars in English and looks for Spanish in the results.
+- `cargo run --example screenshots -- FOLDER [part] [en|es]` saves every screen as an image, without a window.

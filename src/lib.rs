@@ -5,6 +5,9 @@
 //! `request::ReadRequest`; the only other things that can be sent are the closed lists in `clear`, `backup`
 //! and `settings`.
 
+#[macro_use]
+pub mod lang;
+
 pub mod backup;
 pub mod car;
 pub mod checks;
